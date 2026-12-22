@@ -5,6 +5,9 @@
   const CUP_PRESETS = [0.5, 1, 1.5, 2, 3];
   const RING_RADIUS = 80;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+  const NOTIF_CHANNEL_ID = "grainratio-timers";
+  const TIMER_NOTIF_ID = 1001;
+  const TEST_NOTIF_ID = 1002;
 
   const state = {
     data: null,
@@ -16,6 +19,10 @@
     cupStandardId: "standard_240",
     theme: "auto",
     muted: false,
+    keepAwake: true,
+    favorites: [],
+    favoritesOnly: false,
+    notes: {},
     timer: {
       grainId: null,
       vessel: null,
@@ -32,6 +39,15 @@
 
   let timerIntervalId = null;
   let audioCtx = null;
+  let wakeLockSentinel = null;
+  let wakeLockSeq = 0;
+  let notifChannelReady = false;
+  let notifScheduleSeq = 0;
+  let notifPermissionDenied = false;
+  let alarmStatusTimeoutId = null;
+  let copyFeedbackTimeoutId = null;
+  let testChimeTimeoutId = null;
+  let noteStatusTimeoutId = null;
 
   const el = {};
 
@@ -43,20 +59,26 @@
       "regionFilters",
       "categoryFilters",
       "vesselFilters",
+      "favoritesFilterBtn",
+      "favoritesFilterLabel",
       "varietyCount",
       "grainList",
       "emptyState",
+      "emptyStateMessage",
       "resetFiltersBtn",
       "scalerSection",
       "selectedRegionTag",
       "selectedCategoryTag",
       "selectedGrainName",
+      "selectedFavBtn",
       "selectedGrainSubtitle",
       "ratioDisplay",
       "cupMinusBtn",
       "cupPlusBtn",
       "cupPresets",
       "cupStandardSwitcher",
+      "copyRatioBtn",
+      "copyRatioLabel",
       "waterCupsValue",
       "waterUnitLabel",
       "waterFractionHint",
@@ -74,10 +96,17 @@
       "vesselTipLabel",
       "vesselTipText",
       "textureNoteText",
+      "personalNoteInput",
+      "personalNoteStatus",
       "timerSection",
       "timerContextText",
+      "wakeLockToggleBtn",
+      "wakeLockLabel",
+      "testChimeBtn",
+      "testChimeLabel",
       "muteToggleBtn",
       "muteLabel",
+      "alarmStatusNote",
       "timerLockNotice",
       "timerLockText",
       "syncTimerBtn",
@@ -113,6 +142,20 @@
       if (typeof saved.cupStandardId === "string") state.cupStandardId = saved.cupStandardId;
       if (["auto", "light", "dark"].includes(saved.theme)) state.theme = saved.theme;
       if (typeof saved.muted === "boolean") state.muted = saved.muted;
+      if (typeof saved.keepAwake === "boolean") state.keepAwake = saved.keepAwake;
+      if (Array.isArray(saved.favorites)) {
+        state.favorites = [...new Set(saved.favorites.filter((id) => typeof id === "string"))];
+      }
+      if (typeof saved.favoritesOnly === "boolean") state.favoritesOnly = saved.favoritesOnly;
+      if (saved.notes && typeof saved.notes === "object" && !Array.isArray(saved.notes)) {
+        const cleanNotes = {};
+        Object.entries(saved.notes).forEach(([k, v]) => {
+          if (typeof k === "string" && typeof v === "string" && v.length > 0) {
+            cleanNotes[k] = v.slice(0, 300);
+          }
+        });
+        state.notes = cleanNotes;
+      }
 
       if (saved.timer && typeof saved.timer === "object") {
         state.timer = {
@@ -141,6 +184,10 @@
           cupStandardId: state.cupStandardId,
           theme: state.theme,
           muted: state.muted,
+          keepAwake: state.keepAwake,
+          favorites: state.favorites,
+          favoritesOnly: state.favoritesOnly,
+          notes: state.notes,
           timer: state.timer
         })
       );
@@ -211,13 +258,295 @@
     }
   }
 
+  /* -------------------- Native Alarms, Wake Lock & Haptics -------------------- */
+
+  function isNativePlatform() {
+    return Boolean(
+      window.Capacitor &&
+        typeof window.Capacitor.isNativePlatform === "function" &&
+        window.Capacitor.isNativePlatform()
+    );
+  }
+
+  function getLocalNotificationsPlugin() {
+    if (!isNativePlatform()) return null;
+    return (window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications) || null;
+  }
+
+  function triggerHaptic(style = "light") {
+    try {
+      const hapticsPlugin =
+        isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
+      if (hapticsPlugin && typeof hapticsPlugin.impact === "function") {
+        hapticsPlugin.impact({ style: style === "medium" ? "MEDIUM" : "LIGHT" }).catch(() => {});
+        return;
+      }
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate(style === "medium" ? 25 : 15);
+      }
+    } catch {
+      // Haptics are optional
+    }
+  }
+
+  function showAlarmStatus(message, autoHideMs = 4500) {
+    if (!el.alarmStatusNote) return;
+    window.clearTimeout(alarmStatusTimeoutId);
+    if (!message) {
+      el.alarmStatusNote.hidden = true;
+      el.alarmStatusNote.textContent = "";
+      return;
+    }
+    el.alarmStatusNote.textContent = message;
+    el.alarmStatusNote.hidden = false;
+    if (autoHideMs > 0) {
+      alarmStatusTimeoutId = window.setTimeout(() => {
+        el.alarmStatusNote.hidden = true;
+      }, autoHideMs);
+    }
+  }
+
+  async function ensureNotificationChannel() {
+    const plugin = getLocalNotificationsPlugin();
+    if (!plugin || notifChannelReady) return Boolean(plugin);
+    if (typeof plugin.createChannel !== "function") {
+      notifChannelReady = true;
+      return true;
+    }
+    try {
+      await plugin.createChannel({
+        id: NOTIF_CHANNEL_ID,
+        name: "GrainRatio Timer Alarms",
+        description: "Alerts when a soak, cook, or rest stage completes.",
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+        lights: true
+      });
+      notifChannelReady = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function ensureNotificationPermission({ allowPrompt = true } = {}) {
+    const plugin = getLocalNotificationsPlugin();
+    if (!plugin) return false;
+    try {
+      let status = await plugin.checkPermissions();
+      if (
+        (status.display === "prompt" || status.display === "prompt-with-rationale") &&
+        allowPrompt
+      ) {
+        status = await plugin.requestPermissions();
+      }
+      const granted = status.display === "granted";
+      notifPermissionDenied = !granted;
+      if (!granted && allowPrompt) {
+        showAlarmStatus(
+          "Notification permission denied — timer will use in-app chime while open.",
+          5500
+        );
+      }
+      return granted;
+    } catch {
+      return false;
+    }
+  }
+
+  async function cancelTimerNotification() {
+    notifScheduleSeq += 1;
+    const plugin = getLocalNotificationsPlugin();
+    if (!plugin) return;
+    try {
+      await plugin.cancel({ notifications: [{ id: TIMER_NOTIF_ID }] });
+    } catch {
+      // Ignore if no notification is pending
+    }
+  }
+
+  async function scheduleTimerNotification(
+    endTimeMs,
+    grain,
+    vessel,
+    stageIndex,
+    { allowPrompt = true } = {}
+  ) {
+    const plugin = getLocalNotificationsPlugin();
+    if (!plugin || state.muted || !grain || !vessel) return false;
+    if (!endTimeMs || endTimeMs <= Date.now()) return false;
+
+    const seq = ++notifScheduleSeq;
+    await ensureNotificationChannel();
+    const granted = await ensureNotificationPermission({ allowPrompt });
+    if (!granted || seq !== notifScheduleSeq || !state.timer.running || state.muted) {
+      return false;
+    }
+
+    const stageLabel = vessel.stageLabels[stageIndex] || "Stage";
+    const nextLabel = stageIndex < 2 ? vessel.stageLabels[stageIndex + 1] : null;
+    const title = nextLabel
+      ? `GrainRatio · ${stageLabel} done`
+      : `GrainRatio · All stages done`;
+    const body = nextLabel
+      ? `${grain.name}: ${
+          stageIndex === 0 ? "drain & prepare to" : "turn off heat & start"
+        } ${nextLabel.toLowerCase()}.`
+      : `${grain.name} is ready — fluff gently and serve.`;
+
+    try {
+      await plugin.cancel({ notifications: [{ id: TIMER_NOTIF_ID }] }).catch(() => {});
+      if (seq !== notifScheduleSeq || !state.timer.running || state.muted) return false;
+      await plugin.schedule({
+        notifications: [
+          {
+            id: TIMER_NOTIF_ID,
+            title,
+            body,
+            channelId: NOTIF_CHANNEL_ID,
+            schedule: {
+              at: new Date(endTimeMs),
+              allowWhileIdle: true
+            }
+          }
+        ]
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function isWakeLockSupported() {
+    return (
+      typeof navigator !== "undefined" &&
+      "wakeLock" in navigator &&
+      navigator.wakeLock &&
+      typeof navigator.wakeLock.request === "function"
+    );
+  }
+
+  async function syncWakeLock() {
+    const supported = isWakeLockSupported();
+    const shouldHold = supported && state.keepAwake && state.timer.running && !document.hidden;
+    const seq = ++wakeLockSeq;
+
+    if (!shouldHold) {
+      if (wakeLockSentinel) {
+        const sentinel = wakeLockSentinel;
+        wakeLockSentinel = null;
+        try {
+          await sentinel.release();
+        } catch {
+          // Already released
+        }
+      }
+      renderWakeLockButton();
+      return;
+    }
+
+    if (wakeLockSentinel) {
+      renderWakeLockButton();
+      return;
+    }
+
+    try {
+      const sentinel = await navigator.wakeLock.request("screen");
+      if (seq !== wakeLockSeq || !state.keepAwake || !state.timer.running || document.hidden) {
+        await sentinel.release().catch(() => {});
+        return;
+      }
+      wakeLockSentinel = sentinel;
+      sentinel.addEventListener("release", () => {
+        if (wakeLockSentinel === sentinel) {
+          wakeLockSentinel = null;
+          renderWakeLockButton();
+        }
+      });
+    } catch {
+      wakeLockSentinel = null;
+    }
+    renderWakeLockButton();
+  }
+
+  function renderWakeLockButton() {
+    if (!el.wakeLockToggleBtn || !el.wakeLockLabel) return;
+    if (!isWakeLockSupported()) {
+      el.wakeLockToggleBtn.disabled = true;
+      el.wakeLockToggleBtn.setAttribute("aria-pressed", "false");
+      el.wakeLockLabel.textContent = "Awake N/A";
+      el.wakeLockToggleBtn.title = "Screen Wake Lock is not supported in this browser";
+      return;
+    }
+    el.wakeLockToggleBtn.disabled = false;
+    el.wakeLockToggleBtn.setAttribute("aria-pressed", String(state.keepAwake));
+    el.wakeLockLabel.textContent = state.keepAwake ? "Keep awake" : "Awake off";
+    el.wakeLockToggleBtn.title = state.keepAwake
+      ? wakeLockSentinel
+        ? "Screen is being kept awake while the timer runs"
+        : "Screen stays awake automatically while a timer runs"
+      : "Allow screen to sleep while a timer runs";
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // Fall through to execCommand fallback
+      }
+    }
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.top = "-9999px";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
   /* -------------------- Data Helpers -------------------- */
 
+  function isFavorite(grainId) {
+    return state.favorites.includes(grainId);
+  }
+
+  function toggleFavorite(grainId) {
+    if (!grainId) return;
+    if (isFavorite(grainId)) {
+      state.favorites = state.favorites.filter((id) => id !== grainId);
+    } else {
+      state.favorites = [...state.favorites, grainId];
+    }
+    triggerHaptic("light");
+    saveState();
+    renderGrainList();
+    renderScaler();
+  }
+
   function getFilteredGrains() {
-    return state.data.grains.filter((grain) => {
+    const filtered = state.data.grains.filter((grain) => {
       const matchRegion = state.region === "all" || grain.region === state.region;
       const matchCategory = state.category === "all" || grain.category === state.category;
-      return matchRegion && matchCategory;
+      const matchFavorite = !state.favoritesOnly || isFavorite(grain.id);
+      return matchRegion && matchCategory && matchFavorite;
+    });
+
+    // Pin favorites at the top while preserving original order within each group
+    return filtered.sort((a, b) => {
+      const aFav = isFavorite(a.id) ? 0 : 1;
+      const bFav = isFavorite(b.id) ? 0 : 1;
+      return aFav - bFav;
     });
   }
 
@@ -323,6 +652,7 @@
     }
 
     stopTimerLoop();
+    cancelTimerNotification();
     const durations = getStageDurationsMs(grain, state.vessel);
     state.timer = {
       grainId: grain.id,
@@ -337,6 +667,7 @@
       allDone: false
     };
     saveState();
+    syncWakeLock();
   }
 
   function startTimerLoop() {
@@ -369,6 +700,7 @@
 
   function handleStageComplete(withChime = false) {
     stopTimerLoop();
+    cancelTimerNotification();
     const t = state.timer;
     t.running = false;
     t.endTimeMs = null;
@@ -384,17 +716,23 @@
       t.allDone = true;
     }
 
-    if (withChime) playChime();
+    if (withChime) {
+      playChime();
+      triggerHaptic("medium");
+    }
     saveState();
+    syncWakeLock();
     renderTimer();
   }
 
   function handleTimerPrimaryAction() {
     unlockAudio();
+    triggerHaptic("light");
     const t = state.timer;
     const grain = getGrainById(t.grainId || state.grainId);
     if (!grain) return;
     const vesselId = t.vessel || state.vessel;
+    const vessel = getVesselMeta(vesselId);
     const durations = getStageDurationsMs(grain, vesselId);
 
     if (t.allDone) {
@@ -413,6 +751,10 @@
       t.endTimeMs = Date.now() + t.remainingMs;
       saveState();
       startTimerLoop();
+      syncWakeLock();
+      scheduleTimerNotification(t.endTimeMs, grain, vessel, nextIndex, {
+        allowPrompt: !notifPermissionDenied
+      });
       renderTimer();
       return;
     }
@@ -422,6 +764,7 @@
       t.running = false;
       t.endTimeMs = null;
       stopTimerLoop();
+      cancelTimerNotification();
     } else {
       if (t.remainingMs <= 0) {
         t.durationMs = durations[t.stageIndex];
@@ -430,13 +773,18 @@
       t.running = true;
       t.endTimeMs = Date.now() + t.remainingMs;
       startTimerLoop();
+      scheduleTimerNotification(t.endTimeMs, grain, vessel, t.stageIndex, {
+        allowPrompt: true
+      });
     }
 
     saveState();
+    syncWakeLock();
     renderTimer();
   }
 
   function jumpToStage(index) {
+    triggerHaptic("light");
     const t = state.timer;
     const grain = getGrainById(t.grainId || state.grainId);
     if (!grain) return;
@@ -444,6 +792,7 @@
     const durations = getStageDurationsMs(grain, vesselId);
 
     stopTimerLoop();
+    cancelTimerNotification();
     t.running = false;
     t.endTimeMs = null;
     t.awaitingNext = false;
@@ -456,6 +805,7 @@
     t.completedStages = [index > 0, index > 1, false];
 
     saveState();
+    syncWakeLock();
     renderTimer();
   }
 
@@ -471,6 +821,7 @@
   }
 
   function handleResetTimer() {
+    triggerHaptic("light");
     syncTimerToSelection(true);
     renderTimer();
   }
@@ -491,6 +842,14 @@
       } else {
         t.remainingMs = remaining;
         startTimerLoop();
+        syncWakeLock();
+        scheduleTimerNotification(
+          t.endTimeMs,
+          getGrainById(t.grainId),
+          getVesselMeta(t.vessel),
+          t.stageIndex,
+          { allowPrompt: false }
+        );
       }
     }
   }
@@ -507,6 +866,7 @@
       btn.textContent = region.label;
       btn.setAttribute("aria-pressed", String(state.region === region.id));
       btn.addEventListener("click", () => {
+        triggerHaptic("light");
         state.region = region.id;
         ensureValidSelectedGrain();
         syncTimerToSelection(false);
@@ -525,6 +885,7 @@
       btn.textContent = category.label;
       btn.setAttribute("aria-pressed", String(state.category === category.id));
       btn.addEventListener("click", () => {
+        triggerHaptic("light");
         state.category = category.id;
         ensureValidSelectedGrain();
         syncTimerToSelection(false);
@@ -544,6 +905,7 @@
       btn.title = vessel.fullLabel;
       btn.setAttribute("aria-pressed", String(state.vessel === vessel.id));
       btn.addEventListener("click", () => {
+        triggerHaptic("light");
         state.vessel = vessel.id;
         syncTimerToSelection(false);
         saveState();
@@ -551,6 +913,14 @@
       });
       el.vesselFilters.appendChild(btn);
     });
+  }
+
+  function renderFavoritesFilterPill() {
+    if (!el.favoritesFilterBtn || !el.favoritesFilterLabel) return;
+    const validFavCount = state.favorites.filter((id) => Boolean(getGrainById(id))).length;
+    el.favoritesFilterBtn.setAttribute("aria-pressed", String(state.favoritesOnly));
+    el.favoritesFilterLabel.textContent =
+      validFavCount > 0 ? `Favorites (${validFavCount})` : "Favorites";
   }
 
   function ensureValidSelectedGrain() {
@@ -562,7 +932,27 @@
     }
   }
 
+  function createStarSvg(size = 15) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.9");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    poly.setAttribute(
+      "points",
+      "12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"
+    );
+    svg.appendChild(poly);
+    return svg;
+  }
+
   function renderGrainList() {
+    renderFavoritesFilterPill();
     const filtered = getFilteredGrains();
     el.varietyCount.textContent = `${filtered.length} ${
       filtered.length === 1 ? "variety" : "varieties"
@@ -573,6 +963,9 @@
     if (filtered.length === 0) {
       el.grainList.hidden = true;
       el.emptyState.hidden = false;
+      el.emptyStateMessage.textContent = state.favoritesOnly
+        ? "No favorite varieties match this filter yet. Tap the star on any variety to pin it here."
+        : "No varieties match this region and category filter.";
       el.scalerSection.hidden = true;
       return;
     }
@@ -583,11 +976,15 @@
 
     filtered.forEach((grain) => {
       const vesselData = grain.vessels[state.vessel];
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "grain-option";
-      btn.setAttribute("role", "option");
-      btn.setAttribute("aria-selected", String(grain.id === state.grainId));
+      const starred = isFavorite(grain.id);
+      const card = document.createElement("div");
+      card.className = "grain-option";
+      card.setAttribute("role", "option");
+      card.setAttribute("aria-selected", String(grain.id === state.grainId));
+
+      const selectBtn = document.createElement("button");
+      selectBtn.type = "button";
+      selectBtn.className = "grain-option-select";
 
       const name = document.createElement("span");
       name.className = "grain-option-name";
@@ -604,16 +1001,33 @@
       ratioSpan.textContent = `1:${formatNumber(vesselData.waterRatio)}`;
 
       meta.append(regionSpan, ratioSpan);
-      btn.append(name, meta);
+      selectBtn.append(name, meta);
 
-      btn.addEventListener("click", () => {
+      selectBtn.addEventListener("click", () => {
+        triggerHaptic("light");
         state.grainId = grain.id;
         syncTimerToSelection(false);
         saveState();
         renderAll();
       });
 
-      el.grainList.appendChild(btn);
+      const starBtn = document.createElement("button");
+      starBtn.type = "button";
+      starBtn.className = "fav-star-btn";
+      starBtn.setAttribute("aria-pressed", String(starred));
+      starBtn.setAttribute(
+        "aria-label",
+        starred ? `Remove ${grain.name} from favorites` : `Add ${grain.name} to favorites`
+      );
+      starBtn.title = starred ? "Remove from favorites" : "Add to favorites";
+      starBtn.appendChild(createStarSvg(15));
+      starBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleFavorite(grain.id);
+      });
+
+      card.append(selectBtn, starBtn);
+      el.grainList.appendChild(card);
     });
   }
 
@@ -630,6 +1044,7 @@
       btn.textContent = String(amount);
       btn.setAttribute("aria-pressed", String(state.cups === amount));
       btn.addEventListener("click", () => {
+        triggerHaptic("light");
         state.cups = amount;
         saveState();
         renderCupControls();
@@ -647,6 +1062,7 @@
       btn.title = std.fullLabel;
       btn.setAttribute("aria-pressed", String(state.cupStandardId === std.id));
       btn.addEventListener("click", () => {
+        triggerHaptic("light");
         state.cupStandardId = std.id;
         saveState();
         renderCupControls();
@@ -662,10 +1078,17 @@
     const vesselMeta = getVesselMeta(state.vessel);
     const vesselData = grain.vessels[state.vessel];
     const cupStandard = getCupStandard(state.cupStandardId);
+    const starred = isFavorite(grain.id);
 
     el.selectedRegionTag.textContent = grain.region;
     el.selectedCategoryTag.textContent = getCategoryLabel(grain.category);
     el.selectedGrainName.textContent = grain.name;
+    el.selectedFavBtn.setAttribute("aria-pressed", String(starred));
+    el.selectedFavBtn.setAttribute(
+      "aria-label",
+      starred ? `Remove ${grain.name} from favorites` : `Add ${grain.name} to favorites`
+    );
+    el.selectedFavBtn.title = starred ? "Remove from favorites" : "Add to favorites";
     el.selectedGrainSubtitle.textContent = grain.subtitle;
     el.ratioDisplay.textContent = `1 : ${formatNumber(vesselData.waterRatio)}`;
 
@@ -697,6 +1120,13 @@
     el.vesselTipLabel.textContent = `${vesselMeta.label} tip:`;
     el.vesselTipText.textContent = vesselData.tip;
     el.textureNoteText.textContent = grain.textureNote;
+
+    // Personal quick note (avoid clobbering while user is actively typing for the same grain)
+    const savedNote = state.notes[grain.id] || "";
+    if (el.personalNoteInput.value !== savedNote) {
+      el.personalNoteInput.value = savedNote;
+    }
+    el.personalNoteStatus.textContent = savedNote ? "Saved locally" : "Optional · saved locally";
   }
 
   function renderTimer() {
@@ -708,7 +1138,8 @@
     const durations = getStageDurationsMs(timerGrain, timerVesselId);
     const selectedGrain = getGrainById(state.grainId);
 
-    // Mute button
+    // Header toggles
+    renderWakeLockButton();
     el.muteToggleBtn.setAttribute("aria-pressed", String(state.muted));
     el.muteLabel.textContent = state.muted ? "Muted" : "Chime on";
 
@@ -845,14 +1276,131 @@
     renderTimer();
   }
 
+  function handleCopyRatio() {
+    const grain = getGrainById(state.grainId);
+    if (!grain) return;
+    const vesselMeta = getVesselMeta(state.vessel);
+    const vesselData = grain.vessels[state.vessel];
+    const cupStandard = getCupStandard(state.cupStandardId);
+
+    const waterCups = state.cups * vesselData.waterRatio;
+    const waterMl = Math.round(state.cups * cupStandard.ml * vesselData.waterRatio);
+    const grainGrams = Math.round(
+      state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
+    );
+    const cookStageText = vesselData.whistles
+      ? `${vesselMeta.stageLabels[1]} ~${vesselData.cookMinutes} min (${vesselData.whistles})`
+      : `${vesselMeta.stageLabels[1]} ~${vesselData.cookMinutes} min`;
+
+    const lines = [
+      `GrainRatio — ${grain.name}`,
+      `Method: ${vesselMeta.fullLabel}`,
+      `Cup standard: ${cupStandard.fullLabel}`,
+      `Dry grain: ${formatNumber(state.cups)} ${formatCupUnit(state.cups)} (≈ ${grainGrams.toLocaleString()} g)`,
+      `Water: ${formatNumber(waterCups)} ${formatCupUnit(waterCups)} (${waterMl.toLocaleString()} ml) · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
+      `Stages: ${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
+    ];
+
+    const personalNote = (state.notes[grain.id] || "").trim();
+    if (personalNote) {
+      lines.push(`My note: ${personalNote}`);
+    }
+
+    triggerHaptic("light");
+    copyTextToClipboard(lines.join("\n")).then((ok) => {
+      window.clearTimeout(copyFeedbackTimeoutId);
+      el.copyRatioBtn.dataset.copied = ok ? "true" : "false";
+      el.copyRatioLabel.textContent = ok ? "Copied!" : "Copy failed";
+      copyFeedbackTimeoutId = window.setTimeout(() => {
+        delete el.copyRatioBtn.dataset.copied;
+        el.copyRatioLabel.textContent = "Copy ratio";
+      }, 1800);
+    });
+  }
+
+  async function handleTestChime() {
+    unlockAudio();
+    triggerHaptic("medium");
+    if (!state.muted) {
+      playChime();
+    }
+
+    let notifSent = false;
+    const plugin = getLocalNotificationsPlugin();
+    if (plugin) {
+      await ensureNotificationChannel();
+      const granted = await ensureNotificationPermission({ allowPrompt: true });
+      if (granted) {
+        try {
+          await plugin.schedule({
+            notifications: [
+              {
+                id: TEST_NOTIF_ID,
+                title: "GrainRatio · Test Alarm",
+                body: state.muted
+                  ? "Notification alert working (in-app chime is muted)."
+                  : "Sound, vibration, and timer notifications are working!",
+                channelId: NOTIF_CHANNEL_ID,
+                schedule: {
+                  at: new Date(Date.now() + 1000),
+                  allowWhileIdle: true
+                }
+              }
+            ]
+          });
+          notifSent = true;
+        } catch {
+          notifSent = false;
+        }
+      }
+    }
+
+    window.clearTimeout(testChimeTimeoutId);
+    if (state.muted && !notifSent) {
+      el.testChimeBtn.dataset.feedback = "muted";
+      el.testChimeLabel.textContent = "Muted";
+      showAlarmStatus("Chime is muted — tap Chime on to hear the test sound.", 3500);
+    } else if (notifSent) {
+      el.testChimeBtn.dataset.feedback = "ok";
+      el.testChimeLabel.textContent = "Sent!";
+      showAlarmStatus("Test chime played & Android notification scheduled (1s).", 4000);
+    } else {
+      el.testChimeBtn.dataset.feedback = "ok";
+      el.testChimeLabel.textContent = "Played!";
+    }
+
+    testChimeTimeoutId = window.setTimeout(() => {
+      delete el.testChimeBtn.dataset.feedback;
+      el.testChimeLabel.textContent = "Test chime";
+    }, 1800);
+  }
+
   /* -------------------- Events -------------------- */
 
   function bindEvents() {
-    el.themeToggle.addEventListener("click", toggleTheme);
+    el.themeToggle.addEventListener("click", () => {
+      triggerHaptic("light");
+      toggleTheme();
+    });
+
+    el.favoritesFilterBtn.addEventListener("click", () => {
+      triggerHaptic("light");
+      state.favoritesOnly = !state.favoritesOnly;
+      ensureValidSelectedGrain();
+      syncTimerToSelection(false);
+      saveState();
+      renderAll();
+    });
+
+    el.selectedFavBtn.addEventListener("click", () => {
+      toggleFavorite(state.grainId);
+    });
 
     el.resetFiltersBtn.addEventListener("click", () => {
+      triggerHaptic("light");
       state.region = "all";
       state.category = "all";
+      state.favoritesOnly = false;
       ensureValidSelectedGrain();
       syncTimerToSelection(false);
       saveState();
@@ -862,6 +1410,7 @@
     el.cupMinusBtn.addEventListener("click", () => {
       const idx = CUP_PRESETS.indexOf(state.cups);
       if (idx > 0) {
+        triggerHaptic("light");
         state.cups = CUP_PRESETS[idx - 1];
         saveState();
         renderCupControls();
@@ -872,6 +1421,7 @@
     el.cupPlusBtn.addEventListener("click", () => {
       const idx = CUP_PRESETS.indexOf(state.cups);
       if (idx >= 0 && idx < CUP_PRESETS.length - 1) {
+        triggerHaptic("light");
         state.cups = CUP_PRESETS[idx + 1];
         saveState();
         renderCupControls();
@@ -879,13 +1429,56 @@
       }
     });
 
+    el.copyRatioBtn.addEventListener("click", handleCopyRatio);
+
+    el.personalNoteInput.addEventListener("input", () => {
+      const grain = getGrainById(state.grainId);
+      if (!grain) return;
+      const value = el.personalNoteInput.value.slice(0, 300);
+      if (value.trim().length > 0) {
+        state.notes[grain.id] = value;
+      } else {
+        delete state.notes[grain.id];
+      }
+      saveState();
+      window.clearTimeout(noteStatusTimeoutId);
+      el.personalNoteStatus.textContent = value.trim().length > 0 ? "Saved" : "Cleared";
+      noteStatusTimeoutId = window.setTimeout(() => {
+        el.personalNoteStatus.textContent =
+          value.trim().length > 0 ? "Saved locally" : "Optional · saved locally";
+      }, 1200);
+    });
+
+    el.wakeLockToggleBtn.addEventListener("click", () => {
+      if (!isWakeLockSupported()) return;
+      triggerHaptic("light");
+      state.keepAwake = !state.keepAwake;
+      saveState();
+      syncWakeLock();
+    });
+
+    el.testChimeBtn.addEventListener("click", handleTestChime);
+
     el.muteToggleBtn.addEventListener("click", () => {
+      triggerHaptic("light");
       state.muted = !state.muted;
       saveState();
+      if (state.muted) {
+        cancelTimerNotification();
+      } else if (state.timer.running && state.timer.endTimeMs !== null) {
+        scheduleTimerNotification(
+          state.timer.endTimeMs,
+          getGrainById(state.timer.grainId || state.grainId),
+          getVesselMeta(state.timer.vessel || state.vessel),
+          state.timer.stageIndex,
+          { allowPrompt: !notifPermissionDenied }
+        );
+      }
       renderTimer();
     });
 
     el.syncTimerBtn.addEventListener("click", () => {
+      triggerHaptic("light");
       syncTimerToSelection(true);
       renderTimer();
     });
@@ -894,11 +1487,12 @@
     el.timerSkipBtn.addEventListener("click", handleSkipStage);
     el.timerResetBtn.addEventListener("click", handleResetTimer);
 
-    // Ensure accurate sync when returning to the tab on mobile
+    // Ensure accurate sync & wake-lock re-acquisition when returning to the tab on mobile
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && state.timer.running) {
         tickTimer();
       }
+      syncWakeLock();
     });
   }
 
@@ -909,6 +1503,8 @@
     loadPersistedState();
     applyTheme();
     bindEvents();
+    renderWakeLockButton();
+    ensureNotificationChannel();
 
     try {
       const response = await fetch("./data/grains.json", { cache: "no-store" });
@@ -924,6 +1520,7 @@
       if (!state.data.meta.cupStandards.some((c) => c.id === state.cupStandardId)) {
         state.cupStandardId = state.data.meta.cupStandards[0].id;
       }
+      state.favorites = state.favorites.filter((id) => Boolean(getGrainById(id)));
       if (!getGrainById(state.grainId)) {
         state.grainId = state.data.grains[0].id;
       }
