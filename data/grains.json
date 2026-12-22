@@ -1,0 +1,674 @@
+{
+  "meta": {
+    "version": "1.0.0",
+    "description": "Country-specific rice, split dal, and whole legume ratios, soak times, and per-vessel cooking profiles for GrainRatio.",
+    "cupStandards": [
+      {
+        "id": "standard_240",
+        "label": "240 ml",
+        "fullLabel": "Standard Cup (240 ml)",
+        "ml": 240
+      },
+      {
+        "id": "metric_200",
+        "label": "200 ml",
+        "fullLabel": "Indian / Tea Cup (200 ml)",
+        "ml": 200
+      },
+      {
+        "id": "go_180",
+        "label": "180 ml Gō",
+        "fullLabel": "Japanese Gō (180 ml)",
+        "ml": 180
+      }
+    ],
+    "regions": [
+      { "id": "all", "label": "All" },
+      { "id": "India", "label": "India" },
+      { "id": "Japan", "label": "Japan" },
+      { "id": "Global", "label": "Global" }
+    ],
+    "categories": [
+      { "id": "all", "label": "All" },
+      { "id": "rice", "label": "Rice" },
+      { "id": "split_dal", "label": "Split Dal" },
+      { "id": "whole_legumes", "label": "Whole Legumes" }
+    ],
+    "vessels": [
+      {
+        "id": "pressure_cooker",
+        "label": "Stovetop Cooker",
+        "fullLabel": "Stovetop Pressure Cooker",
+        "stageLabels": ["Soak", "Pressure Cook", "Natural Release"],
+        "stageHints": [
+          "Rinse and soak in fresh water, then drain before transferring to the cooker.",
+          "Seal lid with whistle weight. Lower heat slightly after the first whistle.",
+          "Turn off heat and let pressure drop completely before opening."
+        ]
+      },
+      {
+        "id": "rice_cooker",
+        "label": "Rice Cooker",
+        "fullLabel": "Electric Rice Cooker",
+        "stageLabels": ["Soak", "Cook", "Steam & Rest"],
+        "stageHints": [
+          "Rinse thoroughly and soak in the inner pot water or drain and measure fresh.",
+          "Press Cook and leave the lid closed throughout the cycle.",
+          "Rest undisturbed on Keep Warm before gently fluffing with a paddle."
+        ]
+      },
+      {
+        "id": "instant_pot",
+        "label": "Instant Pot",
+        "fullLabel": "Instant Pot",
+        "stageLabels": ["Soak", "High Pressure", "Natural Release"],
+        "stageHints": [
+          "Rinse and soak, then drain and combine with measured fresh water in the liner.",
+          "Lock lid, set valve to Sealing, and select High Pressure / Manual.",
+          "Let pressure release naturally before switching valve to Venting."
+        ]
+      },
+      {
+        "id": "open_pot",
+        "label": "Open Pot",
+        "fullLabel": "Open Pot (Stovetop)",
+        "stageLabels": ["Soak", "Simmer", "Steam & Rest"],
+        "stageHints": [
+          "Rinse well and soak, then drain before adding fresh cooking water.",
+          "Bring to a gentle boil, reduce to lowest simmer, and cover with a tight lid.",
+          "Turn off heat and keep covered so remaining steam finishes the texture."
+        ]
+      }
+    ]
+  },
+  "grains": [
+    {
+      "id": "sona-masoori-ponni",
+      "name": "Sona Masoori / Ponni",
+      "subtitle": "Medium-grain everyday South Indian rice",
+      "region": "India",
+      "countries": ["India"],
+      "category": "rice",
+      "gramsPer240mlCup": 190,
+      "soakMinutes": 20,
+      "soakNote": "Rinse 2–3× until water softens in cloudiness; soak 20 min for even cooking.",
+      "textureNote": "Light, soft, slightly tender separate grains",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.0,
+          "whistles": "2–3 whistles (medium)",
+          "cookMinutes": 7,
+          "naturalReleaseMinutes": 10,
+          "tip": "Use 2 whistles for firmer grains (lemon rice/pulao) or 3 for softer everyday rice."
+        },
+        "rice_cooker": {
+          "waterRatio": 2.0,
+          "whistles": null,
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 10,
+          "tip": "Let rest 10 min on Warm after clicking off, then fluff gently."
+        },
+        "instant_pot": {
+          "waterRatio": 1.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10,
+          "tip": "Older aged harvests may need an extra 1–2 tbsp water."
+        },
+        "open_pot": {
+          "waterRatio": 2.5,
+          "whistles": null,
+          "cookMinutes": 16,
+          "naturalReleaseMinutes": 8,
+          "tip": "Simmer covered on low; avoid lifting the lid during the final 10 minutes."
+        }
+      }
+    },
+    {
+      "id": "aged-basmati",
+      "name": "Aged Basmati",
+      "subtitle": "Long-grain aromatic rice",
+      "region": "India",
+      "countries": ["India", "Pakistan"],
+      "category": "rice",
+      "gramsPer240mlCup": 185,
+      "soakMinutes": 30,
+      "soakNote": "Rinse gently 3× so fragile grains do not break; drain right before cooking.",
+      "textureNote": "Fluffy, dry, distinctly separate elongated grains",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.5,
+          "whistles": "1–2 whistles (medium-high)",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10,
+          "tip": "Add 1 tsp oil or ghee per cup to keep grains glistening and separate."
+        },
+        "rice_cooker": {
+          "waterRatio": 1.5,
+          "whistles": null,
+          "cookMinutes": 20,
+          "naturalReleaseMinutes": 10,
+          "tip": "Soaking is key so grains elongate before the heating cycle ends."
+        },
+        "instant_pot": {
+          "waterRatio": 1.25,
+          "whistles": "High Pressure",
+          "cookMinutes": 5,
+          "naturalReleaseMinutes": 10,
+          "tip": "10 min natural release keeps the top layer tender; fluff with a fork."
+        },
+        "open_pot": {
+          "waterRatio": 2.0,
+          "whistles": null,
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 8,
+          "tip": "Use a wide heavy-bottomed pot and keep on the lowest flame once covered."
+        }
+      }
+    },
+    {
+      "id": "1121-sella",
+      "name": "1121 Sella",
+      "subtitle": "Golden parboiled extra-long basmati",
+      "region": "India",
+      "countries": ["India", "Pakistan"],
+      "category": "rice",
+      "gramsPer240mlCup": 190,
+      "soakMinutes": 45,
+      "soakNote": "Needs a longer soak (45–60 min) to soften the parboiled starch layer.",
+      "textureNote": "Very long, firm, non-sticky biryani-ready grains",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.0,
+          "whistles": "2 whistles (medium)",
+          "cookMinutes": 8,
+          "naturalReleaseMinutes": 10,
+          "tip": "Parboiled grains tolerate gentle stirring without turning mushy."
+        },
+        "rice_cooker": {
+          "waterRatio": 2.0,
+          "whistles": null,
+          "cookMinutes": 25,
+          "naturalReleaseMinutes": 10,
+          "tip": "If grains feel slightly firm at the core, splash 2 tbsp hot water and rest 5 min."
+        },
+        "instant_pot": {
+          "waterRatio": 1.75,
+          "whistles": "High Pressure",
+          "cookMinutes": 8,
+          "naturalReleaseMinutes": 10,
+          "tip": "Ideal for one-pot pulao or dum-style biryani layering."
+        },
+        "open_pot": {
+          "waterRatio": 2.5,
+          "whistles": null,
+          "cookMinutes": 18,
+          "naturalReleaseMinutes": 8,
+          "tip": "Alternatively parboil in abundant salted water until 80% done, then drain and steam."
+        }
+      }
+    },
+    {
+      "id": "kerala-palakkadan-matta",
+      "name": "Kerala Palakkadan Matta",
+      "subtitle": "Parboiled red rice with earthy aroma",
+      "region": "India",
+      "countries": ["India"],
+      "category": "rice",
+      "gramsPer240mlCup": 195,
+      "soakMinutes": 30,
+      "soakNote": "Scrub and rinse 3×; soaking in warm water speeds up cooking noticeably.",
+      "textureNote": "Plump, nutty, chewy grains with intact bran",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.5,
+          "whistles": "4–5 whistles (medium)",
+          "cookMinutes": 15,
+          "naturalReleaseMinutes": 12,
+          "tip": "Check texture after release; add 1/2 cup hot water and 1 extra whistle if too firm."
+        },
+        "rice_cooker": {
+          "waterRatio": 2.75,
+          "whistles": null,
+          "cookMinutes": 40,
+          "naturalReleaseMinutes": 10,
+          "tip": "Use the Brown Rice setting if your cooker has one for best bran softening."
+        },
+        "instant_pot": {
+          "waterRatio": 2.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 20,
+          "naturalReleaseMinutes": 12,
+          "tip": "Soaking in hot water for 30 min ensures the red bran opens evenly."
+        },
+        "open_pot": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 40,
+          "naturalReleaseMinutes": 10,
+          "tip": "Traditional Kerala method boils in plenty of water until tender, then drains."
+        }
+      }
+    },
+    {
+      "id": "seeraga-samba",
+      "name": "Seeraga Samba",
+      "subtitle": "Tiny fragrant South Indian biryani rice",
+      "region": "India",
+      "countries": ["India"],
+      "category": "rice",
+      "gramsPer240mlCup": 190,
+      "soakMinutes": 20,
+      "soakNote": "Rinse lightly 2× to preserve fragrance; avoid over-soaking past 30 min.",
+      "textureNote": "Silky, compact, intensely aromatic grains",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.75,
+          "whistles": "2 whistles (medium)",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10,
+          "tip": "Drop to 1.5 ratio if cooking with juicy masala or coconut milk base."
+        },
+        "rice_cooker": {
+          "waterRatio": 1.75,
+          "whistles": null,
+          "cookMinutes": 20,
+          "naturalReleaseMinutes": 10,
+          "tip": "Fluff very gently from the sides to keep delicate short grains intact."
+        },
+        "instant_pot": {
+          "waterRatio": 1.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10,
+          "tip": "Great for Dindigul/Ambur biryani; count liquid from curd and tomatoes in total ratio."
+        },
+        "open_pot": {
+          "waterRatio": 2.25,
+          "whistles": null,
+          "cookMinutes": 14,
+          "naturalReleaseMinutes": 8,
+          "tip": "Cover tightly and place a heavy lid or towel seal for gentle dum finish."
+        }
+      }
+    },
+    {
+      "id": "short-grain-japonica",
+      "name": "Short-Grain Japonica",
+      "subtitle": "Japanese sushi & everyday bowl rice (Uruchimai)",
+      "region": "Japan",
+      "countries": ["Japan"],
+      "category": "rice",
+      "gramsPer240mlCup": 200,
+      "soakMinutes": 30,
+      "soakNote": "Polish/wash gently 3–4× until nearly clear; drain 10 min or soak directly in cooking water.",
+      "textureNote": "Glossy, plump, cohesive sticky-tender grains",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.2,
+          "whistles": "1 whistle (low-medium)",
+          "cookMinutes": 4,
+          "naturalReleaseMinutes": 10,
+          "tip": "Reduce heat to lowest right as pressure builds to avoid scorching the base."
+        },
+        "rice_cooker": {
+          "waterRatio": 1.15,
+          "whistles": null,
+          "cookMinutes": 35,
+          "naturalReleaseMinutes": 10,
+          "tip": "Matches standard Japanese gō cup markings (use 180 ml Gō above for exact scaling)."
+        },
+        "instant_pot": {
+          "waterRatio": 1.1,
+          "whistles": "High Pressure",
+          "cookMinutes": 4,
+          "naturalReleaseMinutes": 10,
+          "tip": "Wet your rice paddle slightly before folding and cutting through to steam off moisture."
+        },
+        "open_pot": {
+          "waterRatio": 1.25,
+          "whistles": null,
+          "cookMinutes": 15,
+          "naturalReleaseMinutes": 10,
+          "tip": "Bring to a boil covered, simmer low 12–15 min, never peek until resting is complete."
+        }
+      }
+    },
+    {
+      "id": "jasmine-rice",
+      "name": "Jasmine",
+      "subtitle": "Soft floral Southeast Asian long-grain rice",
+      "region": "Global",
+      "countries": ["Thailand", "Vietnam", "Cambodia"],
+      "category": "rice",
+      "gramsPer240mlCup": 185,
+      "soakMinutes": 10,
+      "soakNote": "Quick rinse 1–2×; long soaking isn't necessary for new-crop Jasmine.",
+      "textureNote": "Soft, mildly clinging, fragrant and fluffy",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.25,
+          "whistles": "1 whistle (medium-high)",
+          "cookMinutes": 4,
+          "naturalReleaseMinutes": 10,
+          "tip": "New-crop Jasmine holds more moisture; trim water by 1–2 tbsp if it feels soft."
+        },
+        "rice_cooker": {
+          "waterRatio": 1.25,
+          "whistles": null,
+          "cookMinutes": 18,
+          "naturalReleaseMinutes": 10,
+          "tip": "Best served freshly fluffed after the 10-minute covered rest."
+        },
+        "instant_pot": {
+          "waterRatio": 1.1,
+          "whistles": "High Pressure",
+          "cookMinutes": 3,
+          "naturalReleaseMinutes": 10,
+          "tip": "Reliable 1:1.1 ratio works well even with minimal rinsing."
+        },
+        "open_pot": {
+          "waterRatio": 1.5,
+          "whistles": null,
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 8,
+          "tip": "Tight-fitting lid traps pandan-like aroma during the low simmer."
+        }
+      }
+    },
+    {
+      "id": "toor-dal",
+      "name": "Toor Dal",
+      "subtitle": "Split pigeon pea for sambar & everyday dal",
+      "region": "India",
+      "countries": ["India"],
+      "category": "split_dal",
+      "gramsPer240mlCup": 200,
+      "soakMinutes": 20,
+      "soakNote": "Rinse 3× until water clears; soaking helps un-oiled dal mash smoothly.",
+      "textureNote": "Creamy, velvety yellow lentil base",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 3.0,
+          "whistles": "3–4 whistles (medium)",
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 12,
+          "tip": "Add 1/4 tsp turmeric and 1/2 tsp oil to curb foaming at the whistle."
+        },
+        "rice_cooker": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 35,
+          "naturalReleaseMinutes": 10,
+          "tip": "Prop the lid slightly ajar once boiling begins if the pot tends to froth."
+        },
+        "instant_pot": {
+          "waterRatio": 3.0,
+          "whistles": "High Pressure",
+          "cookMinutes": 10,
+          "naturalReleaseMinutes": 12,
+          "tip": "Whisk briefly after opening for smooth restaurant-style tadka dal."
+        },
+        "open_pot": {
+          "waterRatio": 4.0,
+          "whistles": null,
+          "cookMinutes": 35,
+          "naturalReleaseMinutes": 5,
+          "tip": "Skim surface foam during the first 5 min; top up hot water if thickening too fast."
+        }
+      }
+    },
+    {
+      "id": "yellow-moong-dal",
+      "name": "Yellow Moong Dal",
+      "subtitle": "Split husked mung bean, quick-cooking",
+      "region": "India",
+      "countries": ["India"],
+      "category": "split_dal",
+      "gramsPer240mlCup": 200,
+      "soakMinutes": 15,
+      "soakNote": "Rinse until water stops turning milky; short soak gives extra creaminess.",
+      "textureNote": "Soft, light, soothing golden texture",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.5,
+          "whistles": "2–3 whistles (medium)",
+          "cookMinutes": 8,
+          "naturalReleaseMinutes": 10,
+          "tip": "Stop at 2 whistles for subtle bite (kosambari/khichdi) or 3 for smooth soup."
+        },
+        "rice_cooker": {
+          "waterRatio": 3.0,
+          "whistles": null,
+          "cookMinutes": 25,
+          "naturalReleaseMinutes": 8,
+          "tip": "Mild enough to cook plain alongside ginger and a pinch of turmeric."
+        },
+        "instant_pot": {
+          "waterRatio": 2.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10,
+          "tip": "Dry-roast the rinsed dal lightly on Sauté first for a nutty aroma."
+        },
+        "open_pot": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 5,
+          "tip": "Stir occasionally near the end so the creamy base does not stick."
+        }
+      }
+    },
+    {
+      "id": "chana-dal",
+      "name": "Chana Dal",
+      "subtitle": "Split Bengal gram with hearty nutty bite",
+      "region": "India",
+      "countries": ["India", "Pakistan"],
+      "category": "split_dal",
+      "gramsPer240mlCup": 200,
+      "soakMinutes": 45,
+      "soakNote": "Soaking 45–60 min is strongly recommended so split halves soften evenly.",
+      "textureNote": "Holds shape well while tender inside",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 3.0,
+          "whistles": "4–5 whistles (medium)",
+          "cookMinutes": 15,
+          "naturalReleaseMinutes": 12,
+          "tip": "Delay adding salt or tomatoes until after pressure cooking if dal is older stock."
+        },
+        "rice_cooker": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 45,
+          "naturalReleaseMinutes": 10,
+          "tip": "Check tenderness at 35 min and stir once to cook evenly."
+        },
+        "instant_pot": {
+          "waterRatio": 3.0,
+          "whistles": "High Pressure",
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 12,
+          "tip": "Increase to 18 min High Pressure if skipping the soak entirely."
+        },
+        "open_pot": {
+          "waterRatio": 4.0,
+          "whistles": null,
+          "cookMinutes": 45,
+          "naturalReleaseMinutes": 5,
+          "tip": "Maintain a steady gentle simmer; replenish with boiling water as needed."
+        }
+      }
+    },
+    {
+      "id": "red-masoor-dal",
+      "name": "Red Masoor Dal",
+      "subtitle": "Split red lentils, fastest-cooking dal",
+      "region": "India",
+      "countries": ["India", "Bangladesh", "Middle East"],
+      "category": "split_dal",
+      "gramsPer240mlCup": 195,
+      "soakMinutes": 10,
+      "soakNote": "Rinse 2–3× well; brief 10 min soak is plenty (can even skip if rushed).",
+      "textureNote": "Naturally breaks down into smooth velvety dal",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.5,
+          "whistles": "2 whistles (medium)",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 8,
+          "tip": "Foams enthusiastically — add 1/2 tsp oil and fill cooker no more than halfway."
+        },
+        "rice_cooker": {
+          "waterRatio": 3.0,
+          "whistles": null,
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 8,
+          "tip": "Watch for color shift from bright coral-orange to pale golden yellow."
+        },
+        "instant_pot": {
+          "waterRatio": 2.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 5,
+          "naturalReleaseMinutes": 10,
+          "tip": "For a thicker soup-like consistency, stay at 1:2.5; add hot water later to thin."
+        },
+        "open_pot": {
+          "waterRatio": 3.25,
+          "whistles": null,
+          "cookMinutes": 18,
+          "naturalReleaseMinutes": 5,
+          "tip": "Ideal for weeknight one-pot dal without pulling out a pressure cooker."
+        }
+      }
+    },
+    {
+      "id": "whole-green-moong",
+      "name": "Whole Green Moong",
+      "subtitle": "Whole mung beans (Sabut Moong)",
+      "region": "India",
+      "countries": ["India", "China", "Southeast Asia"],
+      "category": "whole_legumes",
+      "gramsPer240mlCup": 205,
+      "soakMinutes": 240,
+      "soakNote": "Soak 4 hours (or overnight) for plump, easily digestible beans.",
+      "textureNote": "Tender earthy beans that split lightly when pressed",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 3.5,
+          "whistles": "4–5 whistles (medium)",
+          "cookMinutes": 15,
+          "naturalReleaseMinutes": 15,
+          "tip": "If unsoaked, add an extra 1/2 cup water and cook 7–8 whistles."
+        },
+        "rice_cooker": {
+          "waterRatio": 4.0,
+          "whistles": null,
+          "cookMinutes": 50,
+          "naturalReleaseMinutes": 10,
+          "tip": "Works best with well-soaked beans; taste one before switching off."
+        },
+        "instant_pot": {
+          "waterRatio": 3.0,
+          "whistles": "High Pressure",
+          "cookMinutes": 14,
+          "naturalReleaseMinutes": 15,
+          "tip": "Use 10 min for intact salad beans, 16–18 min for creamy curry texture."
+        },
+        "open_pot": {
+          "waterRatio": 4.5,
+          "whistles": null,
+          "cookMinutes": 45,
+          "naturalReleaseMinutes": 5,
+          "tip": "Simmer gently with lid slightly tilted to keep skins intact."
+        }
+      }
+    },
+    {
+      "id": "whole-black-urad",
+      "name": "Whole Black Urad",
+      "subtitle": "Whole black gram (Sabut Urad / Dal Makhani)",
+      "region": "India",
+      "countries": ["India", "Pakistan"],
+      "category": "whole_legumes",
+      "gramsPer240mlCup": 200,
+      "soakMinutes": 480,
+      "soakNote": "Soak 8 hours overnight; rub vigorously and rinse until water runs mostly clear.",
+      "textureNote": "Rich, buttery, velvety skins when slow-cooked",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 4.0,
+          "whistles": "6–7 whistles (low-medium)",
+          "cookMinutes": 25,
+          "naturalReleaseMinutes": 20,
+          "tip": "Mash a ladleful of cooked beans against the pot side for signature creamy Dal Makhani body."
+        },
+        "rice_cooker": {
+          "waterRatio": 4.5,
+          "whistles": null,
+          "cookMinutes": 75,
+          "naturalReleaseMinutes": 10,
+          "tip": "Requires an extended simmer cycle; replenish hot water halfway if needed."
+        },
+        "instant_pot": {
+          "waterRatio": 3.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 28,
+          "naturalReleaseMinutes": 20,
+          "tip": "Full 20 min natural release keeps beans splitting smoothly into creamy starch."
+        },
+        "open_pot": {
+          "waterRatio": 5.0,
+          "whistles": null,
+          "cookMinutes": 75,
+          "naturalReleaseMinutes": 10,
+          "tip": "Low, slow simmering yields the classic deep flavor; stir bottom every 15 min."
+        }
+      }
+    },
+    {
+      "id": "rajma-kidney-beans",
+      "name": "Rajma (Kidney Beans)",
+      "subtitle": "Red or speckled kidney beans (Chitra / Jammu)",
+      "region": "India",
+      "countries": ["India", "Global"],
+      "category": "whole_legumes",
+      "gramsPer240mlCup": 185,
+      "soakMinutes": 480,
+      "soakNote": "Soak 8 hours overnight, then discard soaking water and cook in fresh water.",
+      "textureNote": "Creamy inside with intact ruby skins",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 3.5,
+          "whistles": "5–6 whistles (medium-low)",
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 20,
+          "tip": "Add salt only during the final simmer or after boiling; always boil kidney beans thoroughly."
+        },
+        "rice_cooker": {
+          "waterRatio": 4.0,
+          "whistles": null,
+          "cookMinutes": 70,
+          "naturalReleaseMinutes": 10,
+          "tip": "Ensure beans reach a vigorous boil for at least 10 minutes before reducing heat."
+        },
+        "instant_pot": {
+          "waterRatio": 3.0,
+          "whistles": "High Pressure",
+          "cookMinutes": 25,
+          "naturalReleaseMinutes": 20,
+          "tip": "Smaller Jammu rajma cooks closer to 20 min; large red kidney beans need 25–28 min."
+        },
+        "open_pot": {
+          "waterRatio": 4.5,
+          "whistles": null,
+          "cookMinutes": 70,
+          "naturalReleaseMinutes": 10,
+          "tip": "Boil briskly for the first 10 minutes uncovered, then cover on a gentle simmer."
+        }
+      }
+    }
+  ]
+}

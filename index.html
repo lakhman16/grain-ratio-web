@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Offline country-specific rice, dal, and legume water-ratio scaler and multi-stage countdown timer.">
+  <meta name="theme-color" content="#FAF7F2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141311" media="(prefers-color-scheme: dark)">
+  <title>GrainRatio — Rice, Dal &amp; Legume Water Ratio Scaler</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23B8532A'/%3E%3Cpath d='M16 6c-4.2 3.8-6 8.3-6 12.2 0 4.1 2.7 7.8 6 7.8s6-3.7 6-7.8C22 14.3 20.2 9.8 16 6z' fill='%23FAF7F2'/%3E%3Cpath d='M16 10.5v11.5' stroke='%23B8532A' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+            <path d="M12 2.5C8.1 6.2 6.5 10.1 6.5 13.7 6.5 17.6 9 21 12 21s5.5-3.4 5.5-7.3c0-3.6-1.6-7.5-5.5-11.2Z" fill="currentColor"/>
+            <path d="M12 7.5v9.8" stroke="var(--brand-mark-stroke)" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1 class="brand-title">GrainRatio</h1>
+          <span class="brand-subtitle">Offline ratio scaler &amp; timer</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <span class="offline-pill" title="Works fully offline in your browser with no external APIs or logins">
+          <span class="offline-dot" aria-hidden="true"></span>
+          Local
+        </span>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch color theme" title="Toggle light/dark theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="appMain" class="app-main">
+      <!-- Error / file:// guidance banner -->
+      <section id="loadError" class="surface-card error-card" hidden role="alert">
+        <h2>Could not load <code>data/grains.json</code></h2>
+        <p id="loadErrorMessage">Make sure the app is served over a local HTTP server (for example, <code>python3 -m http.server</code>) because browsers block <code>fetch()</code> requests from <code>file://</code> URLs.</p>
+      </section>
+
+      <!-- Filters & grain selector -->
+      <section class="surface-card filters-section" aria-label="Filter grains and cooking vessel">
+        <div class="filter-row">
+          <div class="filter-group">
+            <span class="field-label" id="regionLabel">Region</span>
+            <div id="regionFilters" class="chip-group" role="group" aria-labelledby="regionLabel"></div>
+          </div>
+
+          <div class="filter-group">
+            <span class="field-label" id="categoryLabel">Category</span>
+            <div id="categoryFilters" class="chip-group" role="group" aria-labelledby="categoryLabel"></div>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <span class="field-label" id="vesselLabel">Cooking Vessel</span>
+          <div id="vesselFilters" class="vessel-grid" role="group" aria-labelledby="vesselLabel"></div>
+        </div>
+
+        <div class="filter-group">
+          <div class="label-with-meta">
+            <span class="field-label" id="varietyLabel">Select Variety</span>
+            <span id="varietyCount" class="meta-count" aria-live="polite">0 varieties</span>
+          </div>
+          <div id="grainList" class="grain-grid" role="listbox" aria-labelledby="varietyLabel"></div>
+
+          <div id="emptyState" class="empty-state" hidden>
+            <p>No varieties match this region and category filter.</p>
+            <button id="resetFiltersBtn" class="btn btn-secondary btn-sm" type="button">Reset filters</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Scaler & Conversion Card -->
+      <section id="scalerSection" class="surface-card scaler-section" aria-label="Water ratio and quantity scaler">
+        <div class="grain-header">
+          <div>
+            <div class="grain-meta-tags">
+              <span id="selectedRegionTag" class="meta-tag">—</span>
+              <span id="selectedCategoryTag" class="meta-tag meta-tag-subtle">—</span>
+            </div>
+            <h2 id="selectedGrainName" class="selected-grain-name">Loading…</h2>
+            <p id="selectedGrainSubtitle" class="selected-grain-subtitle"></p>
+          </div>
+          <div class="ratio-badge" aria-label="Water ratio">
+            <span class="ratio-badge-label">Ratio</span>
+            <strong id="ratioDisplay" class="ratio-badge-value">1 : —</strong>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <div class="stepper-block">
+            <span class="field-label" id="cupsLabel">Quantity (cups)</span>
+            <div class="cup-controls" role="group" aria-labelledby="cupsLabel">
+              <button id="cupMinusBtn" class="step-btn" type="button" aria-label="Decrease cups">−</button>
+              <div id="cupPresets" class="cup-presets"></div>
+              <button id="cupPlusBtn" class="step-btn" type="button" aria-label="Increase cups">+</button>
+            </div>
+          </div>
+
+          <div class="cup-standard-block">
+            <span class="field-label" id="cupStandardLabel">Cup Standard</span>
+            <div id="cupStandardSwitcher" class="segmented-control" role="group" aria-labelledby="cupStandardLabel"></div>
+          </div>
+        </div>
+
+        <div class="results-grid" aria-live="polite">
+          <div class="result-tile result-tile-primary">
+            <span class="result-label">Water Needed</span>
+            <div class="result-value-row">
+              <strong id="waterCupsValue" class="result-value">—</strong>
+              <span id="waterUnitLabel" class="result-unit">cups</span>
+              <span id="waterFractionHint" class="result-sub-fraction"></span>
+            </div>
+            <div class="result-secondary"><span id="waterMlValue">—</span> ml exact</div>
+          </div>
+
+          <div class="result-tile">
+            <span class="result-label">Dry Grain</span>
+            <div class="result-value-row">
+              <strong id="grainCupsValue" class="result-value">—</strong>
+              <span id="grainUnitLabel" class="result-unit">cups</span>
+            </div>
+            <div class="result-secondary">≈ <span id="grainGramsValue">—</span> g (<span id="cupStandardNote">240 ml cup</span>)</div>
+          </div>
+        </div>
+
+        <div class="specs-strip">
+          <div class="spec-item">
+            <span class="spec-label">Soak Time</span>
+            <strong id="soakTimeValue" class="spec-value">—</strong>
+          </div>
+          <div class="spec-item">
+            <span id="cookSpecLabel" class="spec-label">Cook Estimate</span>
+            <strong id="cookEstimateValue" class="spec-value">—</strong>
+          </div>
+          <div class="spec-item">
+            <span id="releaseSpecLabel" class="spec-label">Release / Rest</span>
+            <strong id="releaseTimeValue" class="spec-value">—</strong>
+          </div>
+        </div>
+
+        <div class="notes-block">
+          <p class="note-line"><strong>Soak:</strong> <span id="soakNoteText">—</span></p>
+          <p class="note-line"><strong id="vesselTipLabel">Method tip:</strong> <span id="vesselTipText">—</span></p>
+          <p class="note-line note-texture"><strong>Texture:</strong> <span id="textureNoteText">—</span></p>
+        </div>
+      </section>
+
+      <!-- Multi-stage Countdown Timer Card -->
+      <section id="timerSection" class="surface-card timer-section" aria-label="Multi-stage cooking timer">
+        <div class="timer-header">
+          <div>
+            <h2 class="section-heading">Stage Timer</h2>
+            <p id="timerContextText" class="timer-context">Ready to start</p>
+          </div>
+          <div class="timer-header-actions">
+            <button id="muteToggleBtn" class="btn-ghost" type="button" aria-pressed="false" title="Toggle stage-completion chime">
+              <svg class="icon-sound-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+              </svg>
+              <svg class="icon-sound-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <line x1="23" y1="9" x2="17" y2="15"/>
+                <line x1="17" y1="9" x2="23" y2="15"/>
+              </svg>
+              <span id="muteLabel">Chime on</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="timerLockNotice" class="timer-lock-notice" hidden>
+          <span id="timerLockText">Timer is active for another grain.</span>
+          <button id="syncTimerBtn" class="btn-link" type="button">Load current grain</button>
+        </div>
+
+        <div id="stageStepper" class="stage-stepper" role="tablist" aria-label="Cooking stages"></div>
+
+        <div class="timer-visual">
+          <div class="progress-ring-wrap">
+            <svg class="progress-ring" viewBox="0 0 180 180" aria-hidden="true">
+              <circle class="progress-ring-track" cx="90" cy="90" r="80"/>
+              <circle id="progressRingFill" class="progress-ring-fill" cx="90" cy="90" r="80"/>
+            </svg>
+            <div class="timer-readout">
+              <span id="activeStageLabel" class="timer-stage-pill">Stage 1 · Soak</span>
+              <div id="timerDigits" class="timer-digits" aria-live="off">00:00</div>
+              <span id="timerSubStatus" class="timer-sub-status">Paused between stages</span>
+            </div>
+          </div>
+        </div>
+
+        <p id="stageHintText" class="stage-hint" aria-live="polite"></p>
+
+        <div class="timer-actions">
+          <button id="timerPrimaryBtn" class="btn btn-primary" type="button">Start Soak</button>
+          <button id="timerSkipBtn" class="btn btn-secondary" type="button">Skip Stage</button>
+          <button id="timerResetBtn" class="btn btn-secondary" type="button">Reset</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>GrainRatio stores preferences &amp; timer state locally in your browser. Zero external APIs or logins.</p>
+    </footer>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
