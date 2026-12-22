@@ -293,6 +293,48 @@
       }
     },
     {
+      "id": "idli-rice",
+      "name": "Idli Rice (Parboiled)",
+      "subtitle": "Short plump parboiled rice for idli & dosa batter",
+      "region": "India",
+      "countries": ["India"],
+      "category": "rice",
+      "gramsPer240mlCup": 200,
+      "soakMinutes": 30,
+      "soakNote": "Rinse 3× until water clears; soak 30 min before cooking (or 4–6 hours if grinding for idli/dosa batter).",
+      "textureNote": "Plump, softly firm, non-mushy parboiled grains",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.25,
+          "whistles": "3–4 whistles (medium)",
+          "cookMinutes": 10,
+          "naturalReleaseMinutes": 10,
+          "tip": "Parboiled short grains hold their shape well; ideal for soft cooked rice or kanji."
+        },
+        "rice_cooker": {
+          "waterRatio": 2.25,
+          "whistles": null,
+          "cookMinutes": 28,
+          "naturalReleaseMinutes": 10,
+          "tip": "Add 2 tbsp extra hot water and rest 5 min if grains still feel firm at the center."
+        },
+        "instant_pot": {
+          "waterRatio": 2.0,
+          "whistles": "High Pressure",
+          "cookMinutes": 10,
+          "naturalReleaseMinutes": 10,
+          "tip": "Great for soft everyday boiled rice; increase to 12 min for a softer porridge-like finish."
+        },
+        "open_pot": {
+          "waterRatio": 3.0,
+          "whistles": null,
+          "cookMinutes": 24,
+          "naturalReleaseMinutes": 8,
+          "tip": "Traditional South Indian method boils in excess water until tender, then drains off starch."
+        }
+      }
+    },
+    {
       "id": "short-grain-japonica",
       "name": "Short-Grain Japonica",
       "subtitle": "Japanese sushi & everyday bowl rice (Uruchimai)",
@@ -331,6 +373,48 @@
           "cookMinutes": 15,
           "naturalReleaseMinutes": 10,
           "tip": "Bring to a boil covered, simmer low 12–15 min, never peek until resting is complete."
+        }
+      }
+    },
+    {
+      "id": "genmai-brown-rice",
+      "name": "Genmai (Japanese Brown Rice)",
+      "subtitle": "Whole-grain short-grain Japanese brown rice",
+      "region": "Japan",
+      "countries": ["Japan"],
+      "category": "rice",
+      "gramsPer240mlCup": 195,
+      "soakMinutes": 120,
+      "soakNote": "Rub grains gently between palms while rinsing 3× to lightly scuff the bran; soak 2–6 hours.",
+      "textureNote": "Chewy, nutty, lightly cohesive whole-grain kernels",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.5,
+          "whistles": "2–3 whistles (low-medium)",
+          "cookMinutes": 20,
+          "naturalReleaseMinutes": 15,
+          "tip": "Add a tiny pinch of sea salt to bring out sweetness; keep heat low once pressurized so the base won't scorch."
+        },
+        "rice_cooker": {
+          "waterRatio": 1.75,
+          "whistles": null,
+          "cookMinutes": 60,
+          "naturalReleaseMinutes": 15,
+          "tip": "Use the Brown Rice (Genmai) mode with 180 ml Gō markings for best bran tenderness."
+        },
+        "instant_pot": {
+          "waterRatio": 1.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 15,
+          "tip": "A full 15 min natural release lets the bran soften evenly without splitting."
+        },
+        "open_pot": {
+          "waterRatio": 2.0,
+          "whistles": null,
+          "cookMinutes": 40,
+          "naturalReleaseMinutes": 15,
+          "tip": "Simmer covered on the lowest flame in a heavy pot; avoid lifting the lid while steaming."
         }
       }
     },
