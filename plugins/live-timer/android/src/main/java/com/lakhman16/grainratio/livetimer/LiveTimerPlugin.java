@@ -21,7 +21,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "LiveTimer")
 public class LiveTimerPlugin extends Plugin {
-    private static final String CHANNEL_ID = "grainratio-live-timer";
+    private static final String LEGACY_CHANNEL_ID = "grainratio-live-timer";
+    private static final String CHANNEL_ID = "grainratio-live-timer-v2";
     private static final String CHANNEL_NAME = "Live Stage Countdown";
     private static final String CHANNEL_DESCRIPTION =
             "Silent live countdown timer shown in the status bar while a GrainRatio stage is running.";
@@ -66,7 +67,7 @@ public class LiveTimerPlugin extends Plugin {
         }
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_live_timer)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setOngoing(true)
@@ -77,7 +78,7 @@ public class LiveTimerPlugin extends Plugin {
                 .setChronometerCountDown(true)
                 .setWhen(endTimeMs)
                 .setShowWhen(true)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
 
@@ -115,10 +116,11 @@ public class LiveTimerPlugin extends Plugin {
         if (manager == null) {
             return;
         }
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_ID);
         NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
                 CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
         );
         channel.setDescription(CHANNEL_DESCRIPTION);
         channel.setSound(null, null);
