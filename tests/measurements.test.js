@@ -1,0 +1,151 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  matchCleanFraction,
+  formatPracticalBreakdown,
+  formatWaterMeasurement
+} = require("../measurements.js");
+
+test("matchCleanFraction accepts whole numbers and standard kitchen fractions within 0.005 cups", () => {
+  assert.equal(matchCleanFraction(0).display, "0");
+  assert.equal(matchCleanFraction(0.25).display, "¼");
+  assert.equal(matchCleanFraction(1 / 3).display, "⅓");
+  assert.equal(matchCleanFraction(0.333).display, "⅓");
+  assert.equal(matchCleanFraction(0.5).display, "½");
+  assert.equal(matchCleanFraction(2 / 3).display, "⅔");
+  assert.equal(matchCleanFraction(0.665).display, "⅔");
+  assert.equal(matchCleanFraction(0.75).display, "¾");
+  assert.equal(matchCleanFraction(1).display, "1");
+  assert.equal(matchCleanFraction(1.5).display, "1½");
+  assert.equal(matchCleanFraction(2.25).display, "2¼");
+  assert.equal(matchCleanFraction(3.75).display, "3¾");
+  assert.equal(matchCleanFraction(1.997).display, "2");
+});
+
+test("matchCleanFraction rejects non-clean fractions like 0.63, 0.625, and 1.65", () => {
+  assert.equal(matchCleanFraction(0.63), null);
+  assert.equal(matchCleanFraction(0.625), null);
+  assert.equal(matchCleanFraction(1.65), null);
+  assert.equal(matchCleanFraction(0.35), null);
+  assert.equal(matchCleanFraction(1.2), null);
+  assert.equal(matchCleanFraction(0.661), null);
+  assert.equal(matchCleanFraction(0.673), null);
+});
+
+test("formatWaterMeasurement displays clean fractions as hero with ml below across cup standards", () => {
+  for (const cupMl of [240, 200, 180]) {
+    const half = formatWaterMeasurement(0.5, cupMl);
+    assert.equal(half.mode, "fraction");
+    assert.equal(half.heroValue, "½");
+    assert.equal(half.heroUnit, "cup");
+    assert.equal(half.secondaryText, `${Math.round(0.5 * cupMl)} ml`);
+
+    const multi = formatWaterMeasurement(2.75, cupMl);
+    assert.equal(multi.mode, "fraction");
+    assert.equal(multi.heroValue, "2¾");
+    assert.equal(multi.heroUnit, "cups");
+    assert.equal(multi.secondaryText, `${Math.round(2.75 * cupMl)} ml`);
+  }
+});
+
+test("formatWaterMeasurement switches non-clean values (0.625 / 0.63) to ml hero with practical breakdown", () => {
+  // 240 ml US cup: 0.625 cups = 150 ml -> ½ cup + 2 tbsp
+  const us = formatWaterMeasurement(0.625, 240);
+  assert.equal(us.mode, "ml");
+  assert.equal(us.heroValue, "150");
+  assert.equal(us.heroUnit, "ml");
+  assert.equal(us.secondaryText, "½ cup + 2 tbsp");
+
+  const us063 = formatWaterMeasurement(0.63, 240);
+  assert.equal(us063.mode, "ml");
+  assert.equal(us063.heroValue, "151");
+  assert.equal(us063.heroUnit, "ml");
+  assert.equal(us063.secondaryText, "½ cup + 2 tbsp");
+
+  // 200 ml Tea cup: 0.625 cups = 125 ml -> ½ cup + 2 tbsp
+  const tea = formatWaterMeasurement(0.625, 200);
+  assert.equal(tea.mode, "ml");
+  assert.equal(tea.heroValue, "125");
+  assert.equal(tea.heroUnit, "ml");
+  assert.equal(tea.secondaryText, "½ cup + 2 tbsp");
+
+  // 180 ml Gō cup: 0.625 cups = 113 ml -> ½ cup + 2 tbsp
+  const go = formatWaterMeasurement(0.625, 180);
+  assert.equal(go.mode, "ml");
+  assert.equal(go.heroValue, "113");
+  assert.equal(go.heroUnit, "ml");
+  assert.equal(go.secondaryText, "½ cup + 2 tbsp");
+});
+
+test("formatPracticalBreakdown handles multi-cup values cleanly across 240, 200, and 180 ml standards", () => {
+  // 1.5 * 1.1 = 1.65 cups -> 396 ml on 240 ml -> 1½ cups + 2 tbsp (360 + 30 = 390 < 420)
+  const m240 = formatWaterMeasurement(1.65, 240);
+  assert.equal(m240.mode, "ml");
+  assert.equal(m240.heroValue, "396");
+  assert.equal(m240.secondaryText, "1½ cups + 2 tbsp");
+
+  // 2.625 cups on 200 ml = 525 ml -> 2½ cups + 2 tbsp (500 + 30 = 530 < 550)
+  const m200 = formatWaterMeasurement(2.625, 200);
+  assert.equal(m200.mode, "ml");
+  assert.equal(m200.heroValue, "525");
+  assert.equal(m200.secondaryText, "2½ cups + 2 tbsp");
+
+  // 8 * 1.2 = 9.6 cups on 180 ml = 1,728 ml -> 9½ cups + 1 tbsp (1710 + 15 = 1725 < 1755)
+  const m180 = formatWaterMeasurement(9.6, 180);
+  assert.equal(m180.mode, "ml");
+  assert.equal(m180.heroValue, "1,728");
+  assert.equal(m180.secondaryText, "9½ cups + 1 tbsp");
+});
+
+test("formatPracticalBreakdown never outputs 0 cups + X tbsp, X cups + 0 tbsp, or tbsp overflow", () => {
+  // Zero cups prefix avoided
+  assert.equal(formatPracticalBreakdown(30, 240), "2 tbsp");
+  assert.equal(formatPracticalBreakdown(15, 180), "1 tbsp");
+  assert.equal(formatPracticalBreakdown(20, 200), "1 tbsp");
+
+  // Zero tbsp suffix avoided
+  assert.equal(formatPracticalBreakdown(124, 240), "½ cup");
+  assert.equal(formatPracticalBreakdown(245, 240), "1 cup");
+  assert.equal(formatPracticalBreakdown(92, 180), "½ cup");
+
+  // Overflow promoted cleanly on 180 ml Gō (quarter cup = 45 ml = exactly 3 tbsp)
+  assert.equal(formatPracticalBreakdown(42, 180), "¼ cup");
+  assert.equal(formatPracticalBreakdown(86, 180), "½ cup");
+  assert.equal(formatPracticalBreakdown(132, 180), "¾ cup");
+  assert.equal(formatPracticalBreakdown(175, 180), "1 cup");
+  assert.equal(formatPracticalBreakdown(220, 180), "1¼ cups");
+
+  // Overflow promoted cleanly on 240 ml US (quarter cup = 60 ml = exactly 4 tbsp)
+  assert.equal(formatPracticalBreakdown(55, 240), "¼ cup");
+  assert.equal(formatPracticalBreakdown(115, 240), "½ cup");
+  assert.equal(formatPracticalBreakdown(176, 240), "¾ cup");
+  assert.equal(formatPracticalBreakdown(235, 240), "1 cup");
+
+  // Overflow promoted cleanly on 200 ml Tea (quarter cup = 50 ml)
+  assert.equal(formatPracticalBreakdown(48, 200), "¼ cup");
+  assert.equal(formatPracticalBreakdown(98, 200), "½ cup");
+  assert.equal(formatPracticalBreakdown(148, 200), "¾ cup"); // 100 + 45 = 145 < 150 -> let's check sweep below!
+});
+
+test("exhaustive sweep guarantees no malformed cup+tbsp strings across all cup standards", () => {
+  for (const cupMl of [240, 200, 180]) {
+    const quarterMl = cupMl / 4;
+    for (let ml = 1; ml <= cupMl * 10; ml += 1) {
+      const out = formatPracticalBreakdown(ml, cupMl);
+      assert.ok(out.length > 0, `empty output for ${ml}ml on ${cupMl}ml cup`);
+      assert.ok(!/^0\s+cups?\b/i.test(out), `got leading zero cups: "${out}" (${ml}ml/${cupMl}ml)`);
+      assert.ok(!/\+\s*0\s+tbsp\b/i.test(out), `got trailing 0 tbsp: "${out}" (${ml}ml/${cupMl}ml)`);
+      const match = out.match(/\+\s*(\d+)\s+tbsp$/);
+      if (match) {
+        const tbsp = Number(match[1]);
+        assert.ok(tbsp >= 1, `tbsp < 1 in "${out}"`);
+        assert.ok(
+          tbsp * 15 < quarterMl,
+          `tbsp overflow (${tbsp} tbsp = ${tbsp * 15}ml >= quarter ${quarterMl}ml) in "${out}" (${ml}ml/${cupMl}ml)`
+        );
+      }
+    }
+  }
+});

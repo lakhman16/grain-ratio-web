@@ -4,7 +4,11 @@
   const STORAGE_KEY = "grainratio_state_v1";
   const NOTES_PREF_KEY = "grainratio_notes_v1";
   const NOTES_MIGRATED_KEY = "grainratio_notes_migrated_v1";
+  const CUP_STANDARD_PREF_KEY = "grainratio_cup_standard_v1";
   const CUP_PRESETS = [0.5, 1, 1.5, 2, 3];
+  const MIN_CUPS = 0.5;
+  const MAX_CUPS = 8;
+  const CUP_STEP = 0.5;
   const RING_RADIUS = 80;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
   const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
@@ -101,6 +105,7 @@
       "waterCupsValue",
       "waterUnitLabel",
       "waterFractionHint",
+      "waterSecondaryValue",
       "waterMlValue",
       "waterJarFill",
       "waterJarSurface",
@@ -175,6 +180,12 @@
     return clean;
   }
 
+  function isValidCupAmount(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return false;
+    if (value < MIN_CUPS || value > MAX_CUPS) return false;
+    return Math.abs(Math.round(value / CUP_STEP) * CUP_STEP - value) < 1e-6;
+  }
+
   function loadPersistedState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -186,7 +197,7 @@
       if (typeof saved.category === "string") state.category = saved.category;
       if (typeof saved.vessel === "string") state.vessel = saved.vessel;
       if (typeof saved.grainId === "string") state.grainId = saved.grainId;
-      if (CUP_PRESETS.includes(saved.cups)) state.cups = saved.cups;
+      if (isValidCupAmount(saved.cups)) state.cups = Math.round(saved.cups / CUP_STEP) * CUP_STEP;
       if (typeof saved.cupStandardId === "string") state.cupStandardId = saved.cupStandardId;
       if (["auto", "light", "dark"].includes(saved.theme)) state.theme = saved.theme;
       if (typeof saved.muted === "boolean") state.muted = saved.muted;
@@ -543,6 +554,36 @@
       });
     } catch (err) {
       console.error("Failed to save cooking tweaks to Preferences:", err);
+    }
+  }
+
+  async function loadCupStandardFromDurableStorage() {
+    const prefs = getPreferencesPlugin();
+    if (!prefs) return;
+    try {
+      const res = await prefs.get({ key: CUP_STANDARD_PREF_KEY });
+      if (res && typeof res.value === "string" && res.value.trim()) {
+        state.cupStandardId = res.value.trim();
+        saveState();
+      } else if (state.cupStandardId) {
+        await prefs.set({ key: CUP_STANDARD_PREF_KEY, value: state.cupStandardId });
+      }
+    } catch (err) {
+      console.error("Failed to load cup standard from Preferences:", err);
+    }
+  }
+
+  function persistCupStandardToDurableStorage(cupStandardId) {
+    const prefs = getPreferencesPlugin();
+    if (!prefs || typeof cupStandardId !== "string" || !cupStandardId.trim()) return;
+    try {
+      Promise.resolve(
+        prefs.set({ key: CUP_STANDARD_PREF_KEY, value: cupStandardId.trim() })
+      ).catch((err) => {
+        console.error("Failed to save cup standard to Preferences:", err);
+      });
+    } catch (err) {
+      console.error("Failed to save cup standard to Preferences:", err);
     }
   }
 
@@ -945,22 +986,25 @@
     return Math.abs(value - 1) < 1e-6 ? "cup" : "cups";
   }
 
-  function formatFractionHint(value) {
-    const whole = Math.floor(value + 1e-6);
-    const frac = value - whole;
-    const fractions = [
-      { v: 0.25, label: "¼" },
-      { v: 0.333, label: "⅓" },
-      { v: 0.5, label: "½" },
-      { v: 0.667, label: "⅔" },
-      { v: 0.75, label: "¾" }
-    ];
-    for (const f of fractions) {
-      if (Math.abs(frac - f.v) < 0.025) {
-        return whole > 0 ? `(${whole}${f.label})` : `(${f.label})`;
-      }
+  function formatWaterMeasurement(waterCups, cupMl) {
+    if (
+      typeof window !== "undefined" &&
+      window.GrainRatioMeasurements &&
+      typeof window.GrainRatioMeasurements.formatWaterMeasurement === "function"
+    ) {
+      return window.GrainRatioMeasurements.formatWaterMeasurement(waterCups, cupMl);
     }
-    return "";
+    const waterMl = Math.round(waterCups * cupMl);
+    const mlText = waterMl.toLocaleString("en-US");
+    return {
+      mode: "ml",
+      isCleanFraction: false,
+      waterMl,
+      heroValue: mlText,
+      heroUnit: "ml",
+      secondaryText: `${formatNumber(waterCups)} ${formatCupUnit(waterCups)}`,
+      copyText: `${mlText} ml (${formatNumber(waterCups)} ${formatCupUnit(waterCups)})`
+    };
   }
 
   function formatShortMinutes(minutes) {
@@ -1753,9 +1797,8 @@
   }
 
   function renderCupControls() {
-    const presetIndex = CUP_PRESETS.indexOf(state.cups);
-    el.cupMinusBtn.disabled = presetIndex <= 0;
-    el.cupPlusBtn.disabled = presetIndex >= CUP_PRESETS.length - 1;
+    el.cupMinusBtn.disabled = state.cups <= MIN_CUPS + 1e-6;
+    el.cupPlusBtn.disabled = state.cups >= MAX_CUPS - 1e-6;
 
     el.cupPresets.innerHTML = "";
     CUP_PRESETS.forEach((amount) => {
@@ -1763,7 +1806,7 @@
       btn.type = "button";
       btn.className = "cup-preset-btn";
       btn.textContent = String(amount);
-      btn.setAttribute("aria-pressed", String(state.cups === amount));
+      btn.setAttribute("aria-pressed", String(Math.abs(state.cups - amount) < 1e-6));
       btn.addEventListener("click", () => {
         triggerHaptic("light");
         state.cups = amount;
@@ -1799,6 +1842,7 @@
         triggerHaptic("light");
         state.cupStandardId = std.id;
         saveState();
+        persistCupStandardToDurableStorage(std.id);
         renderCupControls();
         renderScaler();
       });
@@ -1888,20 +1932,24 @@
     el.ratioDisplay.textContent = `1 : ${formatNumber(vesselData.waterRatio)}`;
 
     const waterCups = state.cups * vesselData.waterRatio;
-    const waterMl = Math.round(state.cups * cupStandard.ml * vesselData.waterRatio);
+    const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
     const grainGrams = Math.round(
       state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
     );
 
-    el.waterCupsValue.textContent = formatNumber(waterCups);
-    el.waterUnitLabel.textContent = formatCupUnit(waterCups);
-    el.waterFractionHint.textContent = formatFractionHint(waterCups);
-    el.waterMlValue.textContent = waterMl.toLocaleString();
+    el.waterCupsValue.textContent = waterDisplay.heroValue;
+    el.waterUnitLabel.textContent = waterDisplay.heroUnit;
+    el.waterFractionHint.textContent = "";
+    if (el.waterSecondaryValue) {
+      el.waterSecondaryValue.textContent = waterDisplay.secondaryText;
+    } else if (el.waterMlValue) {
+      el.waterMlValue.textContent = waterDisplay.waterMl.toLocaleString("en-US");
+    }
     updateWaterJarVisual(waterCups);
     updateGrainBowlVisual(state.cups);
     el.grainCupsValue.textContent = formatNumber(state.cups);
     el.grainUnitLabel.textContent = formatCupUnit(state.cups);
-    el.grainGramsValue.textContent = grainGrams.toLocaleString();
+    el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
     el.cupStandardNote.textContent = cupStandard.label;
 
     el.soakTimeValue.textContent = formatShortMinutes(grain.soakMinutes);
@@ -2124,7 +2172,7 @@
     const cupStandard = getCupStandard(state.cupStandardId);
 
     const waterCups = state.cups * vesselData.waterRatio;
-    const waterMl = Math.round(state.cups * cupStandard.ml * vesselData.waterRatio);
+    const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
     const grainGrams = Math.round(
       state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
     );
@@ -2136,8 +2184,8 @@
       `GrainRatio — ${grain.name}`,
       `Method: ${vesselMeta.fullLabel}`,
       `Cup size: ${cupStandard.fullLabel}`,
-      `Dry grain: ${formatNumber(state.cups)} ${formatCupUnit(state.cups)} (≈ ${grainGrams.toLocaleString()} g)`,
-      `Water: ${formatNumber(waterCups)} ${formatCupUnit(waterCups)} (${waterMl.toLocaleString()} ml) · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
+      `Dry grain: ${formatNumber(state.cups)} ${formatCupUnit(state.cups)} (≈ ${grainGrams.toLocaleString("en-US")} g)`,
+      `Water: ${waterDisplay.copyText} · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
       `Stages: ${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
     ];
 
@@ -2227,10 +2275,10 @@
     });
 
     el.cupMinusBtn.addEventListener("click", () => {
-      const idx = CUP_PRESETS.indexOf(state.cups);
-      if (idx > 0) {
+      const next = Math.max(MIN_CUPS, Math.round((state.cups - CUP_STEP) / CUP_STEP) * CUP_STEP);
+      if (next < state.cups - 1e-6) {
         triggerHaptic("light");
-        state.cups = CUP_PRESETS[idx - 1];
+        state.cups = next;
         saveState();
         renderCupControls();
         renderScaler();
@@ -2238,10 +2286,10 @@
     });
 
     el.cupPlusBtn.addEventListener("click", () => {
-      const idx = CUP_PRESETS.indexOf(state.cups);
-      if (idx >= 0 && idx < CUP_PRESETS.length - 1) {
+      const next = Math.min(MAX_CUPS, Math.round((state.cups + CUP_STEP) / CUP_STEP) * CUP_STEP);
+      if (next > state.cups + 1e-6) {
         triggerHaptic("light");
-        state.cups = CUP_PRESETS[idx + 1];
+        state.cups = next;
         saveState();
         renderCupControls();
         renderScaler();
@@ -2422,6 +2470,7 @@
     cacheElements();
     loadPersistedState();
     await loadNotesFromDurableStorage();
+    await loadCupStandardFromDurableStorage();
     applyTheme();
     bindEvents();
     renderWakeLockButton();
