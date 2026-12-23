@@ -47,9 +47,6 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
                 wakeLock.acquire(WAKELOCK_TIMEOUT_MS);
             }
 
-            // Always remove the ongoing countdown notification so it never gets stuck at 00:00.
-            LiveTimerPlugin.cancelLiveNotification(context);
-
             LiveTimerPlugin.ensureAlarmChannel(context);
 
             if (!LiveTimerPlugin.hasNotificationPermission(context)) {
@@ -80,7 +77,7 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .setAutoCancel(true)
-                    .setOngoing(false)
+                    .setOngoing(true)
                     .setDefaults(NotificationCompat.DEFAULT_LIGHTS);
 
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
@@ -113,10 +110,12 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
             Notification notification = builder.build();
             notification.flags |= Notification.FLAG_INSISTENT;
 
+            // Post 1002 before cancelling 1001 so 1001 is never wiped if building/posting 1002 throws.
             NotificationManagerCompat.from(context).notify(
                     LiveTimerPlugin.ALARM_NOTIFICATION_ID,
                     notification
             );
+            LiveTimerPlugin.cancelLiveNotification(context);
         } catch (Exception e) {
             Log.e(TAG, "Failed to handle native timer alarm broadcast", e);
         } finally {

@@ -397,16 +397,16 @@ code {
   height: 18px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid var(--border-strong);
+  border: none;
   background: transparent;
   color: var(--text-soft);
-  font-size: 0.68rem;
-  font-weight: 750;
-  font-style: italic;
-  font-family: Georgia, "Times New Roman", serif;
   line-height: 1;
   flex-shrink: 0;
-  transition: color var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast);
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.info-btn svg {
+  display: block;
 }
 
 .info-btn::after {
@@ -418,14 +418,12 @@ code {
 .info-btn-xs {
   width: 16px;
   height: 16px;
-  font-size: 0.62rem;
 }
 
 .info-btn:hover,
 .info-btn:focus-visible {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--text-muted);
+  background: var(--surface-hover);
 }
 
 /* Compact Active Grain Header & Slim Vessel Bar */
@@ -1040,27 +1038,6 @@ code {
   color: var(--text);
 }
 
-.tips-summary-left {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.tips-summary-title {
-  font-size: 0.84rem;
-  font-weight: 700;
-  color: var(--text);
-  line-height: 1.2;
-}
-
-.tips-summary-hint {
-  font-size: 0.72rem;
-  font-weight: 500;
-  color: var(--text-soft);
-  line-height: 1.2;
-}
-
 .tips-summary-right {
   display: inline-flex;
   align-items: center;
@@ -1145,69 +1122,6 @@ code {
   outline: none;
   border-color: var(--accent);
   background: var(--surface);
-}
-
-/* Alarm check row inside Tips & personal note */
-.test-alarm-block {
-  padding-top: 10px;
-  margin-top: 2px;
-  border-top: 1px dashed var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.test-alarm-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.test-alarm-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.test-alarm-label {
-  margin-bottom: 0;
-}
-
-.test-alarm-hint {
-  font-size: 0.76rem;
-  color: var(--text-soft);
-}
-
-.test-alarm-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.test-alarm-btn[data-feedback="ok"] {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  color: var(--accent);
-}
-
-.test-alarm-btn[data-feedback="muted"] {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-
-.test-alarm-feedback {
-  margin: 0;
-  font-size: 0.76rem;
-  color: var(--text-muted);
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-inset);
-  border: 1px solid var(--border);
 }
 
 /* Minimal Stage Timer Card */

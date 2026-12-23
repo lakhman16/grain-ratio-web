@@ -96,7 +96,13 @@
           <div class="cup-standard-block">
             <div class="label-with-info">
               <span class="field-label field-label-friendly" id="cupStandardLabel">Size of your cup</span>
-              <button class="info-btn" type="button" data-info-topic="cup-size" aria-label="About cup sizes" title="What does cup size mean?">i</button>
+              <button class="info-btn" type="button" data-info-topic="cup-size" aria-label="About cup sizes" title="What does cup size mean?">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9.5"/>
+                  <line x1="12" y1="11" x2="12" y2="16.2"/>
+                  <circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"/>
+                </svg>
+              </button>
             </div>
             <div id="cupStandardSwitcher" class="segmented-control" role="group" aria-labelledby="cupStandardLabel"></div>
           </div>
@@ -107,7 +113,13 @@
             <div class="results-title-group">
               <span class="field-label">Scaled Recipe</span>
               <span id="ratioDisplay" class="ratio-pill" aria-label="Water ratio">1 : —</span>
-              <button class="info-btn" type="button" data-info-topic="ratio" aria-label="About water ratio" title="What does this ratio mean?">i</button>
+              <button class="info-btn" type="button" data-info-topic="ratio" aria-label="About water ratio" title="What does this ratio mean?">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9.5"/>
+                  <line x1="12" y1="11" x2="12" y2="16.2"/>
+                  <circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"/>
+                </svg>
+              </button>
             </div>
             <button id="copyRatioBtn" class="icon-pill-btn" type="button" aria-label="Copy ratio summary" title="Copy grain, water, and stage summary">
               <svg class="icon-copy" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -181,7 +193,13 @@
           <p class="timing-meta" aria-label="Stage durations">
             <span class="timing-item-with-info">
               <span>Soak <strong id="soakTimeValue">—</strong></span>
-              <button class="info-btn info-btn-xs" type="button" data-info-topic="soak" aria-label="Why soak before cooking?" title="Why soaking helps">i</button>
+              <button id="soakInfoBtn" class="info-btn info-btn-xs" type="button" data-info-topic="soak" aria-label="Why soak before cooking?" title="Why soaking helps">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9.5"/>
+                  <line x1="12" y1="11" x2="12" y2="16.2"/>
+                  <circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"/>
+                </svg>
+              </button>
             </span>
             <span class="meta-sep" aria-hidden="true">·</span>
             <span><span id="cookSpecLabel">Cook</span> <strong id="cookEstimateValue">—</strong></span>
@@ -192,10 +210,7 @@
 
         <details id="tipsAccordion" class="tips-accordion">
           <summary class="tips-summary">
-            <span class="tips-summary-left">
-              <span class="tips-summary-title">How to cook · Tips &amp; Note</span>
-              <span class="tips-summary-hint">Rinse, method &amp; tweaks</span>
-            </span>
+            <span>How to cook &amp; notes</span>
             <span class="tips-summary-right">
               <span id="noteSavedBadge" class="note-saved-dot" hidden title="You have a saved tweak for this grain">Note</span>
               <svg class="tips-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -222,23 +237,6 @@
                 placeholder="e.g., use 10 ml less water for old rice, or 3 whistles for softer dal"
               ></textarea>
             </div>
-
-            <div class="test-alarm-block">
-              <div class="test-alarm-row">
-                <div class="test-alarm-copy">
-                  <span class="field-label test-alarm-label">Alarm check</span>
-                  <span class="test-alarm-hint">Tests sound, vibration &amp; notification</span>
-                </div>
-                <button id="testChimeBtn" class="btn btn-secondary btn-sm test-alarm-btn" type="button" aria-label="Test alarm sound, vibration, and notification">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
-                    <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-                  </svg>
-                  <span id="testChimeLabel">Test alarm</span>
-                </button>
-              </div>
-              <p id="testAlarmFeedback" class="test-alarm-feedback" hidden aria-live="polite"></p>
-            </div>
           </div>
         </details>
       </section>
@@ -251,12 +249,12 @@
             <p id="timerContextText" class="timer-context">Ready to start</p>
           </div>
           <div class="timer-icon-actions" role="group" aria-label="Timer options">
-            <button id="wakeLockToggleBtn" class="timer-toggle-btn" type="button" aria-pressed="true" aria-label="Keep screen awake while timer runs" title="Keep screen awake while timer runs">
+            <button id="wakeLockToggleBtn" class="timer-toggle-btn" type="button" aria-pressed="false" aria-label="Keep screen on while timer runs" title="Keep screen on while timer runs">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="4"/>
                 <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
               </svg>
-              <span>Keep awake</span>
+              <span>Screen on</span>
             </button>
             <button id="muteToggleBtn" class="timer-toggle-btn" type="button" aria-pressed="false" aria-label="Turn alarm off" title="Alarm on — tap to mute">
               <svg class="icon-sound-on" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
