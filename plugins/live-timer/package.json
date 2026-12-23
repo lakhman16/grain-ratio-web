@@ -1,0 +1,14 @@
+{
+  "name": "grainratio-live-timer",
+  "version": "1.0.0",
+  "description": "Local Capacitor plugin for silent ongoing Android live-countdown status bar notifications.",
+  "main": "index.js",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=8.0.0"
+  }
+}
