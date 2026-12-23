@@ -39,7 +39,8 @@
   }
 
   function formatCupUnit(cupsValue) {
-    return Math.abs(cupsValue - 1) < 1e-6 ? "cup" : "cups";
+    if (!Number.isFinite(cupsValue) || cupsValue <= 0) return "cups";
+    return cupsValue <= 1 + 1e-6 ? "cup" : "cups";
   }
 
   /**
@@ -173,12 +174,58 @@
     };
   }
 
+  /**
+   * Formats a dry-grain cup count with Unicode kitchen fractions (e.g., 0.5 -> "½ cup", 1.5 -> "1½ cups").
+   */
+  function formatDryGrainCups(cups) {
+    const safeCups = Number.isFinite(cups) && cups >= 0 ? cups : 0;
+    const clean = matchCleanFraction(safeCups);
+    if (clean) {
+      const unit = formatCupUnit(clean.value);
+      return {
+        value: clean.display,
+        unit,
+        text: `${clean.display} ${unit}`
+      };
+    }
+    const rounded = String(Math.round((safeCups + Number.EPSILON) * 100) / 100);
+    const unit = formatCupUnit(safeCups);
+    return {
+      value: rounded,
+      unit,
+      text: `${rounded} ${unit}`
+    };
+  }
+
+  /**
+   * Formats the standard tablespoon (15 ml) equivalent of a cup volume.
+   * Examples: 240 -> "16 tbsp", 200 -> "≈ 13⅓ tbsp", 180 -> "12 tbsp".
+   */
+  function formatCupTbspEquivalent(cupMl) {
+    if (!Number.isFinite(cupMl) || cupMl <= 0) return "";
+    const exactTbsp = cupMl / TBSP_ML;
+    const roundedInt = Math.round(exactTbsp);
+    if (Math.abs(exactTbsp - roundedInt) < 1e-6) {
+      return `${roundedInt} tbsp`;
+    }
+    const whole = Math.floor(exactTbsp);
+    const frac = exactTbsp - whole;
+    for (const candidate of CLEAN_FRACTIONS) {
+      if (Math.abs(frac - candidate.value) <= 0.01) {
+        return `≈ ${formatCupQuantity(whole, candidate.symbol)} tbsp`;
+      }
+    }
+    return `≈ ${Math.round(exactTbsp * 10) / 10} tbsp`;
+  }
+
   return {
     CLEAN_FRACTION_TOLERANCE,
     TBSP_ML,
     matchCleanFraction,
     formatPracticalBreakdown,
     formatWaterMeasurement,
-    formatCupUnit
+    formatCupUnit,
+    formatDryGrainCups,
+    formatCupTbspEquivalent
   };
 });

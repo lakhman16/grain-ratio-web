@@ -5,13 +5,21 @@
   const NOTES_PREF_KEY = "grainratio_notes_v1";
   const NOTES_MIGRATED_KEY = "grainratio_notes_migrated_v1";
   const CUP_STANDARD_PREF_KEY = "grainratio_cup_standard_v1";
+  const CUPS_PREF_KEY = "grainratio_cups_v1";
   const RECENT_GRAINS_PREF_KEY = "grainratio_recent_grains_v1";
   const RECENT_GRAINS_LIMIT = 4;
   const NOTE_HELPER_TEXT = "Saved on this phone · reminder only (doesn't change timer)";
-  const CUP_PRESETS = [0.5, 1, 1.5, 2, 3];
   const MIN_CUPS = 0.5;
   const MAX_CUPS = 8;
   const CUP_STEP = 0.5;
+  const CUP_DIAL_VALUES = (() => {
+    const values = [];
+    for (let v = MIN_CUPS; v <= MAX_CUPS + 1e-6; v += CUP_STEP) {
+      values.push(Math.round(v / CUP_STEP) * CUP_STEP);
+    }
+    return values;
+  })();
+  const DIAL_SETTLE_DEBOUNCE_MS = 110;
   const RING_RADIUS = 80;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
   const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
@@ -64,6 +72,11 @@
   let copyFeedbackTimeoutId = null;
   let noteStatusTimeoutId = null;
   let lastInfoTrigger = null;
+  let dialInitialized = false;
+  let dialSettleTimerId = null;
+  let dialProgrammaticTarget = null;
+  let dialProgrammaticTimerId = null;
+  let dialResizeObserver = null;
 
   const el = {};
 
@@ -102,7 +115,7 @@
       "ratioDisplay",
       "cupMinusBtn",
       "cupPlusBtn",
-      "cupPresets",
+      "cupDial",
       "cupStandardSwitcher",
       "copyRatioBtn",
       "copyRatioLabel",
@@ -601,6 +614,39 @@
     }
   }
 
+  async function loadCupsFromDurableStorage() {
+    const prefs = getPreferencesPlugin();
+    if (!prefs) return;
+    try {
+      const res = await prefs.get({ key: CUPS_PREF_KEY });
+      if (res && typeof res.value === "string" && res.value.trim()) {
+        const parsed = Number(res.value.trim());
+        if (isValidCupAmount(parsed)) {
+          state.cups = Math.round(parsed / CUP_STEP) * CUP_STEP;
+          saveState();
+        }
+      } else if (isValidCupAmount(state.cups)) {
+        await prefs.set({ key: CUPS_PREF_KEY, value: String(state.cups) });
+      }
+    } catch (err) {
+      console.error("Failed to load cup amount from Preferences:", err);
+    }
+  }
+
+  function persistCupsToDurableStorage(cups) {
+    const prefs = getPreferencesPlugin();
+    if (!prefs || !isValidCupAmount(cups)) return;
+    try {
+      Promise.resolve(
+        prefs.set({ key: CUPS_PREF_KEY, value: String(cups) })
+      ).catch((err) => {
+        console.error("Failed to save cup amount to Preferences:", err);
+      });
+    } catch (err) {
+      console.error("Failed to save cup amount to Preferences:", err);
+    }
+  }
+
   async function loadRecentGrainsFromDurableStorage() {
     const prefs = getPreferencesPlugin();
     if (!prefs) return;
@@ -696,7 +742,11 @@
         hapticsPlugin.impact({ style: "LIGHT" }).catch(() => {});
         return;
       }
-      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.vibrate === "function" &&
+        (!navigator.userActivation || navigator.userActivation.hasBeenActive)
+      ) {
         navigator.vibrate(15);
       }
     } catch {
@@ -1050,7 +1100,48 @@
   }
 
   function formatCupUnit(value) {
-    return Math.abs(value - 1) < 1e-6 ? "cup" : "cups";
+    if (
+      typeof window !== "undefined" &&
+      window.GrainRatioMeasurements &&
+      typeof window.GrainRatioMeasurements.formatCupUnit === "function"
+    ) {
+      return window.GrainRatioMeasurements.formatCupUnit(value);
+    }
+    if (!Number.isFinite(value) || value <= 0) return "cups";
+    return value <= 1 + 1e-6 ? "cup" : "cups";
+  }
+
+  function formatDryGrainCups(cups) {
+    if (
+      typeof window !== "undefined" &&
+      window.GrainRatioMeasurements &&
+      typeof window.GrainRatioMeasurements.formatDryGrainCups === "function"
+    ) {
+      return window.GrainRatioMeasurements.formatDryGrainCups(cups);
+    }
+    const unit = formatCupUnit(cups);
+    const val = formatNumber(cups);
+    return { value: val, unit, text: `${val} ${unit}` };
+  }
+
+  function formatCupTbspEquivalent(cupMl) {
+    if (
+      typeof window !== "undefined" &&
+      window.GrainRatioMeasurements &&
+      typeof window.GrainRatioMeasurements.formatCupTbspEquivalent === "function"
+    ) {
+      return window.GrainRatioMeasurements.formatCupTbspEquivalent(cupMl);
+    }
+    return "";
+  }
+
+  function formatCupStandardLabel(cupStandard) {
+    if (!cupStandard || !cupStandard.label) return "240 ml cup";
+    return `${cupStandard.label} cup`;
+  }
+
+  function formatCookEstimate(minutes) {
+    return `~${formatShortMinutes(minutes)}`;
   }
 
   function formatWaterMeasurement(waterCups, cupMl) {
@@ -1548,6 +1639,13 @@
     return ul;
   }
 
+  function createInfoNote(text) {
+    const p = document.createElement("p");
+    p.className = "info-note";
+    p.textContent = text;
+    return p;
+  }
+
   function openInfoModal(topic, triggerEl = null) {
     if (!el.infoModal || !el.infoModalTitle || !el.infoModalBody) return;
     const grain = getGrainById(state.grainId);
@@ -1559,6 +1657,9 @@
 
     if (topic === "cup-size") {
       title = "Size of your cup";
+      const tbsp240 = formatCupTbspEquivalent(240) || "16 tbsp";
+      const tbsp200 = formatCupTbspEquivalent(200) || "≈ 13⅓ tbsp";
+      const tbsp180 = formatCupTbspEquivalent(180) || "12 tbsp";
       el.infoModalBody.append(
         createInfoParagraph([
           { strong: "How many cups?" },
@@ -1567,22 +1668,32 @@
           " is how big your scoop is — pick the one closest to your kitchen cup so ml and grams match."
         ]),
         createInfoList([
-          { label: "240 ml · US cup", detail: "Standard US or baking measuring cup." },
-          { label: "200 ml · Tea cup", detail: "Common Indian tea cup or everyday steel tumbler." },
           {
-            label: "180 ml · Gō · Rice cooker",
-            detail: "The smaller measuring cup bundled with Japanese and most Asian rice cookers."
+            label: `240 ml (${tbsp240})`,
+            detail: "US / baking measuring cup."
+          },
+          {
+            label: `200 ml (${tbsp200})`,
+            detail: "Indian / tea cup or everyday steel tumbler."
+          },
+          {
+            label: `180 ml Gō (${tbsp180})`,
+            detail: "Japanese / Asian rice cooker cup."
           }
-        ])
+        ]),
+        createInfoNote(
+          "1 tbsp = 15 ml (standard measuring spoon, not a dinner spoon). Mixed cup + tbsp amounts are rounded to the nearest whole tbsp."
+        )
       );
     } else if (topic === "ratio") {
       title = "What does the ratio mean?";
       if (grain && vesselMeta && vesselData) {
         const ratioStr = formatNumber(vesselData.waterRatio);
         const waterWord = vesselData.waterRatio === 1 ? "cup" : "cups";
+        const article = /^[aeiou]/i.test(vesselMeta.label) ? "an" : "a";
         el.infoModalBody.append(
           createInfoParagraph([
-            `For ${grain.name} in a ${vesselMeta.label}, `,
+            `For ${grain.name} in ${article} ${vesselMeta.label}, `,
             { strong: `1 : ${ratioStr}` },
             ` means `,
             { strong: "1 cup dry grain" },
@@ -1612,18 +1723,30 @@
       );
       if (grain) {
         const soakStr = formatShortMinutes(grain.soakMinutes);
-        el.infoModalBody.append(
-          createInfoParagraph([
-            { strong: `${grain.name} (${soakStr}): ` },
-            grain.soakNote
-          ])
-        );
-        if (grain.soakMinutes >= 120) {
+        if (grain.soakOptional) {
           el.infoModalBody.append(
             createInfoParagraph([
-              "Long overnight soaks are strongly recommended for whole legumes to turn creamy and tender. In a rush? Use hot water to shorten soaking slightly and add a couple of extra minutes or whistles."
+              { strong: `${grain.name} (${soakStr}, optional): ` },
+              grain.soakNote
+            ]),
+            createInfoNote(
+              "Soaking is optional here — a quick rinse is enough to jump straight to cooking. You can skip Stage 1 in one tap."
+            )
+          );
+        } else {
+          el.infoModalBody.append(
+            createInfoParagraph([
+              { strong: `${grain.name} (${soakStr}): ` },
+              grain.soakNote
             ])
           );
+          if (grain.soakMinutes >= 120) {
+            el.infoModalBody.append(
+              createInfoParagraph([
+                "Long overnight soaks are strongly recommended for whole legumes to turn creamy and tender. In a rush? Use hot water to shorten soaking slightly and add a couple of extra minutes or whistles."
+              ])
+            );
+          }
         }
       }
     } else {
@@ -1899,26 +2022,249 @@
     });
   }
 
-  function renderCupControls() {
+  function getDialPillByValue(value) {
+    if (!el.cupDial) return null;
+    const pills = el.cupDial.querySelectorAll(".cup-dial-pill");
+    for (let i = 0; i < pills.length; i += 1) {
+      if (Math.abs(Number(pills[i].dataset.cups) - value) < 1e-6) {
+        return pills[i];
+      }
+    }
+    return null;
+  }
+
+  function getDialTargetScrollLeft(value) {
+    if (!el.cupDial) return null;
+    const pill = getDialPillByValue(value);
+    if (!pill) return null;
+    const target = pill.offsetLeft + pill.offsetWidth / 2 - el.cupDial.clientWidth / 2;
+    const maxScroll = Math.max(0, el.cupDial.scrollWidth - el.cupDial.clientWidth);
+    return Math.max(0, Math.min(maxScroll, target));
+  }
+
+  function scrollCupDialTo(value, { smooth = true } = {}) {
+    if (!el.cupDial || el.cupDial.clientWidth === 0) return false;
+    const targetLeft = getDialTargetScrollLeft(value);
+    if (targetLeft === null) return false;
+
+    const prefersReduced =
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const useSmooth = smooth && !prefersReduced;
+
+    window.clearTimeout(dialProgrammaticTimerId);
+    window.clearTimeout(dialSettleTimerId);
+    dialSettleTimerId = null;
+
+    if (!useSmooth) {
+      dialProgrammaticTarget = null;
+      el.cupDial.scrollLeft = targetLeft;
+      return true;
+    }
+
+    if (Math.abs(el.cupDial.scrollLeft - targetLeft) < 1) {
+      dialProgrammaticTarget = null;
+      return true;
+    }
+
+    dialProgrammaticTarget = value;
+    el.cupDial.scrollTo({ left: targetLeft, behavior: "smooth" });
+    // Safety timer in case scrollend is unavailable or interrupted
+    dialProgrammaticTimerId = window.setTimeout(() => {
+      dialProgrammaticTarget = null;
+    }, 450);
+    return true;
+  }
+
+  function getNearestDialCupValue() {
+    if (!el.cupDial) return state.cups;
+    const centerX = el.cupDial.scrollLeft + el.cupDial.clientWidth / 2;
+    let bestValue = state.cups;
+    let bestDist = Infinity;
+    const pills = el.cupDial.querySelectorAll(".cup-dial-pill");
+    for (let i = 0; i < pills.length; i += 1) {
+      const pill = pills[i];
+      const pillCenter = pill.offsetLeft + pill.offsetWidth / 2;
+      const dist = Math.abs(pillCenter - centerX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestValue = Number(pill.dataset.cups);
+      }
+    }
+    return bestValue;
+  }
+
+  function updateCupDialSelection() {
     el.cupMinusBtn.disabled = state.cups <= MIN_CUPS + 1e-6;
     el.cupPlusBtn.disabled = state.cups >= MAX_CUPS - 1e-6;
+    if (!el.cupDial) return;
+    const pills = el.cupDial.querySelectorAll(".cup-dial-pill");
+    pills.forEach((btn) => {
+      const val = Number(btn.dataset.cups);
+      const selected = Math.abs(state.cups - val) < 1e-6;
+      btn.setAttribute("aria-selected", String(selected));
+      btn.tabIndex = selected ? 0 : -1;
+    });
+  }
 
-    el.cupPresets.innerHTML = "";
-    CUP_PRESETS.forEach((amount) => {
+  function commitCupValue(
+    nextValue,
+    { persist = true, haptic = false, scroll = false, smooth = true } = {}
+  ) {
+    const snapped = Math.max(
+      MIN_CUPS,
+      Math.min(MAX_CUPS, Math.round(nextValue / CUP_STEP) * CUP_STEP)
+    );
+    const changed = Math.abs(snapped - state.cups) >= 1e-6;
+    if (changed) {
+      state.cups = snapped;
+      if (haptic) triggerHaptic("light");
+    }
+    updateCupDialSelection();
+    if (changed) {
+      renderScaler();
+    }
+    if (persist && changed) {
+      saveState();
+      persistCupsToDurableStorage(state.cups);
+    }
+    if (scroll) {
+      scrollCupDialTo(state.cups, { smooth });
+    }
+  }
+
+  function settleDialScroll() {
+    window.clearTimeout(dialSettleTimerId);
+    dialSettleTimerId = null;
+    if (!el.cupDial) return;
+
+    if (dialProgrammaticTarget !== null) {
+      const targetLeft = getDialTargetScrollLeft(dialProgrammaticTarget);
+      const settledOnTarget =
+        targetLeft !== null && Math.abs(el.cupDial.scrollLeft - targetLeft) < 2;
+      if (settledOnTarget) {
+        dialProgrammaticTarget = null;
+        window.clearTimeout(dialProgrammaticTimerId);
+        return;
+      }
+      dialProgrammaticTarget = null;
+      window.clearTimeout(dialProgrammaticTimerId);
+    }
+
+    const nearest = getNearestDialCupValue();
+    commitCupValue(nearest, { persist: true, haptic: true, scroll: false });
+  }
+
+  function cancelProgrammaticDialScroll() {
+    if (dialProgrammaticTarget !== null) {
+      dialProgrammaticTarget = null;
+      window.clearTimeout(dialProgrammaticTimerId);
+    }
+  }
+
+  function buildCupDial() {
+    if (!el.cupDial || el.cupDial.children.length > 0) return;
+
+    CUP_DIAL_VALUES.forEach((amount) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "cup-preset-btn";
-      btn.textContent = String(amount);
-      btn.setAttribute("aria-pressed", String(Math.abs(state.cups - amount) < 1e-6));
+      btn.className = "cup-dial-pill";
+      btn.setAttribute("role", "option");
+      btn.dataset.cups = String(amount);
+      btn.textContent = formatNumber(amount);
+      btn.setAttribute("aria-label", formatDryGrainCups(amount).text);
+      btn.setAttribute("aria-selected", "false");
+      btn.tabIndex = -1;
       btn.addEventListener("click", () => {
-        triggerHaptic("light");
-        state.cups = amount;
-        saveState();
-        renderCupControls();
-        renderScaler();
+        const alreadySelected = Math.abs(state.cups - amount) < 1e-6;
+        if (alreadySelected) {
+          scrollCupDialTo(amount, { smooth: true });
+          return;
+        }
+        commitCupValue(amount, { persist: true, haptic: true, scroll: true, smooth: true });
       });
-      el.cupPresets.appendChild(btn);
+      el.cupDial.appendChild(btn);
     });
+
+    el.cupDial.addEventListener(
+      "pointerdown",
+      () => {
+        cancelProgrammaticDialScroll();
+      },
+      { passive: true }
+    );
+    el.cupDial.addEventListener(
+      "touchstart",
+      () => {
+        cancelProgrammaticDialScroll();
+      },
+      { passive: true }
+    );
+    el.cupDial.addEventListener(
+      "wheel",
+      () => {
+        cancelProgrammaticDialScroll();
+      },
+      { passive: true }
+    );
+
+    el.cupDial.addEventListener(
+      "scroll",
+      () => {
+        window.clearTimeout(dialSettleTimerId);
+        if (dialProgrammaticTarget !== null) return;
+        dialSettleTimerId = window.setTimeout(settleDialScroll, DIAL_SETTLE_DEBOUNCE_MS);
+      },
+      { passive: true }
+    );
+
+    if ("onscrollend" in window) {
+      el.cupDial.addEventListener("scrollend", settleDialScroll, { passive: true });
+    }
+
+    el.cupDial.addEventListener("keydown", (e) => {
+      let next = null;
+      if (e.key === "ArrowLeft") {
+        next = Math.max(MIN_CUPS, Math.round((state.cups - CUP_STEP) / CUP_STEP) * CUP_STEP);
+      } else if (e.key === "ArrowRight") {
+        next = Math.min(MAX_CUPS, Math.round((state.cups + CUP_STEP) / CUP_STEP) * CUP_STEP);
+      } else if (e.key === "Home") {
+        next = MIN_CUPS;
+      } else if (e.key === "End") {
+        next = MAX_CUPS;
+      }
+      if (next === null) return;
+      e.preventDefault();
+      commitCupValue(next, { persist: true, haptic: true, scroll: true, smooth: true });
+      const activePill = getDialPillByValue(state.cups);
+      if (activePill) activePill.focus({ preventScroll: true });
+    });
+
+    if (typeof ResizeObserver === "function") {
+      dialResizeObserver = new ResizeObserver(() => {
+        if (dialInitialized && dialProgrammaticTarget === null && dialSettleTimerId === null) {
+          scrollCupDialTo(state.cups, { smooth: false });
+        }
+      });
+      dialResizeObserver.observe(el.cupDial);
+    }
+  }
+
+  function renderCupControls() {
+    buildCupDial();
+    updateCupDialSelection();
+
+    if (!dialInitialized) {
+      const positioned = scrollCupDialTo(state.cups, { smooth: false });
+      if (positioned) {
+        dialInitialized = true;
+      } else if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(() => {
+          if (scrollCupDialTo(state.cups, { smooth: false })) {
+            dialInitialized = true;
+          }
+        });
+      }
+    }
 
     el.cupStandardSwitcher.innerHTML = "";
     state.data.meta.cupStandards.forEach((std) => {
@@ -2050,10 +2396,11 @@
     }
     updateWaterJarVisual(waterCups);
     updateGrainBowlVisual(state.cups);
-    el.grainCupsValue.textContent = formatNumber(state.cups);
-    el.grainUnitLabel.textContent = formatCupUnit(state.cups);
+    const dryGrainDisplay = formatDryGrainCups(state.cups);
+    el.grainCupsValue.textContent = dryGrainDisplay.value;
+    el.grainUnitLabel.textContent = dryGrainDisplay.unit;
     el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
-    el.cupStandardNote.textContent = cupStandard.label;
+    el.cupStandardNote.textContent = formatCupStandardLabel(cupStandard);
 
     el.soakTimeValue.textContent = grain.soakOptional
       ? `${formatShortMinutes(grain.soakMinutes)} (optional)`
@@ -2062,7 +2409,7 @@
       el.soakInfoBtn.hidden = !(grain.soakMinutes > 0);
     }
     el.cookSpecLabel.textContent = "Cook";
-    el.cookEstimateValue.textContent = `~${vesselData.cookMinutes} min`;
+    el.cookEstimateValue.textContent = formatCookEstimate(vesselData.cookMinutes);
 
     el.releaseSpecLabel.textContent = "Release";
     el.releaseTimeValue.textContent = formatShortMinutes(vesselData.naturalReleaseMinutes);
@@ -2115,7 +2462,7 @@
     }
 
     // Context line
-    el.timerContextText.textContent = `${timerGrain.name} · ${timerVessel.fullLabel}`;
+    el.timerContextText.textContent = `${timerGrain.name} · ${timerVessel.label}`;
 
     // Lock banner when browsing a different grain/vessel while timer is active
     const mismatch =
@@ -2180,15 +2527,12 @@
 
       const nameEl = document.createElement("span");
       nameEl.className = "stage-tab-name";
-      nameEl.textContent = idx === 0 && timerGrain.soakOptional ? "Rinse / Soak" : label;
+      nameEl.textContent = idx === 0 && timerGrain.soakOptional ? "Optional Soak" : label;
 
       const timeEl = document.createElement("span");
       timeEl.className = "stage-tab-time";
       const mins = Math.round(durations[idx] / 60000);
-      timeEl.textContent =
-        idx === 0 && timerGrain.soakOptional
-          ? `${formatShortMinutes(mins)} opt.`
-          : formatShortMinutes(mins);
+      timeEl.textContent = idx === 1 ? formatCookEstimate(mins) : formatShortMinutes(mins);
 
       card.append(stepEl, nameEl, timeEl);
       el.stageStepper.appendChild(card);
@@ -2197,6 +2541,8 @@
     updateTimerDisplay();
 
     // Primary button, skip button & hint message
+    const actionStageLabel =
+      t.stageIndex === 0 && timerGrain.soakOptional ? "Optional Soak" : currentLabel;
     el.timerPrimaryBtn.removeAttribute("data-state");
     el.stageHintText.removeAttribute("data-highlight");
     el.timerSkipBtn.disabled = false;
@@ -2220,16 +2566,16 @@
       el.timerPrimaryBtn.textContent = "Pause";
       el.stageHintText.textContent =
         t.stageIndex === 0 && timerGrain.soakOptional
-          ? `${getSoakStageLabel(timerGrain)}. Drain when done or skip anytime.`
+          ? `Optional ${formatShortMinutes(timerGrain.soakMinutes)} soak. Drain when done or skip anytime.`
           : timerVessel.stageHints[t.stageIndex];
     } else {
       const isFresh = t.remainingMs === t.durationMs || t.remainingMs === 0;
       el.timerPrimaryBtn.textContent = isFresh
-        ? `Start ${currentLabel}`
-        : `Resume ${currentLabel}`;
+        ? `Start ${actionStageLabel}`
+        : `Resume ${actionStageLabel}`;
       el.stageHintText.textContent =
         t.stageIndex === 0 && timerGrain.soakOptional
-          ? `${getSoakStageLabel(timerGrain)} — optional, safe to skip in one tap.`
+          ? `Optional ${formatShortMinutes(timerGrain.soakMinutes)} soak — a quick rinse is enough, safe to skip in one tap.`
           : timerVessel.stageHints[t.stageIndex];
     }
 
@@ -2304,18 +2650,21 @@
       state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
     );
     const cookStageText = vesselData.whistles
-      ? `${vesselMeta.stageLabels[1]} ~${vesselData.cookMinutes} min (${vesselData.whistles})`
-      : `${vesselMeta.stageLabels[1]} ~${vesselData.cookMinutes} min`;
+      ? `${vesselMeta.stageLabels[1]} ${formatCookEstimate(vesselData.cookMinutes)} (${vesselData.whistles})`
+      : `${vesselMeta.stageLabels[1]} ${formatCookEstimate(vesselData.cookMinutes)}`;
 
     const soakStageText = grain.soakOptional
-      ? getSoakStageLabel(grain)
+      ? `${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)} (optional)`
       : `${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)}`;
+
+    const dryGrainDisplay = formatDryGrainCups(state.cups);
+    const cupSizeLabel = formatCupStandardLabel(cupStandard);
 
     const lines = [
       `GrainRatio — ${grain.name}`,
       `Method: ${vesselMeta.fullLabel}`,
       `Cup size: ${cupStandard.fullLabel}`,
-      `Dry grain: ${formatNumber(state.cups)} ${formatCupUnit(state.cups)} (≈ ${grainGrams.toLocaleString("en-US")} g)`,
+      `Dry grain: ${dryGrainDisplay.text} (≈ ${grainGrams.toLocaleString("en-US")} g · ${cupSizeLabel})`,
       `Water: ${waterDisplay.copyText} · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
       `Stages: ${soakStageText} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
     ];
@@ -2408,22 +2757,14 @@
     el.cupMinusBtn.addEventListener("click", () => {
       const next = Math.max(MIN_CUPS, Math.round((state.cups - CUP_STEP) / CUP_STEP) * CUP_STEP);
       if (next < state.cups - 1e-6) {
-        triggerHaptic("light");
-        state.cups = next;
-        saveState();
-        renderCupControls();
-        renderScaler();
+        commitCupValue(next, { persist: true, haptic: true, scroll: true, smooth: true });
       }
     });
 
     el.cupPlusBtn.addEventListener("click", () => {
       const next = Math.min(MAX_CUPS, Math.round((state.cups + CUP_STEP) / CUP_STEP) * CUP_STEP);
       if (next > state.cups + 1e-6) {
-        triggerHaptic("light");
-        state.cups = next;
-        saveState();
-        renderCupControls();
-        renderScaler();
+        commitCupValue(next, { persist: true, haptic: true, scroll: true, smooth: true });
       }
     });
 
@@ -2602,6 +2943,7 @@
     loadPersistedState();
     await loadNotesFromDurableStorage();
     await loadCupStandardFromDurableStorage();
+    await loadCupsFromDurableStorage();
     await loadRecentGrainsFromDurableStorage();
     applyTheme();
     bindEvents();

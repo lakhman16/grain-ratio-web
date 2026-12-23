@@ -5,7 +5,10 @@ const assert = require("node:assert/strict");
 const {
   matchCleanFraction,
   formatPracticalBreakdown,
-  formatWaterMeasurement
+  formatWaterMeasurement,
+  formatCupUnit,
+  formatDryGrainCups,
+  formatCupTbspEquivalent
 } = require("../measurements.js");
 
 test("matchCleanFraction accepts whole numbers and standard kitchen fractions within 0.005 cups", () => {
@@ -148,4 +151,53 @@ test("exhaustive sweep guarantees no malformed cup+tbsp strings across all cup s
       }
     }
   }
+});
+
+test("formatCupUnit uses singular cup for positive amounts up to 1 and plural otherwise", () => {
+  assert.equal(formatCupUnit(0), "cups");
+  assert.equal(formatCupUnit(0.5), "cup");
+  assert.equal(formatCupUnit(1), "cup");
+  assert.equal(formatCupUnit(1.5), "cups");
+  assert.equal(formatCupUnit(2), "cups");
+  assert.equal(formatCupUnit(8), "cups");
+});
+
+test("formatDryGrainCups formats half-cups with Unicode fractions matching Water Needed", () => {
+  assert.deepEqual(formatDryGrainCups(0.5), { value: "½", unit: "cup", text: "½ cup" });
+  assert.deepEqual(formatDryGrainCups(1), { value: "1", unit: "cup", text: "1 cup" });
+  assert.deepEqual(formatDryGrainCups(1.5), { value: "1½", unit: "cups", text: "1½ cups" });
+  assert.deepEqual(formatDryGrainCups(2), { value: "2", unit: "cups", text: "2 cups" });
+  assert.deepEqual(formatDryGrainCups(2.5), { value: "2½", unit: "cups", text: "2½ cups" });
+  assert.deepEqual(formatDryGrainCups(3.5), { value: "3½", unit: "cups", text: "3½ cups" });
+  assert.deepEqual(formatDryGrainCups(4.5), { value: "4½", unit: "cups", text: "4½ cups" });
+  assert.deepEqual(formatDryGrainCups(8), { value: "8", unit: "cups", text: "8 cups" });
+});
+
+test("formatCupTbspEquivalent converts 240, 200, and 180 ml cup standards to 15 ml tablespoons", () => {
+  assert.equal(formatCupTbspEquivalent(240), "16 tbsp");
+  assert.equal(formatCupTbspEquivalent(200), "≈ 13⅓ tbsp");
+  assert.equal(formatCupTbspEquivalent(180), "12 tbsp");
+  assert.equal(formatCupTbspEquivalent(0), "");
+});
+
+test("200 ml and 180 ml non-clean ratios produce accurate cup + tbsp readings", () => {
+  // 200 ml Tea cup: 1.5 * 1.1 = 1.65 cups = 330 ml -> 1½ cups (300 ml) + 2 tbsp (30 ml)
+  const tea = formatWaterMeasurement(1.65, 200);
+  assert.equal(tea.mode, "ml");
+  assert.equal(tea.heroValue, "330");
+  assert.equal(tea.secondaryText, "1½ cups + 2 tbsp");
+  assert.equal(tea.copyText, "330 ml (1½ cups + 2 tbsp)");
+
+  // 180 ml Gō cup: 1.5 * 1.1 = 1.65 cups = 297 ml -> 1½ cups (270 ml) + 2 tbsp (30 ml)
+  const go = formatWaterMeasurement(1.65, 180);
+  assert.equal(go.mode, "ml");
+  assert.equal(go.heroValue, "297");
+  assert.equal(go.secondaryText, "1½ cups + 2 tbsp");
+  assert.equal(go.copyText, "297 ml (1½ cups + 2 tbsp)");
+
+  // 180 ml Gō cup: 1.2 cups = 216 ml -> 1¼ cups (225 ml is closer than 180 + 30 = 210? |216-225|=9, |216-210|=6 -> 1 cup + 2 tbsp)
+  const go12 = formatWaterMeasurement(1.2, 180);
+  assert.equal(go12.mode, "ml");
+  assert.equal(go12.heroValue, "216");
+  assert.equal(go12.secondaryText, "1 cup + 2 tbsp");
 });
