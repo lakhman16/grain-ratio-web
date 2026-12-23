@@ -52,71 +52,37 @@
         <p id="loadErrorMessage">Make sure the app is served over a local HTTP server (for example, <code>python3 -m http.server</code>) because browsers block <code>fetch()</code> requests from <code>file://</code> URLs.</p>
       </section>
 
-      <!-- Filters & grain selector -->
-      <section class="surface-card filters-section" aria-label="Filter grains and cooking vessel">
-        <div class="filter-row">
-          <div class="filter-group">
-            <span class="field-label" id="regionLabel">Region</span>
-            <div id="regionFilters" class="chip-group" role="group" aria-labelledby="regionLabel"></div>
-          </div>
-
-          <div class="filter-group">
-            <span class="field-label" id="categoryLabel">Category</span>
-            <div id="categoryFilters" class="chip-group" role="group" aria-labelledby="categoryLabel"></div>
-          </div>
-        </div>
-
-        <div class="filter-group">
-          <span class="field-label" id="vesselLabel">Cooking Vessel</span>
-          <div id="vesselFilters" class="vessel-grid" role="group" aria-labelledby="vesselLabel"></div>
-        </div>
-
-        <div class="filter-group">
-          <div class="label-with-meta">
-            <span class="field-label" id="varietyLabel">Select Variety</span>
-            <div class="variety-meta-actions">
-              <button id="favoritesFilterBtn" class="fav-filter-pill" type="button" aria-pressed="false" title="Show favorite varieties only">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
-                  <polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/>
-                </svg>
-                <span id="favoritesFilterLabel">Favorites</span>
-              </button>
-              <span id="varietyCount" class="meta-count" aria-live="polite">0 varieties</span>
+      <!-- Compact Active Grain Header & Slim Vessel Bar -->
+      <section id="selectorCard" class="surface-card selector-bar" aria-label="Selected grain and cooking vessel">
+        <div class="active-grain-row">
+          <div class="active-grain-main">
+            <div id="selectedGrainThumb" class="grain-thumb grain-thumb-sm" aria-hidden="true"></div>
+            <div class="active-grain-info">
+              <div class="selected-grain-title-row">
+                <h2 id="selectedGrainName" class="active-grain-name">Loading…</h2>
+                <button id="selectedFavBtn" class="fav-star-btn fav-star-btn-inline" type="button" aria-pressed="false" aria-label="Toggle favorite" title="Add to favorites">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/>
+                  </svg>
+                </button>
+              </div>
+              <p id="selectedGrainMeta" class="active-grain-meta">—</p>
             </div>
           </div>
-          <div id="grainList" class="grain-grid" role="listbox" aria-labelledby="varietyLabel"></div>
 
-          <div id="emptyState" class="empty-state" hidden>
-            <p id="emptyStateMessage">No varieties match this region and category filter.</p>
-            <button id="resetFiltersBtn" class="btn btn-secondary btn-sm" type="button">Reset filters</button>
-          </div>
+          <button id="openGrainPickerBtn" class="btn-change" type="button" aria-haspopup="dialog" aria-controls="grainPickerModal" aria-expanded="false">
+            <span>Change</span>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </button>
         </div>
+
+        <div id="vesselFilters" class="vessel-strip" role="group" aria-label="Cooking Vessel"></div>
       </section>
 
-      <!-- Scaler & Conversion Card -->
+      <!-- Decluttered Scaled Recipe Card -->
       <section id="scalerSection" class="surface-card scaler-section" aria-label="Water ratio and quantity scaler">
-        <div class="grain-header">
-          <div>
-            <div class="grain-meta-tags">
-              <span id="selectedRegionTag" class="meta-tag">—</span>
-              <span id="selectedCategoryTag" class="meta-tag meta-tag-subtle">—</span>
-            </div>
-            <div class="selected-grain-title-row">
-              <h2 id="selectedGrainName" class="selected-grain-name">Loading…</h2>
-              <button id="selectedFavBtn" class="fav-star-btn fav-star-btn-lg" type="button" aria-pressed="false" aria-label="Toggle favorite" title="Add to favorites">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
-                  <polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/>
-                </svg>
-              </button>
-            </div>
-            <p id="selectedGrainSubtitle" class="selected-grain-subtitle"></p>
-          </div>
-          <div class="ratio-badge" aria-label="Water ratio">
-            <span class="ratio-badge-label">Ratio</span>
-            <strong id="ratioDisplay" class="ratio-badge-value">1 : —</strong>
-          </div>
-        </div>
-
         <div class="controls-bar">
           <div class="stepper-block">
             <span class="field-label" id="cupsLabel">Quantity (cups)</span>
@@ -135,16 +101,19 @@
 
         <div class="results-block">
           <div class="results-header">
-            <span class="field-label">Scaled Recipe</span>
-            <button id="copyRatioBtn" class="btn-ghost btn-ghost-compact" type="button" title="Copy grain, water, and stage summary">
-              <svg class="icon-copy" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <div class="results-title-group">
+              <span class="field-label">Scaled Recipe</span>
+              <span id="ratioDisplay" class="ratio-pill" aria-label="Water ratio">1 : —</span>
+            </div>
+            <button id="copyRatioBtn" class="icon-pill-btn" type="button" aria-label="Copy ratio summary" title="Copy grain, water, and stage summary">
+              <svg class="icon-copy" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="9" y="9" width="13" height="13" rx="2"/>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
               </svg>
-              <svg class="icon-check" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="20 6 9 17 4 12"/>
               </svg>
-              <span id="copyRatioLabel">Copy ratio</span>
+              <span id="copyRatioLabel" class="sr-only-mobile">Copy</span>
             </button>
           </div>
 
@@ -156,7 +125,7 @@
                 <span id="waterUnitLabel" class="result-unit">cups</span>
                 <span id="waterFractionHint" class="result-sub-fraction"></span>
               </div>
-              <div class="result-secondary"><span id="waterMlValue">—</span> ml exact</div>
+              <div class="result-secondary"><span id="waterMlValue">—</span> ml</div>
             </div>
 
             <div class="result-tile">
@@ -165,81 +134,81 @@
                 <strong id="grainCupsValue" class="result-value">—</strong>
                 <span id="grainUnitLabel" class="result-unit">cups</span>
               </div>
-              <div class="result-secondary">≈ <span id="grainGramsValue">—</span> g (<span id="cupStandardNote">240 ml cup</span>)</div>
+              <div class="result-secondary">≈ <span id="grainGramsValue">—</span> g · <span id="cupStandardNote">240 ml</span></div>
             </div>
           </div>
-        </div>
 
-        <div class="specs-strip">
-          <div class="spec-item">
-            <span class="spec-label">Soak Time</span>
-            <strong id="soakTimeValue" class="spec-value">—</strong>
-          </div>
-          <div class="spec-item">
-            <span id="cookSpecLabel" class="spec-label">Cook Estimate</span>
-            <strong id="cookEstimateValue" class="spec-value">—</strong>
-          </div>
-          <div class="spec-item">
-            <span id="releaseSpecLabel" class="spec-label">Release / Rest</span>
-            <strong id="releaseTimeValue" class="spec-value">—</strong>
+          <div class="timing-badges" aria-label="Stage durations">
+            <span class="timing-badge">Soak <strong id="soakTimeValue">—</strong></span>
+            <span class="timing-badge"><span id="cookSpecLabel">Cook</span> <strong id="cookEstimateValue">—</strong></span>
+            <span class="timing-badge"><span id="releaseSpecLabel">Release</span> <strong id="releaseTimeValue">—</strong></span>
           </div>
         </div>
 
-        <div class="notes-block">
-          <p class="note-line"><strong>Soak:</strong> <span id="soakNoteText">—</span></p>
-          <p class="note-line"><strong id="vesselTipLabel">Method tip:</strong> <span id="vesselTipText">—</span></p>
-          <p class="note-line note-texture"><strong>Texture:</strong> <span id="textureNoteText">—</span></p>
-        </div>
+        <details id="tipsAccordion" class="tips-accordion">
+          <summary class="tips-summary">
+            <span>Tips &amp; personal note</span>
+            <span class="tips-summary-right">
+              <span id="noteSavedBadge" class="note-saved-dot" hidden title="You have a saved note for this grain">Note</span>
+              <svg class="tips-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </span>
+          </summary>
+          <div class="tips-content">
+            <p class="note-line"><strong>Soak:</strong> <span id="soakNoteText">—</span></p>
+            <p class="note-line"><strong id="vesselTipLabel">Method tip:</strong> <span id="vesselTipText">—</span></p>
+            <p class="note-line note-texture"><strong>Texture:</strong> <span id="textureNoteText">—</span></p>
+            <p id="selectedGrainSubtitle" class="note-subtitle"></p>
 
-        <div class="personal-note-block">
-          <div class="label-with-meta">
-            <label class="field-label" for="personalNoteInput">My note</label>
-            <span id="personalNoteStatus" class="meta-count" aria-live="polite">Saved locally</span>
+            <div class="personal-note-block">
+              <div class="label-with-meta">
+                <label class="field-label" for="personalNoteInput">My note</label>
+                <span id="personalNoteStatus" class="meta-count" aria-live="polite">Optional · saved locally</span>
+              </div>
+              <textarea
+                id="personalNoteInput"
+                class="personal-note-input"
+                rows="2"
+                maxlength="300"
+                placeholder="e.g., use 10 ml less water for old rice"
+              ></textarea>
+            </div>
           </div>
-          <textarea
-            id="personalNoteInput"
-            class="personal-note-input"
-            rows="2"
-            maxlength="300"
-            placeholder="e.g., use 10 ml less water for old rice"
-          ></textarea>
-        </div>
+        </details>
       </section>
 
-      <!-- Multi-stage Countdown Timer Card -->
+      <!-- Minimal Stage Countdown Timer Card -->
       <section id="timerSection" class="surface-card timer-section" aria-label="Multi-stage cooking timer">
         <div class="timer-header">
-          <div>
+          <div class="timer-title-wrap">
             <h2 class="section-heading">Stage Timer</h2>
             <p id="timerContextText" class="timer-context">Ready to start</p>
           </div>
-          <div class="timer-header-actions">
-            <button id="wakeLockToggleBtn" class="btn-ghost btn-ghost-compact" type="button" aria-pressed="true" title="Keep the screen awake while a timer is running">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <div class="timer-icon-actions" role="group" aria-label="Timer options">
+            <button id="wakeLockToggleBtn" class="subtle-icon-btn" type="button" aria-pressed="true" aria-label="Keep screen awake while timer runs" title="Keep screen awake while timer runs">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="4"/>
                 <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
               </svg>
-              <span id="wakeLockLabel">Keep awake</span>
             </button>
-            <button id="testChimeBtn" class="btn-ghost btn-ghost-compact" type="button" title="Test sound, vibration, and notification alert">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button id="testChimeBtn" class="subtle-icon-btn" type="button" aria-label="Test chime and notification" title="Test chime, vibration &amp; notification">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
                 <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
               </svg>
-              <span id="testChimeLabel">Test chime</span>
             </button>
-            <button id="muteToggleBtn" class="btn-ghost btn-ghost-compact" type="button" aria-pressed="false" title="Toggle stage-completion chime">
-              <svg class="icon-sound-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button id="muteToggleBtn" class="subtle-icon-btn" type="button" aria-pressed="false" aria-label="Mute stage-completion chime" title="Toggle stage-completion chime">
+              <svg class="icon-sound-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
                 <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
                 <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
               </svg>
-              <svg class="icon-sound-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon-sound-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
                 <line x1="23" y1="9" x2="17" y2="15"/>
                 <line x1="17" y1="9" x2="23" y2="15"/>
               </svg>
-              <span id="muteLabel">Chime on</span>
             </button>
           </div>
         </div>
@@ -278,8 +247,57 @@
     </main>
 
     <footer class="app-footer">
-      <p>GrainRatio stores preferences &amp; timer state locally in your browser. Zero external APIs or logins.</p>
+      <p>GrainRatio works fully offline · preferences &amp; notes stay on this device.</p>
     </footer>
+  </div>
+
+  <!-- Grain Picker Drawer / Modal -->
+  <div id="grainPickerModal" class="picker-modal" role="dialog" aria-modal="true" aria-labelledby="pickerTitle" hidden>
+    <div id="grainPickerBackdrop" class="picker-backdrop"></div>
+    <div class="picker-sheet">
+      <div class="picker-handle" aria-hidden="true"></div>
+      <div class="picker-header">
+        <div class="picker-title-group">
+          <h2 id="pickerTitle" class="picker-title">Choose Variety</h2>
+          <span id="varietyCount" class="meta-count" aria-live="polite">0 varieties</span>
+        </div>
+        <button id="closeGrainPickerBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close grain picker">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="picker-controls">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="grainSearchInput" class="picker-search" type="search" placeholder="Search rice, dal, basmati, rajma…" autocomplete="off" aria-label="Search grain varieties">
+        </div>
+
+        <div class="picker-filter-bar">
+          <button id="favoritesFilterBtn" class="fav-filter-pill" type="button" aria-pressed="false" title="Show favorite varieties only">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/>
+            </svg>
+            <span id="favoritesFilterLabel">Favorites</span>
+          </button>
+          <div id="regionFilters" class="chip-scroll" role="group" aria-label="Region"></div>
+        </div>
+        <div id="categoryFilters" class="chip-scroll" role="group" aria-label="Category"></div>
+      </div>
+
+      <div class="picker-list-wrap">
+        <div id="grainList" class="picker-grain-list" role="listbox" aria-label="Grain varieties"></div>
+        <div id="emptyState" class="empty-state" hidden>
+          <p id="emptyStateMessage">No varieties match your search or filter.</p>
+          <button id="resetFiltersBtn" class="btn btn-secondary btn-sm" type="button">Reset filters</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="./app.js" defer></script>

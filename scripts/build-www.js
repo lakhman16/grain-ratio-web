@@ -12,6 +12,7 @@ const assets = [
   "sw.js",
   "data",
   "icons",
+  "assets",
 ];
 
 fs.rmSync(outDir, { recursive: true, force: true });

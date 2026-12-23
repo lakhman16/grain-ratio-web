@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect width="120" height="120" rx="24" fill="#ECE4D6"/>
+  <g transform="translate(60 60)">
+    <g transform="rotate(-18) translate(-22 -18)">
+      <path d="M0 -14 C7 -6, 7 7, 0 14 C-7 7, -7 -6, 0 -14 Z" fill="#FFFDF7" stroke="#C4B49A" stroke-width="2"/>
+      <circle cx="-2" cy="-2" r="2.2" fill="#FFFFFF"/>
+    </g>
+    <g transform="rotate(26) translate(12 -22)">
+      <path d="M0 -14 C7 -6, 7 7, 0 14 C-7 7, -7 -6, 0 -14 Z" fill="#F8F2E6" stroke="#C4B49A" stroke-width="2"/>
+    </g>
+    <g transform="rotate(58) translate(-2 2)">
+      <path d="M0 -15 C7.5 -6, 7.5 7, 0 15 C-7.5 7, -7.5 -6, 0 -15 Z" fill="#FFFFFF" stroke="#BFA98B" stroke-width="2"/>
+    </g>
+    <g transform="rotate(-40) translate(-22 14)">
+      <path d="M0 -14 C7 -6, 7 7, 0 14 C-7 7, -7 -6, 0 -14 Z" fill="#F6EFE2" stroke="#C4B49A" stroke-width="2"/>
+    </g>
+    <g transform="rotate(12) translate(22 8)">
+      <path d="M0 -14 C7 -6, 7 7, 0 14 C-7 7, -7 -6, 0 -14 Z" fill="#FFFDF7" stroke="#C0AF95" stroke-width="2"/>
+    </g>
+    <g transform="rotate(-8) translate(4 25)">
+      <path d="M0 -14 C7 -6, 7 7, 0 14 C-7 7, -7 -6, 0 -14 Z" fill="#F5EDDF" stroke="#C4B49A" stroke-width="2"/>
+    </g>
+  </g>
+</svg>

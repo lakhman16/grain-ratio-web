@@ -1,4 +1,4 @@
-const CACHE_NAME = "grain-ratio-v2";
+const CACHE_NAME = "grain-ratio-v3";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -9,7 +9,23 @@ const PRECACHE_ASSETS = [
   "./icons/icon.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-  "./icons/icon-maskable-512.png"
+  "./icons/icon-maskable-512.png",
+  "./assets/grains/sona-masoori-ponni.svg",
+  "./assets/grains/aged-basmati.svg",
+  "./assets/grains/1121-sella.svg",
+  "./assets/grains/kerala-palakkadan-matta.svg",
+  "./assets/grains/seeraga-samba.svg",
+  "./assets/grains/idli-rice.svg",
+  "./assets/grains/short-grain-japonica.svg",
+  "./assets/grains/genmai-brown-rice.svg",
+  "./assets/grains/jasmine-rice.svg",
+  "./assets/grains/toor-dal.svg",
+  "./assets/grains/yellow-moong-dal.svg",
+  "./assets/grains/chana-dal.svg",
+  "./assets/grains/red-masoor-dal.svg",
+  "./assets/grains/whole-green-moong.svg",
+  "./assets/grains/whole-black-urad.svg",
+  "./assets/grains/rajma-kidney-beans.svg"
 ];
 
 self.addEventListener("install", (event) => {
