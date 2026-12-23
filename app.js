@@ -10,7 +10,6 @@
   const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
   const TIMER_NOTIF_ID = 1001;
   const ALARM_REPEAT_MS = 2000;
-  const SKIP_CONFIRM_MS = 3500;
 
   const state = {
     data: null,
@@ -44,8 +43,7 @@
 
   let timerIntervalId = null;
   let alarmIntervalId = null;
-  let skipConfirmPending = false;
-  let skipConfirmTimeoutId = null;
+  let pendingConfirmAction = null; // null | "skip" | "reset"
   let audioCtx = null;
   let wakeLockSentinel = null;
   let wakeLockSeq = 0;
@@ -149,6 +147,10 @@
       "timerDigits",
       "timerSubStatus",
       "stageHintText",
+      "timerConfirmBar",
+      "timerConfirmText",
+      "timerConfirmCancelBtn",
+      "timerConfirmProceedBtn",
       "timerPrimaryBtn",
       "timerSkipBtn",
       "timerResetBtn"
@@ -322,6 +324,83 @@
     return Boolean(plugin && typeof plugin.start === "function");
   }
 
+  function getStageCompletionCopy(grain, vessel, stageIndex) {
+    const vesselId = vessel && vessel.id ? vessel.id : "pressure_cooker";
+    const grainName = grain ? grain.name : "Timer";
+    const nextLabel = stageIndex < 2 && vessel ? vessel.stageLabels[stageIndex + 1] : null;
+    if (stageIndex === 0) {
+      return {
+        headline: "Soak complete — ready to cook",
+        alarmTitle: `${grainName} · Soak complete — ready to cook`,
+        alarmBody: nextLabel
+          ? `Drain and transfer to pot, then tap to start ${nextLabel}.`
+          : "Drain and get ready to cook.",
+        bannerSubtitleMuted: nextLabel
+          ? `Sound muted — drain and get ready for ${nextLabel}.`
+          : "Sound muted — ready to cook.",
+        bannerSubtitleRinging: nextLabel
+          ? `Alarm ringing — drain and get ready, then start ${nextLabel}.`
+          : "Alarm ringing — ready to cook.",
+        hintText: nextLabel
+          ? `Soak complete — ready to cook. Tap Start ${nextLabel} when the pot is ready.`
+          : "Soak complete — ready to cook.",
+        primaryActionLabel: nextLabel ? `Start ${nextLabel}` : "Start Next",
+        alarmPrimaryLabel: nextLabel ? `Start ${nextLabel}` : "Dismiss Alarm"
+      };
+    }
+    if (stageIndex === 1) {
+      if (vesselId === "rice_cooker") {
+        return {
+          headline: "Cook complete — let it steam & rest",
+          alarmTitle: `${grainName} · Cook complete — let it steam & rest`,
+          alarmBody: "Keep lid closed on Warm, then tap to start Steam & Rest.",
+          bannerSubtitleMuted: "Sound muted — keep lid closed and let it steam & rest.",
+          bannerSubtitleRinging: "Alarm ringing — keep lid closed, then start Steam & Rest.",
+          hintText: "Cook complete — let it steam & rest before opening the lid.",
+          primaryActionLabel: "Start steam & rest",
+          alarmPrimaryLabel: "Start steam & rest"
+        };
+      }
+      if (vesselId === "instant_pot") {
+        return {
+          headline: "Pressure cook done — start release",
+          alarmTitle: `${grainName} · Pressure cook done — start release`,
+          alarmBody: "Let pressure release naturally before opening.",
+          bannerSubtitleMuted: "Sound muted — keep valve sealed and let pressure release.",
+          bannerSubtitleRinging: "Alarm ringing — start natural release countdown.",
+          hintText: "Pressure cook done — start release before switching valve to Venting.",
+          primaryActionLabel: "Start release",
+          alarmPrimaryLabel: "Start release"
+        };
+      }
+      const releaseAction = nextLabel ? "Heat is off · Start release" : "Heat is off";
+      return {
+        headline: "Time's up — turn off heat",
+        alarmTitle: `${grainName} · Time's up — turn off heat`,
+        alarmBody: nextLabel
+          ? `Turn off heat and tap to start ${nextLabel}.`
+          : "Turn off heat immediately.",
+        bannerSubtitleMuted: "Sound muted — turn off heat before starting release.",
+        bannerSubtitleRinging: "Alarm ringing — turn off heat, then tap below.",
+        hintText: nextLabel
+          ? `Time's up — turn off heat, then tap ${releaseAction}.`
+          : "Time's up — turn off heat.",
+        primaryActionLabel: releaseAction,
+        alarmPrimaryLabel: releaseAction
+      };
+    }
+    return {
+      headline: "Ready to serve",
+      alarmTitle: `${grainName} · Ready to serve`,
+      alarmBody: "All stages done — tap to dismiss & fluff gently.",
+      bannerSubtitleMuted: "All stages complete (sound muted). Ready to serve.",
+      bannerSubtitleRinging: "Alarm ringing — fluff gently and serve.",
+      hintText: `Ready to serve — fluff ${grainName} gently.`,
+      primaryActionLabel: "Dismiss Alarm",
+      alarmPrimaryLabel: "Dismiss Alarm"
+    };
+  }
+
   function startLiveTimerNotification(
     endTimeMs,
     grain,
@@ -336,13 +415,11 @@
       return;
     }
     const stageLabel = vessel.stageLabels[stageIndex] || "Stage";
-    const nextLabel = stageIndex < 2 ? vessel.stageLabels[stageIndex + 1] : null;
+    const copy = getStageCompletionCopy(grain, vessel, stageIndex);
     const title = `${grain.name} · ${stageLabel}`;
     const body = `${vessel.label} · Tap to return to timer`;
-    const alarmTitle = `${grain.name}: ${stageLabel} complete`;
-    const alarmBody = nextLabel
-      ? `Tap to continue to ${nextLabel}`
-      : "All stages done — tap to dismiss & fluff gently.";
+    const alarmTitle = copy.alarmTitle;
+    const alarmBody = copy.alarmBody;
     try {
       Promise.resolve(
         plugin.start({
@@ -615,12 +692,9 @@
       return false;
     }
 
-    const stageLabel = vessel.stageLabels[stageIndex] || "Stage";
-    const nextLabel = stageIndex < 2 ? vessel.stageLabels[stageIndex + 1] : null;
-    const title = `${grain.name}: ${stageLabel} complete`;
-    const body = nextLabel
-      ? `Tap to continue to ${nextLabel}`
-      : "All stages done — tap to dismiss & fluff gently.";
+    const copy = getStageCompletionCopy(grain, vessel, stageIndex);
+    const title = copy.alarmTitle;
+    const body = copy.alarmBody;
 
     try {
       await plugin.cancel({ notifications: [{ id: TIMER_NOTIF_ID }] }).catch(() => {});
@@ -952,18 +1026,59 @@
     }
   }
 
+  function isStageMidCountdown() {
+    const t = state.timer;
+    if (t.allDone || t.awaitingNext) return false;
+    if (t.running) return true;
+    return t.durationMs > 0 && t.remainingMs > 0 && t.remainingMs < t.durationMs;
+  }
+
+  function isUnstartedOptionalSoak(grain) {
+    const t = state.timer;
+    return Boolean(
+      t.stageIndex === 0 &&
+        !t.running &&
+        !t.awaitingNext &&
+        !t.allDone &&
+        t.remainingMs === t.durationMs &&
+        grain &&
+        grain.soakOptional
+    );
+  }
+
+  function renderPendingConfirm() {
+    if (!el.timerConfirmBar || !el.timerConfirmText || !el.timerConfirmProceedBtn) return;
+    if (!pendingConfirmAction) {
+      el.timerConfirmBar.hidden = true;
+      if (el.timerSkipBtn) delete el.timerSkipBtn.dataset.confirming;
+      if (el.timerResetBtn) delete el.timerResetBtn.dataset.confirming;
+      return;
+    }
+
+    const t = state.timer;
+    const timerVessel = getVesselMeta(t.vessel || state.vessel);
+    const stageLabel = timerVessel ? timerVessel.stageLabels[t.stageIndex] : "current stage";
+    const statusWord = t.running ? "running" : "paused";
+
+    if (pendingConfirmAction === "skip") {
+      el.timerConfirmText.textContent = `${stageLabel} is ${statusWord}. Skip to next stage?`;
+      el.timerConfirmProceedBtn.textContent = "Skip stage";
+      if (el.timerSkipBtn) el.timerSkipBtn.dataset.confirming = "true";
+      if (el.timerResetBtn) delete el.timerResetBtn.dataset.confirming;
+    } else {
+      el.timerConfirmText.textContent = `${stageLabel} is ${statusWord}. Reset the timer?`;
+      el.timerConfirmProceedBtn.textContent = "Reset timer";
+      if (el.timerResetBtn) el.timerResetBtn.dataset.confirming = "true";
+      if (el.timerSkipBtn) delete el.timerSkipBtn.dataset.confirming;
+    }
+    el.timerConfirmBar.hidden = false;
+  }
+
   function clearSkipConfirmation() {
-    if (skipConfirmTimeoutId !== null) {
-      window.clearTimeout(skipConfirmTimeoutId);
-      skipConfirmTimeoutId = null;
+    if (pendingConfirmAction !== null) {
+      pendingConfirmAction = null;
     }
-    if (skipConfirmPending) {
-      skipConfirmPending = false;
-    }
-    if (el.timerSkipBtn) {
-      el.timerSkipBtn.textContent = "Skip Stage";
-      delete el.timerSkipBtn.dataset.confirming;
-    }
+    renderPendingConfirm();
   }
 
   function dismissAlarm({ startNext = false } = {}) {
@@ -1182,25 +1297,9 @@
     renderTimer();
   }
 
-  function handleSkipStage() {
-    const t = state.timer;
-    if (t.allDone) return;
-
-    if (!skipConfirmPending) {
-      triggerHaptic("light");
-      skipConfirmPending = true;
-      if (el.timerSkipBtn) {
-        el.timerSkipBtn.textContent = "Confirm?";
-        el.timerSkipBtn.dataset.confirming = "true";
-      }
-      window.clearTimeout(skipConfirmTimeoutId);
-      skipConfirmTimeoutId = window.setTimeout(() => {
-        clearSkipConfirmation();
-      }, SKIP_CONFIRM_MS);
-      return;
-    }
-
+  function executeSkipStage() {
     clearSkipConfirmation();
+    const t = state.timer;
     const target = t.awaitingNext ? Math.min(2, t.stageIndex + 1) : t.stageIndex + 1;
     if (target <= 2) {
       jumpToStage(target);
@@ -1209,10 +1308,43 @@
     }
   }
 
-  function handleResetTimer() {
+  function executeResetTimer() {
+    clearSkipConfirmation();
     triggerHaptic("light");
     syncTimerToSelection(true);
     renderTimer();
+  }
+
+  function handleSkipStage() {
+    const t = state.timer;
+    if (t.allDone) return;
+    const timerGrain = getGrainById(t.grainId || state.grainId);
+
+    // An unstarted optional soak can always be skipped in a single tap with no confirmation dialog.
+    if (isUnstartedOptionalSoak(timerGrain)) {
+      executeSkipStage();
+      return;
+    }
+
+    if (isStageMidCountdown()) {
+      triggerHaptic("light");
+      pendingConfirmAction = pendingConfirmAction === "skip" ? null : "skip";
+      renderPendingConfirm();
+      return;
+    }
+
+    executeSkipStage();
+  }
+
+  function handleResetTimer() {
+    if (isStageMidCountdown()) {
+      triggerHaptic("light");
+      pendingConfirmAction = pendingConfirmAction === "reset" ? null : "reset";
+      renderPendingConfirm();
+      return;
+    }
+
+    executeResetTimer();
   }
 
   function restoreActiveTimerAfterLoad() {
@@ -1842,26 +1974,23 @@
     // Continuous alarm banner
     const currentLabel = timerVessel.stageLabels[t.stageIndex];
     const nextLabel = t.stageIndex < 2 ? timerVessel.stageLabels[t.stageIndex + 1] : null;
+    const completionCopy = getStageCompletionCopy(timerGrain, timerVessel, t.stageIndex);
     if (el.alarmBanner) {
       if (t.alarmRinging) {
         el.alarmBanner.hidden = false;
         if (t.allDone) {
-          el.alarmBannerTitle.textContent = `${timerGrain.name}: ${currentLabel} complete!`;
+          el.alarmBannerTitle.textContent = completionCopy.headline;
           el.alarmBannerSubtitle.textContent = state.muted
-            ? "All stages complete (sound muted). Tap below to dismiss."
-            : "Alarm ringing — tap below to silence and fluff gently.";
-          el.alarmPrimaryBtn.textContent = "Dismiss Alarm";
+            ? completionCopy.bannerSubtitleMuted
+            : completionCopy.bannerSubtitleRinging;
+          el.alarmPrimaryBtn.textContent = completionCopy.alarmPrimaryLabel;
           el.alarmDismissOnlyBtn.hidden = true;
         } else {
-          el.alarmBannerTitle.textContent = `${timerGrain.name}: ${currentLabel} complete!`;
+          el.alarmBannerTitle.textContent = completionCopy.headline;
           el.alarmBannerSubtitle.textContent = state.muted
-            ? `Sound muted — ready to continue to ${nextLabel}.`
-            : `Alarm ringing — ${
-                t.stageIndex === 0
-                  ? "drain & seal pot"
-                  : "turn off heat / prepare to rest"
-              }, then continue to ${nextLabel}.`;
-          el.alarmPrimaryBtn.textContent = `Dismiss Alarm / Start ${nextLabel}`;
+            ? completionCopy.bannerSubtitleMuted
+            : completionCopy.bannerSubtitleRinging;
+          el.alarmPrimaryBtn.textContent = completionCopy.alarmPrimaryLabel;
           el.alarmDismissOnlyBtn.hidden = false;
         }
       } else {
@@ -1904,30 +2033,22 @@
     el.timerPrimaryBtn.removeAttribute("data-state");
     el.stageHintText.removeAttribute("data-highlight");
     el.timerSkipBtn.disabled = false;
-
-    if (skipConfirmPending && !t.allDone) {
-      el.timerSkipBtn.textContent = "Confirm?";
-      el.timerSkipBtn.dataset.confirming = "true";
-    } else {
-      el.timerSkipBtn.textContent = "Skip Stage";
-      delete el.timerSkipBtn.dataset.confirming;
-    }
+    el.timerSkipBtn.textContent =
+      t.stageIndex === 0 && timerGrain.soakOptional ? "Skip optional soak" : "Skip Stage";
 
     if (t.allDone) {
       el.timerPrimaryBtn.textContent = t.alarmRinging ? "Dismiss Alarm" : "Start Over";
       el.timerPrimaryBtn.dataset.state = "ready-next";
       el.timerSkipBtn.disabled = true;
-      el.stageHintText.textContent = `All 3 stages complete for ${timerGrain.name}. Fluff gently and serve.`;
+      el.stageHintText.textContent = completionCopy.hintText;
       el.stageHintText.dataset.highlight = "true";
+      if (pendingConfirmAction) pendingConfirmAction = null;
     } else if (t.awaitingNext && nextLabel) {
-      el.timerPrimaryBtn.textContent = `Start ${nextLabel}`;
+      el.timerPrimaryBtn.textContent = completionCopy.primaryActionLabel;
       el.timerPrimaryBtn.dataset.state = "ready-next";
-      el.stageHintText.textContent = `${currentLabel} complete — ${
-        t.stageIndex === 0
-          ? "drain & seal the pot"
-          : "turn off heat / prepare to rest"
-      }, then tap Start ${nextLabel}.`;
+      el.stageHintText.textContent = completionCopy.hintText;
       el.stageHintText.dataset.highlight = "true";
+      if (pendingConfirmAction) pendingConfirmAction = null;
     } else if (t.running) {
       el.timerPrimaryBtn.textContent = "Pause";
       el.stageHintText.textContent = timerVessel.stageHints[t.stageIndex];
@@ -1938,6 +2059,8 @@
         : `Resume ${currentLabel}`;
       el.stageHintText.textContent = timerVessel.stageHints[t.stageIndex];
     }
+
+    renderPendingConfirm();
   }
 
   function updateTimerDisplay() {
@@ -1945,6 +2068,7 @@
     const timerGrain = getGrainById(t.grainId || state.grainId);
     if (!timerGrain) return;
     const timerVessel = getVesselMeta(t.vessel || state.vessel);
+    const completionCopy = getStageCompletionCopy(timerGrain, timerVessel, t.stageIndex);
 
     el.progressRingFill.style.strokeDasharray = String(RING_CIRCUMFERENCE);
     const ratio =
@@ -1961,14 +2085,14 @@
       el.activeStageLabel.textContent = "Complete";
       el.timerDigits.textContent = "00:00";
       el.timerSubStatus.textContent = t.alarmRinging
-        ? "Alarm ringing · tap dismiss"
-        : "Ready to fluff & serve";
+        ? "Alarm ringing · ready to serve"
+        : "Ready to serve";
     } else if (t.awaitingNext) {
       el.activeStageLabel.textContent = `${timerVessel.stageLabels[t.stageIndex]} Done`;
       el.timerDigits.textContent = "00:00";
       el.timerSubStatus.textContent = t.alarmRinging
-        ? `Alarm ringing · start ${timerVessel.stageLabels[t.stageIndex + 1]}`
-        : `Paused · tap to start ${timerVessel.stageLabels[t.stageIndex + 1]}`;
+        ? completionCopy.headline
+        : `Paused · ${completionCopy.primaryActionLabel}`;
     } else {
       el.activeStageLabel.textContent = `Stage ${t.stageIndex + 1} · ${
         timerVessel.stageLabels[t.stageIndex]
@@ -2074,6 +2198,8 @@
         closeInfoModal();
       } else if (el.grainPickerModal && !el.grainPickerModal.hidden) {
         closeGrainPicker();
+      } else if (pendingConfirmAction) {
+        clearSkipConfirmation();
       }
     });
 
@@ -2214,6 +2340,26 @@
         triggerHaptic("light");
         exactAlarmNoticeDismissed = true;
         renderExactAlarmNotice();
+      });
+    }
+
+    if (el.timerConfirmCancelBtn) {
+      el.timerConfirmCancelBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        clearSkipConfirmation();
+      });
+    }
+
+    if (el.timerConfirmProceedBtn) {
+      el.timerConfirmProceedBtn.addEventListener("click", () => {
+        const action = pendingConfirmAction;
+        if (action === "skip") {
+          executeSkipStage();
+        } else if (action === "reset") {
+          executeResetTimer();
+        } else {
+          clearSkipConfirmation();
+        }
       });
     }
 

@@ -1599,10 +1599,47 @@ code {
   border-color: var(--border-strong);
 }
 
-#timerSkipBtn[data-confirming="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
+.timer-confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 42%, var(--border));
+}
+
+.timer-confirm-text {
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--text);
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.timer-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+#timerSkipBtn[data-confirming="true"],
+#timerResetBtn[data-confirming="true"] {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .btn:disabled {

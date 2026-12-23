@@ -316,6 +316,14 @@
 
         <p id="stageHintText" class="stage-hint" aria-live="polite"></p>
 
+        <div id="timerConfirmBar" class="timer-confirm-bar" role="alertdialog" aria-labelledby="timerConfirmText" hidden>
+          <span id="timerConfirmText" class="timer-confirm-text">Are you sure?</span>
+          <div class="timer-confirm-actions">
+            <button id="timerConfirmCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+            <button id="timerConfirmProceedBtn" class="btn btn-danger btn-sm" type="button">Confirm</button>
+          </div>
+        </div>
+
         <div class="timer-actions">
           <button id="timerPrimaryBtn" class="btn btn-primary" type="button">Start Soak</button>
           <button id="timerSkipBtn" class="btn btn-secondary" type="button">Skip Stage</button>
