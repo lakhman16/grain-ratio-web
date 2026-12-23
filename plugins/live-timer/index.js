@@ -5,7 +5,7 @@
 module.exports = {
   LiveTimer: {
     async start() {
-      return { started: false, reason: "web" };
+      return { started: false, alarmScheduled: false, reason: "web" };
     },
     async stop() {
       return;
