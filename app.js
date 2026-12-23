@@ -833,10 +833,15 @@
       saveState();
       startTimerLoop();
       syncWakeLock();
-      scheduleTimerNotification(t.endTimeMs, grain, vessel, nextIndex, {
+      const endTimeMs = t.endTimeMs;
+      scheduleTimerNotification(endTimeMs, grain, vessel, nextIndex, {
         allowPrompt: !notifPermissionDenied
+      }).then((scheduled) => {
+        if (scheduled && state.timer.running && state.timer.endTimeMs === endTimeMs) {
+          startLiveTimerNotification(endTimeMs, grain, vessel, nextIndex);
+        }
       });
-      startLiveTimerNotification(t.endTimeMs, grain, vessel, nextIndex);
+      startLiveTimerNotification(endTimeMs, grain, vessel, nextIndex);
       renderTimer();
       return;
     }
@@ -978,10 +983,16 @@
       t.running = true;
       t.endTimeMs = Date.now() + t.remainingMs;
       startTimerLoop();
-      scheduleTimerNotification(t.endTimeMs, grain, vessel, t.stageIndex, {
+      const endTimeMs = t.endTimeMs;
+      const stageIndex = t.stageIndex;
+      scheduleTimerNotification(endTimeMs, grain, vessel, stageIndex, {
         allowPrompt: true
+      }).then((scheduled) => {
+        if (scheduled && state.timer.running && state.timer.endTimeMs === endTimeMs) {
+          startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex);
+        }
       });
-      startLiveTimerNotification(t.endTimeMs, grain, vessel, t.stageIndex);
+      startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex);
     }
 
     saveState();
@@ -1071,10 +1082,16 @@
         syncWakeLock();
         const grain = getGrainById(t.grainId);
         const vessel = getVesselMeta(t.vessel);
-        scheduleTimerNotification(t.endTimeMs, grain, vessel, t.stageIndex, {
+        const endTimeMs = t.endTimeMs;
+        const stageIndex = t.stageIndex;
+        scheduleTimerNotification(endTimeMs, grain, vessel, stageIndex, {
           allowPrompt: false
+        }).then((scheduled) => {
+          if (scheduled && state.timer.running && state.timer.endTimeMs === endTimeMs) {
+            startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex);
+          }
         });
-        startLiveTimerNotification(t.endTimeMs, grain, vessel, t.stageIndex);
+        startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex);
       }
     } else {
       stopLiveTimerNotification();
@@ -1902,10 +1919,19 @@
     el.timerSkipBtn.addEventListener("click", handleSkipStage);
     el.timerResetBtn.addEventListener("click", handleResetTimer);
 
-    // Ensure accurate sync & wake-lock re-acquisition when returning to the tab on mobile
+    // Ensure accurate sync, live countdown notification on background, & wake-lock re-acquisition
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && state.timer.running) {
-        tickTimer();
+      if (state.timer.running && state.timer.endTimeMs !== null) {
+        if (document.hidden) {
+          startLiveTimerNotification(
+            state.timer.endTimeMs,
+            getGrainById(state.timer.grainId || state.grainId),
+            getVesselMeta(state.timer.vessel || state.vessel),
+            state.timer.stageIndex
+          );
+        } else {
+          tickTimer();
+        }
       }
       syncWakeLock();
     });
