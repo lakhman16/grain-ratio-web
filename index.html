@@ -117,32 +117,63 @@
             </button>
           </div>
 
-          <div class="results-grid" aria-live="polite">
-            <div class="result-tile result-tile-primary">
+          <div class="readout-panel" aria-live="polite">
+            <div class="readout-half readout-half-water">
               <span class="result-label">Water Needed</span>
-              <div class="result-value-row">
-                <strong id="waterCupsValue" class="result-value">—</strong>
-                <span id="waterUnitLabel" class="result-unit">cups</span>
-                <span id="waterFractionHint" class="result-sub-fraction"></span>
+              <div class="readout-body">
+                <div class="readout-metrics">
+                  <div class="result-value-row">
+                    <strong id="waterCupsValue" class="result-value">—</strong>
+                    <span id="waterUnitLabel" class="result-unit">cups</span>
+                    <span id="waterFractionHint" class="result-sub-fraction"></span>
+                  </div>
+                  <div class="result-secondary"><span id="waterMlValue">—</span> ml</div>
+                </div>
+                <svg class="ratio-visual-svg ratio-jar-svg" viewBox="0 0 44 56" width="38" height="48" aria-hidden="true" focusable="false">
+                  <defs>
+                    <clipPath id="waterJarClip">
+                      <rect x="8.5" y="10.5" width="27" height="39" rx="3.5"/>
+                    </clipPath>
+                  </defs>
+                  <g clip-path="url(#waterJarClip)">
+                    <g id="waterJarLevel" class="jar-water-level" style="transform: translateY(33.3px);">
+                      <rect x="7" y="0" width="30" height="44" class="jar-fill-rect"/>
+                      <path d="M7 0.6 Q14.5 -1.3 22 0.6 T37 0.6" class="jar-surface-line"/>
+                    </g>
+                  </g>
+                  <path d="M28 20h5.5M26 29.5h7.5M28 39h5.5" class="jar-tick"/>
+                  <path d="M6 9.5c1.5 0 2.5 1 2.5 2.5v33.5a4.5 4.5 0 0 0 4.5 4.5h18a4.5 4.5 0 0 0 4.5-4.5v-34c0-1.3.7-2 2-2" class="jar-outline"/>
+                </svg>
               </div>
-              <div class="result-secondary"><span id="waterMlValue">—</span> ml</div>
             </div>
 
-            <div class="result-tile">
+            <div class="readout-half readout-half-grain">
               <span class="result-label">Dry Grain</span>
-              <div class="result-value-row">
-                <strong id="grainCupsValue" class="result-value">—</strong>
-                <span id="grainUnitLabel" class="result-unit">cups</span>
+              <div class="readout-body">
+                <div class="readout-metrics">
+                  <div class="result-value-row">
+                    <strong id="grainCupsValue" class="result-value">—</strong>
+                    <span id="grainUnitLabel" class="result-unit">cups</span>
+                  </div>
+                  <div class="result-secondary">≈ <span id="grainGramsValue">—</span> g · <span id="cupStandardNote">240 ml</span></div>
+                </div>
+                <svg class="ratio-visual-svg ratio-bowl-svg" viewBox="0 0 48 56" width="42" height="48" aria-hidden="true" focusable="false">
+                  <path d="M9.5 31.5C12.5 20.5 35.5 20.5 38.5 31.5Z" class="grain-mound"/>
+                  <path d="M18.5 27.5l2.2-1.1M24.5 25l2.1.7M29 28.4l2.1-.9" class="grain-specks"/>
+                  <path d="M6.5 31.5h35c-1 9.5-7 15.5-17.5 15.5S7.5 41 6.5 31.5Z" class="bowl-outline"/>
+                  <path d="M17.5 47l-1 3h15l-1-3" class="bowl-outline"/>
+                </svg>
               </div>
-              <div class="result-secondary">≈ <span id="grainGramsValue">—</span> g · <span id="cupStandardNote">240 ml</span></div>
             </div>
           </div>
 
-          <div class="timing-badges" aria-label="Stage durations">
-            <span class="timing-badge">Soak <strong id="soakTimeValue">—</strong></span>
-            <span class="timing-badge"><span id="cookSpecLabel">Cook</span> <strong id="cookEstimateValue">—</strong></span>
-            <span class="timing-badge"><span id="releaseSpecLabel">Release</span> <strong id="releaseTimeValue">—</strong></span>
-          </div>
+          <p class="timing-meta" aria-label="Stage durations">
+            <span>Soak <strong id="soakTimeValue">—</strong></span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span><span id="cookSpecLabel">Cook</span> <strong id="cookEstimateValue">—</strong></span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span><span id="releaseSpecLabel">Release</span> <strong id="releaseTimeValue">—</strong></span>
+          </p>
         </div>
 
         <details id="tipsAccordion" class="tips-accordion">

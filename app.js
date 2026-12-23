@@ -97,6 +97,7 @@
       "waterUnitLabel",
       "waterFractionHint",
       "waterMlValue",
+      "waterJarLevel",
       "grainCupsValue",
       "grainUnitLabel",
       "grainGramsValue",
@@ -1302,6 +1303,17 @@
     });
   }
 
+  function updateWaterJarVisual(waterRatio) {
+    if (!el.waterJarLevel) return;
+    // Map ratio 0.8..4.2 across 14%..92% of the 39-unit beaker cavity (y=10.5..49.5)
+    // so 1:1.25 lands near 1/4, 1:2.5 near 1/2, and 1:3.5 near 3/4.
+    const ratio = Number.isFinite(waterRatio) ? waterRatio : 2;
+    const normalized = Math.max(0, Math.min(1, (ratio - 0.8) / (4.2 - 0.8)));
+    const fillPct = 0.14 + 0.78 * normalized;
+    const topY = 49.5 - fillPct * 39;
+    el.waterJarLevel.style.transform = `translateY(${topY.toFixed(1)}px)`;
+  }
+
   function renderScaler() {
     const grain = getGrainById(state.grainId);
     if (!grain) return;
@@ -1332,6 +1344,7 @@
     el.waterUnitLabel.textContent = formatCupUnit(waterCups);
     el.waterFractionHint.textContent = formatFractionHint(waterCups);
     el.waterMlValue.textContent = waterMl.toLocaleString();
+    updateWaterJarVisual(vesselData.waterRatio);
     el.grainCupsValue.textContent = formatNumber(state.cups);
     el.grainUnitLabel.textContent = formatCupUnit(state.cups);
     el.grainGramsValue.textContent = grainGrams.toLocaleString();
@@ -1390,9 +1403,13 @@
       (timerGrain.id !== selectedGrain.id || timerVesselId !== state.vessel);
     if (mismatch && isTimerEngaged()) {
       const statusWord = t.running ? "running" : "active";
+      const selectedVessel = getVesselMeta(state.vessel);
       el.timerLockNotice.hidden = false;
       el.timerLockText.textContent = `Timer ${statusWord} for ${timerGrain.name} (${timerVessel.label}).`;
-      el.syncTimerBtn.textContent = `Load ${selectedGrain.name}`;
+      el.syncTimerBtn.textContent =
+        timerGrain.id === selectedGrain.id
+          ? `Load ${selectedVessel.label}`
+          : `Load ${selectedGrain.name}`;
     } else {
       el.timerLockNotice.hidden = true;
     }
