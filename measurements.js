@@ -1,0 +1,184 @@
+(function (root, factory) {
+  "use strict";
+  const api = factory();
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
+  if (root) {
+    root.GrainRatioMeasurements = api;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const CLEAN_FRACTION_TOLERANCE = 0.005;
+  const TBSP_ML = 15;
+
+  const CLEAN_FRACTIONS = [
+    { value: 0.25, symbol: "¼" },
+    { value: 1 / 3, symbol: "⅓" },
+    { value: 0.5, symbol: "½" },
+    { value: 2 / 3, symbol: "⅔" },
+    { value: 0.75, symbol: "¾" }
+  ];
+
+  const QUARTER_STEPS = [
+    { value: 0, symbol: "" },
+    { value: 0.25, symbol: "¼" },
+    { value: 0.5, symbol: "½" },
+    { value: 0.75, symbol: "¾" }
+  ];
+
+  function formatCupQuantity(whole, fracSymbol) {
+    if (whole > 0 && fracSymbol) {
+      return `${whole}${fracSymbol}`;
+    }
+    if (fracSymbol) {
+      return fracSymbol;
+    }
+    return String(whole);
+  }
+
+  function formatCupUnit(cupsValue) {
+    return Math.abs(cupsValue - 1) < 1e-6 ? "cup" : "cups";
+  }
+
+  /**
+   * Matches a cup amount to a clean kitchen fraction (whole, ¼, ⅓, ½, ⅔, ¾)
+   * only when strictly within CLEAN_FRACTION_TOLERANCE (0.005 cups).
+   */
+  function matchCleanFraction(cups) {
+    if (!Number.isFinite(cups) || cups < 0) return null;
+    if (cups < CLEAN_FRACTION_TOLERANCE) {
+      return { whole: 0, fracValue: 0, symbol: "", value: 0, display: "0" };
+    }
+
+    let whole = Math.floor(cups);
+    const frac = cups - whole;
+
+    if (frac <= CLEAN_FRACTION_TOLERANCE) {
+      return { whole, fracValue: 0, symbol: "", value: whole, display: String(whole) };
+    }
+    if (1 - frac <= CLEAN_FRACTION_TOLERANCE) {
+      whole += 1;
+      return { whole, fracValue: 0, symbol: "", value: whole, display: String(whole) };
+    }
+
+    for (const candidate of CLEAN_FRACTIONS) {
+      if (Math.abs(frac - candidate.value) <= CLEAN_FRACTION_TOLERANCE) {
+        return {
+          whole,
+          fracValue: candidate.value,
+          symbol: candidate.symbol,
+          value: whole + candidate.value,
+          display: formatCupQuantity(whole, candidate.symbol)
+        };
+      }
+    }
+
+    return null;
+  }
+
+  function formatQuarterCupLabel(totalQuarters) {
+    const whole = Math.floor(totalQuarters / 4);
+    const rem = totalQuarters % 4;
+    const step = QUARTER_STEPS[rem];
+    const value = totalQuarters / 4;
+    const qty = formatCupQuantity(whole, step.symbol);
+    // Singular "cup" for <= 1 cup (e.g., "¼ cup", "½ cup", "¾ cup", "1 cup"); plural above 1.
+    const unit = value <= 1 + 1e-6 ? "cup" : "cups";
+    return `${qty} ${unit}`;
+  }
+
+  /**
+   * Converts a volume in ml into a normalized practical kitchen breakdown
+   * using quarter-cup steps of the active cup size and 15 ml tablespoons.
+   *
+   * Guarantees:
+   * - Never emits "0 cups + X tbsp"
+   * - Never emits "X cups + 0 tbsp"
+   * - Never emits a tbsp remainder whose rounded volume reaches or exceeds
+   *   the next clean quarter-cup step (promotes cleanly instead).
+   */
+  function formatPracticalBreakdown(waterMl, cupMl) {
+    if (!Number.isFinite(waterMl) || waterMl <= 0 || !Number.isFinite(cupMl) || cupMl <= 0) {
+      return "";
+    }
+
+    const quarterMl = cupMl / 4;
+    let baseQuarters = Math.floor((waterMl + 1e-6) / quarterMl);
+    const baseMl = baseQuarters * quarterMl;
+    const remainderMl = Math.max(0, waterMl - baseMl);
+    let tbsp = Math.round(remainderMl / TBSP_ML);
+
+    const nextQuarterMl = (baseQuarters + 1) * quarterMl;
+    const roundedMl = baseMl + tbsp * TBSP_ML;
+    if (
+      tbsp > 0 &&
+      (roundedMl >= nextQuarterMl - 1e-6 ||
+        Math.abs(waterMl - nextQuarterMl) < Math.abs(waterMl - roundedMl))
+    ) {
+      baseQuarters += 1;
+      tbsp = 0;
+    }
+
+    if (baseQuarters === 0) {
+      if (tbsp <= 0) {
+        return "< 1 tbsp";
+      }
+      return `${tbsp} tbsp`;
+    }
+
+    const cupPart = formatQuarterCupLabel(baseQuarters);
+    if (tbsp <= 0) {
+      return cupPart;
+    }
+
+    return `${cupPart} + ${tbsp} tbsp`;
+  }
+
+  /**
+   * Formats scaled water volume for hero + secondary display:
+   * - Clean kitchen fraction (within 0.005 cups): hero Unicode fraction + ml below.
+   * - Non-clean value: hero ml + practical normalized "cup + tbsp" breakdown below.
+   */
+  function formatWaterMeasurement(waterCups, cupMl) {
+    const safeCups = Number.isFinite(waterCups) && waterCups >= 0 ? waterCups : 0;
+    const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
+    const waterMl = Math.round(safeCups * safeCupMl);
+    const clean = matchCleanFraction(safeCups);
+
+    if (clean) {
+      const unit = clean.value === 0 || clean.value > 1 + 1e-6 ? "cups" : "cup";
+      return {
+        mode: "fraction",
+        isCleanFraction: true,
+        waterMl,
+        heroValue: clean.display,
+        heroUnit: clean.value === 0 ? "cups" : unit,
+        secondaryText: `${waterMl.toLocaleString("en-US")} ml`,
+        copyText: `${clean.display} ${clean.value === 0 ? "cups" : unit} (${waterMl.toLocaleString("en-US")} ml)`
+      };
+    }
+
+    const breakdown = formatPracticalBreakdown(waterMl, safeCupMl);
+    const mlText = waterMl.toLocaleString("en-US");
+    return {
+      mode: "ml",
+      isCleanFraction: false,
+      waterMl,
+      heroValue: mlText,
+      heroUnit: "ml",
+      secondaryText: breakdown,
+      copyText: breakdown ? `${mlText} ml (${breakdown})` : `${mlText} ml`
+    };
+  }
+
+  return {
+    CLEAN_FRACTION_TOLERANCE,
+    TBSP_ML,
+    matchCleanFraction,
+    formatPracticalBreakdown,
+    formatWaterMeasurement,
+    formatCupUnit
+  };
+});

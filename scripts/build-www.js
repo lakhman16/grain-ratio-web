@@ -7,6 +7,7 @@ const outDir = path.join(rootDir, "www");
 const assets = [
   "index.html",
   "styles.css",
+  "measurements.js",
   "app.js",
   "manifest.json",
   "sw.js",

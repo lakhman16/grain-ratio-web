@@ -4,13 +4,19 @@
   const STORAGE_KEY = "grainratio_state_v1";
   const NOTES_PREF_KEY = "grainratio_notes_v1";
   const NOTES_MIGRATED_KEY = "grainratio_notes_migrated_v1";
+  const CUP_STANDARD_PREF_KEY = "grainratio_cup_standard_v1";
+  const RECENT_GRAINS_PREF_KEY = "grainratio_recent_grains_v1";
+  const RECENT_GRAINS_LIMIT = 4;
+  const NOTE_HELPER_TEXT = "Saved on this phone · reminder only (doesn't change timer)";
   const CUP_PRESETS = [0.5, 1, 1.5, 2, 3];
+  const MIN_CUPS = 0.5;
+  const MAX_CUPS = 8;
+  const CUP_STEP = 0.5;
   const RING_RADIUS = 80;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
   const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
   const TIMER_NOTIF_ID = 1001;
   const ALARM_REPEAT_MS = 2000;
-  const SKIP_CONFIRM_MS = 3500;
 
   const state = {
     data: null,
@@ -25,6 +31,7 @@
     muted: false,
     keepAwake: false,
     favorites: [],
+    recentGrains: [],
     favoritesOnly: false,
     notes: {},
     timer: {
@@ -44,14 +51,15 @@
 
   let timerIntervalId = null;
   let alarmIntervalId = null;
-  let skipConfirmPending = false;
-  let skipConfirmTimeoutId = null;
+  let pendingConfirmAction = null; // null | "skip" | "reset"
   let audioCtx = null;
   let wakeLockSentinel = null;
   let wakeLockSeq = 0;
   let notifChannelReady = false;
   let notifScheduleSeq = 0;
   let notifPermissionDenied = false;
+  let exactAlarmDenied = false;
+  let exactAlarmNoticeDismissed = false;
   let alarmStatusTimeoutId = null;
   let copyFeedbackTimeoutId = null;
   let noteStatusTimeoutId = null;
@@ -101,6 +109,7 @@
       "waterCupsValue",
       "waterUnitLabel",
       "waterFractionHint",
+      "waterSecondaryValue",
       "waterMlValue",
       "waterJarFill",
       "waterJarSurface",
@@ -135,6 +144,9 @@
       "alarmPrimaryBtn",
       "alarmDismissOnlyBtn",
       "alarmStatusNote",
+      "exactAlarmNotice",
+      "openExactAlarmSettingsBtn",
+      "dismissExactAlarmNoticeBtn",
       "timerLockNotice",
       "timerLockText",
       "syncTimerBtn",
@@ -144,6 +156,10 @@
       "timerDigits",
       "timerSubStatus",
       "stageHintText",
+      "timerConfirmBar",
+      "timerConfirmText",
+      "timerConfirmCancelBtn",
+      "timerConfirmProceedBtn",
       "timerPrimaryBtn",
       "timerSkipBtn",
       "timerResetBtn"
@@ -168,6 +184,20 @@
     return clean;
   }
 
+  function isValidCupAmount(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return false;
+    if (value < MIN_CUPS || value > MAX_CUPS) return false;
+    return Math.abs(Math.round(value / CUP_STEP) * CUP_STEP - value) < 1e-6;
+  }
+
+  function sanitizeRecentGrains(raw) {
+    if (!Array.isArray(raw)) return [];
+    return [...new Set(raw.filter((id) => typeof id === "string" && id.trim().length > 0))].slice(
+      0,
+      RECENT_GRAINS_LIMIT
+    );
+  }
+
   function loadPersistedState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -179,7 +209,7 @@
       if (typeof saved.category === "string") state.category = saved.category;
       if (typeof saved.vessel === "string") state.vessel = saved.vessel;
       if (typeof saved.grainId === "string") state.grainId = saved.grainId;
-      if (CUP_PRESETS.includes(saved.cups)) state.cups = saved.cups;
+      if (isValidCupAmount(saved.cups)) state.cups = Math.round(saved.cups / CUP_STEP) * CUP_STEP;
       if (typeof saved.cupStandardId === "string") state.cupStandardId = saved.cupStandardId;
       if (["auto", "light", "dark"].includes(saved.theme)) state.theme = saved.theme;
       if (typeof saved.muted === "boolean") state.muted = saved.muted;
@@ -187,6 +217,7 @@
       if (Array.isArray(saved.favorites)) {
         state.favorites = [...new Set(saved.favorites.filter((id) => typeof id === "string"))];
       }
+      state.recentGrains = sanitizeRecentGrains(saved.recentGrains);
       if (typeof saved.favoritesOnly === "boolean") state.favoritesOnly = saved.favoritesOnly;
       state.notes = sanitizeNotesObject(saved.notes);
 
@@ -220,6 +251,7 @@
           muted: state.muted,
           keepAwake: state.keepAwake,
           favorites: state.favorites,
+          recentGrains: state.recentGrains,
           favoritesOnly: state.favoritesOnly,
           notes: state.notes,
           timer: state.timer
@@ -317,6 +349,83 @@
     return Boolean(plugin && typeof plugin.start === "function");
   }
 
+  function getStageCompletionCopy(grain, vessel, stageIndex) {
+    const vesselId = vessel && vessel.id ? vessel.id : "pressure_cooker";
+    const grainName = grain ? grain.name : "Timer";
+    const nextLabel = stageIndex < 2 && vessel ? vessel.stageLabels[stageIndex + 1] : null;
+    if (stageIndex === 0) {
+      return {
+        headline: "Soak complete — ready to cook",
+        alarmTitle: `${grainName} · Soak complete — ready to cook`,
+        alarmBody: nextLabel
+          ? `Drain and transfer to pot, then tap to start ${nextLabel}.`
+          : "Drain and get ready to cook.",
+        bannerSubtitleMuted: nextLabel
+          ? `Sound muted — drain and get ready for ${nextLabel}.`
+          : "Sound muted — ready to cook.",
+        bannerSubtitleRinging: nextLabel
+          ? `Alarm ringing — drain and get ready, then start ${nextLabel}.`
+          : "Alarm ringing — ready to cook.",
+        hintText: nextLabel
+          ? `Soak complete — ready to cook. Tap Start ${nextLabel} when the pot is ready.`
+          : "Soak complete — ready to cook.",
+        primaryActionLabel: nextLabel ? `Start ${nextLabel}` : "Start Next",
+        alarmPrimaryLabel: nextLabel ? `Start ${nextLabel}` : "Dismiss Alarm"
+      };
+    }
+    if (stageIndex === 1) {
+      if (vesselId === "rice_cooker") {
+        return {
+          headline: "Cook complete — let it steam & rest",
+          alarmTitle: `${grainName} · Cook complete — let it steam & rest`,
+          alarmBody: "Keep lid closed on Warm, then tap to start Steam & Rest.",
+          bannerSubtitleMuted: "Sound muted — keep lid closed and let it steam & rest.",
+          bannerSubtitleRinging: "Alarm ringing — keep lid closed, then start Steam & Rest.",
+          hintText: "Cook complete — let it steam & rest before opening the lid.",
+          primaryActionLabel: "Start steam & rest",
+          alarmPrimaryLabel: "Start steam & rest"
+        };
+      }
+      if (vesselId === "instant_pot") {
+        return {
+          headline: "Pressure cook done — start release",
+          alarmTitle: `${grainName} · Pressure cook done — start release`,
+          alarmBody: "Let pressure release naturally before opening.",
+          bannerSubtitleMuted: "Sound muted — keep valve sealed and let pressure release.",
+          bannerSubtitleRinging: "Alarm ringing — start natural release countdown.",
+          hintText: "Pressure cook done — start release before switching valve to Venting.",
+          primaryActionLabel: "Start release",
+          alarmPrimaryLabel: "Start release"
+        };
+      }
+      const releaseAction = nextLabel ? "Heat is off · Start release" : "Heat is off";
+      return {
+        headline: "Time's up — turn off heat",
+        alarmTitle: `${grainName} · Time's up — turn off heat`,
+        alarmBody: nextLabel
+          ? `Turn off heat and tap to start ${nextLabel}.`
+          : "Turn off heat immediately.",
+        bannerSubtitleMuted: "Sound muted — turn off heat before starting release.",
+        bannerSubtitleRinging: "Alarm ringing — turn off heat, then tap below.",
+        hintText: nextLabel
+          ? `Time's up — turn off heat, then tap ${releaseAction}.`
+          : "Time's up — turn off heat.",
+        primaryActionLabel: releaseAction,
+        alarmPrimaryLabel: releaseAction
+      };
+    }
+    return {
+      headline: "Ready to serve",
+      alarmTitle: `${grainName} · Ready to serve`,
+      alarmBody: "All stages done — tap to dismiss & fluff gently.",
+      bannerSubtitleMuted: "All stages complete (sound muted). Ready to serve.",
+      bannerSubtitleRinging: "Alarm ringing — fluff gently and serve.",
+      hintText: `Ready to serve — fluff ${grainName} gently.`,
+      primaryActionLabel: "Dismiss Alarm",
+      alarmPrimaryLabel: "Dismiss Alarm"
+    };
+  }
+
   function startLiveTimerNotification(
     endTimeMs,
     grain,
@@ -331,13 +440,11 @@
       return;
     }
     const stageLabel = vessel.stageLabels[stageIndex] || "Stage";
-    const nextLabel = stageIndex < 2 ? vessel.stageLabels[stageIndex + 1] : null;
+    const copy = getStageCompletionCopy(grain, vessel, stageIndex);
     const title = `${grain.name} · ${stageLabel}`;
     const body = `${vessel.label} · Tap to return to timer`;
-    const alarmTitle = `${grain.name}: ${stageLabel} complete`;
-    const alarmBody = nextLabel
-      ? `Tap to continue to ${nextLabel}`
-      : "All stages done — tap to dismiss & fluff gently.";
+    const alarmTitle = copy.alarmTitle;
+    const alarmBody = copy.alarmBody;
     try {
       Promise.resolve(
         plugin.start({
@@ -348,11 +455,59 @@
           alarmBody,
           enableAlarm: Boolean(enableAlarm)
         })
-      ).catch((err) => {
-        console.error("LiveTimer start failed:", err);
-      });
+      )
+        .then((res) => {
+          if (res && typeof res.exactAlarm === "boolean") {
+            exactAlarmDenied = Boolean(enableAlarm) && !res.exactAlarm;
+            if (!exactAlarmDenied) exactAlarmNoticeDismissed = false;
+            renderExactAlarmNotice();
+          }
+        })
+        .catch((err) => {
+          console.error("LiveTimer start failed:", err);
+        });
     } catch (err) {
       console.error("LiveTimer start failed:", err);
+    }
+  }
+
+  function renderExactAlarmNotice() {
+    if (!el.exactAlarmNotice) return;
+    const show = hasLiveTimerPlugin() && exactAlarmDenied && !exactAlarmNoticeDismissed;
+    el.exactAlarmNotice.hidden = !show;
+  }
+
+  async function refreshExactAlarmPermission() {
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.checkExactAlarmPermission !== "function") {
+      exactAlarmDenied = false;
+      renderExactAlarmNotice();
+      return true;
+    }
+    try {
+      const res = await plugin.checkExactAlarmPermission();
+      const granted = !res || res.granted !== false;
+      exactAlarmDenied = !granted;
+      if (granted) {
+        exactAlarmNoticeDismissed = false;
+      }
+      renderExactAlarmNotice();
+      return granted;
+    } catch (err) {
+      console.warn("checkExactAlarmPermission failed:", err);
+      return true;
+    }
+  }
+
+  function openExactAlarmSettings() {
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.openExactAlarmSettings !== "function") return;
+    try {
+      Promise.resolve(plugin.openExactAlarmSettings()).catch((err) => {
+        console.warn("openExactAlarmSettings failed:", err);
+      });
+    } catch (err) {
+      console.warn("openExactAlarmSettings failed:", err);
     }
   }
 
@@ -414,6 +569,89 @@
     } catch (err) {
       console.error("Failed to save cooking tweaks to Preferences:", err);
     }
+  }
+
+  async function loadCupStandardFromDurableStorage() {
+    const prefs = getPreferencesPlugin();
+    if (!prefs) return;
+    try {
+      const res = await prefs.get({ key: CUP_STANDARD_PREF_KEY });
+      if (res && typeof res.value === "string" && res.value.trim()) {
+        state.cupStandardId = res.value.trim();
+        saveState();
+      } else if (state.cupStandardId) {
+        await prefs.set({ key: CUP_STANDARD_PREF_KEY, value: state.cupStandardId });
+      }
+    } catch (err) {
+      console.error("Failed to load cup standard from Preferences:", err);
+    }
+  }
+
+  function persistCupStandardToDurableStorage(cupStandardId) {
+    const prefs = getPreferencesPlugin();
+    if (!prefs || typeof cupStandardId !== "string" || !cupStandardId.trim()) return;
+    try {
+      Promise.resolve(
+        prefs.set({ key: CUP_STANDARD_PREF_KEY, value: cupStandardId.trim() })
+      ).catch((err) => {
+        console.error("Failed to save cup standard to Preferences:", err);
+      });
+    } catch (err) {
+      console.error("Failed to save cup standard to Preferences:", err);
+    }
+  }
+
+  async function loadRecentGrainsFromDurableStorage() {
+    const prefs = getPreferencesPlugin();
+    if (!prefs) return;
+    try {
+      const res = await prefs.get({ key: RECENT_GRAINS_PREF_KEY });
+      if (res && typeof res.value === "string" && res.value.trim()) {
+        const parsed = sanitizeRecentGrains(JSON.parse(res.value));
+        if (parsed.length > 0) {
+          state.recentGrains = parsed;
+          saveState();
+        }
+      } else if (state.recentGrains.length > 0) {
+        await prefs.set({
+          key: RECENT_GRAINS_PREF_KEY,
+          value: JSON.stringify(state.recentGrains)
+        });
+      }
+    } catch (err) {
+      console.error("Failed to load recent grains from Preferences:", err);
+    }
+  }
+
+  function persistRecentGrainsToDurableStorage(recentIds) {
+    const prefs = getPreferencesPlugin();
+    if (!prefs) return;
+    const clean = sanitizeRecentGrains(recentIds);
+    try {
+      Promise.resolve(
+        prefs.set({ key: RECENT_GRAINS_PREF_KEY, value: JSON.stringify(clean) })
+      ).catch((err) => {
+        console.error("Failed to save recent grains to Preferences:", err);
+      });
+    } catch (err) {
+      console.error("Failed to save recent grains to Preferences:", err);
+    }
+  }
+
+  function recordRecentGrain(grainId) {
+    if (!grainId) return;
+    state.recentGrains = sanitizeRecentGrains([grainId, ...state.recentGrains]);
+    persistRecentGrainsToDurableStorage(state.recentGrains);
+  }
+
+  function getSoakStageLabel(grain, fallbackLabel = "Soak") {
+    if (grain && typeof grain.soakLabel === "string" && grain.soakLabel.trim()) {
+      return grain.soakLabel.trim();
+    }
+    if (grain && grain.soakOptional) {
+      return `Rinse · optional ${formatShortMinutes(grain.soakMinutes)} soak`;
+    }
+    return fallbackLabel;
   }
 
   function stopLiveTimerNotification({ clearAlarm = true } = {}) {
@@ -562,12 +800,9 @@
       return false;
     }
 
-    const stageLabel = vessel.stageLabels[stageIndex] || "Stage";
-    const nextLabel = stageIndex < 2 ? vessel.stageLabels[stageIndex + 1] : null;
-    const title = `${grain.name}: ${stageLabel} complete`;
-    const body = nextLabel
-      ? `Tap to continue to ${nextLabel}`
-      : "All stages done — tap to dismiss & fluff gently.";
+    const copy = getStageCompletionCopy(grain, vessel, stageIndex);
+    const title = copy.alarmTitle;
+    const body = copy.alarmBody;
 
     try {
       await plugin.cancel({ notifications: [{ id: TIMER_NOTIF_ID }] }).catch(() => {});
@@ -818,22 +1053,25 @@
     return Math.abs(value - 1) < 1e-6 ? "cup" : "cups";
   }
 
-  function formatFractionHint(value) {
-    const whole = Math.floor(value + 1e-6);
-    const frac = value - whole;
-    const fractions = [
-      { v: 0.25, label: "¼" },
-      { v: 0.333, label: "⅓" },
-      { v: 0.5, label: "½" },
-      { v: 0.667, label: "⅔" },
-      { v: 0.75, label: "¾" }
-    ];
-    for (const f of fractions) {
-      if (Math.abs(frac - f.v) < 0.025) {
-        return whole > 0 ? `(${whole}${f.label})` : `(${f.label})`;
-      }
+  function formatWaterMeasurement(waterCups, cupMl) {
+    if (
+      typeof window !== "undefined" &&
+      window.GrainRatioMeasurements &&
+      typeof window.GrainRatioMeasurements.formatWaterMeasurement === "function"
+    ) {
+      return window.GrainRatioMeasurements.formatWaterMeasurement(waterCups, cupMl);
     }
-    return "";
+    const waterMl = Math.round(waterCups * cupMl);
+    const mlText = waterMl.toLocaleString("en-US");
+    return {
+      mode: "ml",
+      isCleanFraction: false,
+      waterMl,
+      heroValue: mlText,
+      heroUnit: "ml",
+      secondaryText: `${formatNumber(waterCups)} ${formatCupUnit(waterCups)}`,
+      copyText: `${mlText} ml (${formatNumber(waterCups)} ${formatCupUnit(waterCups)})`
+    };
   }
 
   function formatShortMinutes(minutes) {
@@ -899,18 +1137,59 @@
     }
   }
 
+  function isStageMidCountdown() {
+    const t = state.timer;
+    if (t.allDone || t.awaitingNext) return false;
+    if (t.running) return true;
+    return t.durationMs > 0 && t.remainingMs > 0 && t.remainingMs < t.durationMs;
+  }
+
+  function isUnstartedOptionalSoak(grain) {
+    const t = state.timer;
+    return Boolean(
+      t.stageIndex === 0 &&
+        !t.running &&
+        !t.awaitingNext &&
+        !t.allDone &&
+        t.remainingMs === t.durationMs &&
+        grain &&
+        grain.soakOptional
+    );
+  }
+
+  function renderPendingConfirm() {
+    if (!el.timerConfirmBar || !el.timerConfirmText || !el.timerConfirmProceedBtn) return;
+    if (!pendingConfirmAction) {
+      el.timerConfirmBar.hidden = true;
+      if (el.timerSkipBtn) delete el.timerSkipBtn.dataset.confirming;
+      if (el.timerResetBtn) delete el.timerResetBtn.dataset.confirming;
+      return;
+    }
+
+    const t = state.timer;
+    const timerVessel = getVesselMeta(t.vessel || state.vessel);
+    const stageLabel = timerVessel ? timerVessel.stageLabels[t.stageIndex] : "current stage";
+    const statusWord = t.running ? "running" : "paused";
+
+    if (pendingConfirmAction === "skip") {
+      el.timerConfirmText.textContent = `${stageLabel} is ${statusWord}. Skip to next stage?`;
+      el.timerConfirmProceedBtn.textContent = "Skip stage";
+      if (el.timerSkipBtn) el.timerSkipBtn.dataset.confirming = "true";
+      if (el.timerResetBtn) delete el.timerResetBtn.dataset.confirming;
+    } else {
+      el.timerConfirmText.textContent = `${stageLabel} is ${statusWord}. Reset the timer?`;
+      el.timerConfirmProceedBtn.textContent = "Reset timer";
+      if (el.timerResetBtn) el.timerResetBtn.dataset.confirming = "true";
+      if (el.timerSkipBtn) delete el.timerSkipBtn.dataset.confirming;
+    }
+    el.timerConfirmBar.hidden = false;
+  }
+
   function clearSkipConfirmation() {
-    if (skipConfirmTimeoutId !== null) {
-      window.clearTimeout(skipConfirmTimeoutId);
-      skipConfirmTimeoutId = null;
+    if (pendingConfirmAction !== null) {
+      pendingConfirmAction = null;
     }
-    if (skipConfirmPending) {
-      skipConfirmPending = false;
-    }
-    if (el.timerSkipBtn) {
-      el.timerSkipBtn.textContent = "Skip Stage";
-      delete el.timerSkipBtn.dataset.confirming;
-    }
+    renderPendingConfirm();
   }
 
   function dismissAlarm({ startNext = false } = {}) {
@@ -1129,25 +1408,9 @@
     renderTimer();
   }
 
-  function handleSkipStage() {
-    const t = state.timer;
-    if (t.allDone) return;
-
-    if (!skipConfirmPending) {
-      triggerHaptic("light");
-      skipConfirmPending = true;
-      if (el.timerSkipBtn) {
-        el.timerSkipBtn.textContent = "Confirm?";
-        el.timerSkipBtn.dataset.confirming = "true";
-      }
-      window.clearTimeout(skipConfirmTimeoutId);
-      skipConfirmTimeoutId = window.setTimeout(() => {
-        clearSkipConfirmation();
-      }, SKIP_CONFIRM_MS);
-      return;
-    }
-
+  function executeSkipStage() {
     clearSkipConfirmation();
+    const t = state.timer;
     const target = t.awaitingNext ? Math.min(2, t.stageIndex + 1) : t.stageIndex + 1;
     if (target <= 2) {
       jumpToStage(target);
@@ -1156,10 +1419,43 @@
     }
   }
 
-  function handleResetTimer() {
+  function executeResetTimer() {
+    clearSkipConfirmation();
     triggerHaptic("light");
     syncTimerToSelection(true);
     renderTimer();
+  }
+
+  function handleSkipStage() {
+    const t = state.timer;
+    if (t.allDone) return;
+    const timerGrain = getGrainById(t.grainId || state.grainId);
+
+    // An unstarted optional soak can always be skipped in a single tap with no confirmation dialog.
+    if (isUnstartedOptionalSoak(timerGrain)) {
+      executeSkipStage();
+      return;
+    }
+
+    if (isStageMidCountdown()) {
+      triggerHaptic("light");
+      pendingConfirmAction = pendingConfirmAction === "skip" ? null : "skip";
+      renderPendingConfirm();
+      return;
+    }
+
+    executeSkipStage();
+  }
+
+  function handleResetTimer() {
+    if (isStageMidCountdown()) {
+      triggerHaptic("light");
+      pendingConfirmAction = pendingConfirmAction === "reset" ? null : "reset";
+      renderPendingConfirm();
+      return;
+    }
+
+    executeResetTimer();
   }
 
   function restoreActiveTimerAfterLoad() {
@@ -1469,6 +1765,81 @@
     return svg;
   }
 
+  function createGrainOptionElement(grain) {
+    const starred = isFavorite(grain.id);
+    const isSelected = grain.id === state.grainId;
+    const card = document.createElement("div");
+    card.className = "grain-option";
+    card.setAttribute("role", "option");
+    card.setAttribute("aria-selected", String(isSelected));
+
+    const selectBtn = document.createElement("button");
+    selectBtn.type = "button";
+    selectBtn.className = "grain-option-select";
+
+    const thumb = document.createElement("div");
+    thumb.className = "grain-thumb grain-thumb-md";
+    thumb.setAttribute("aria-hidden", "true");
+    populateGrainThumb(thumb, grain, { lazy: true });
+
+    const textWrap = document.createElement("div");
+    textWrap.className = "grain-option-text";
+
+    const name = document.createElement("span");
+    name.className = "grain-option-name";
+    name.textContent = grain.name;
+
+    const soakMeta = grain.soakOptional
+      ? getSoakStageLabel(grain)
+      : `${formatShortMinutes(grain.soakMinutes)} soak`;
+    const meta = document.createElement("span");
+    meta.className = "grain-option-meta";
+    meta.textContent = `${grain.region} · ${getCategoryLabel(grain.category)} · ${soakMeta}`;
+
+    textWrap.append(name, meta);
+    selectBtn.append(thumb, textWrap);
+
+    selectBtn.addEventListener("click", () => {
+      triggerHaptic("light");
+      state.grainId = grain.id;
+      recordRecentGrain(grain.id);
+      syncTimerToSelection(false);
+      saveState();
+      renderAll();
+      closeGrainPicker();
+    });
+
+    const trailingWrap = document.createElement("div");
+    trailingWrap.className = "grain-option-actions";
+
+    if (isSelected) {
+      const checkWrap = document.createElement("span");
+      checkWrap.className = "grain-option-check";
+      checkWrap.setAttribute("aria-hidden", "true");
+      checkWrap.appendChild(createCheckSvg(15));
+      trailingWrap.appendChild(checkWrap);
+    }
+
+    const starBtn = document.createElement("button");
+    starBtn.type = "button";
+    starBtn.className = "fav-star-btn";
+    starBtn.setAttribute("aria-pressed", String(starred));
+    starBtn.setAttribute(
+      "aria-label",
+      starred ? `Remove ${grain.name} from favorites` : `Add ${grain.name} to favorites`
+    );
+    starBtn.title = starred ? "Remove from favorites" : "Add to favorites";
+    starBtn.appendChild(createStarSvg(16));
+    starBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleFavorite(grain.id);
+    });
+
+    trailingWrap.appendChild(starBtn);
+    card.append(selectBtn, trailingWrap);
+    return card;
+  }
+
   function renderGrainList() {
     renderFavoritesFilterPill();
     const filtered = getFilteredGrains();
@@ -1493,84 +1864,44 @@
     el.grainList.hidden = false;
     el.emptyState.hidden = true;
 
-    filtered.forEach((grain) => {
-      const starred = isFavorite(grain.id);
-      const isSelected = grain.id === state.grainId;
-      const card = document.createElement("div");
-      card.className = "grain-option";
-      card.setAttribute("role", "option");
-      card.setAttribute("aria-selected", String(isSelected));
+    const showRecent =
+      !state.searchQuery.trim() &&
+      state.region === "all" &&
+      state.category === "all" &&
+      !state.favoritesOnly;
 
-      const selectBtn = document.createElement("button");
-      selectBtn.type = "button";
-      selectBtn.className = "grain-option-select";
-
-      const thumb = document.createElement("div");
-      thumb.className = "grain-thumb grain-thumb-md";
-      thumb.setAttribute("aria-hidden", "true");
-      populateGrainThumb(thumb, grain, { lazy: true });
-
-      const textWrap = document.createElement("div");
-      textWrap.className = "grain-option-text";
-
-      const name = document.createElement("span");
-      name.className = "grain-option-name";
-      name.textContent = grain.name;
-
-      const meta = document.createElement("span");
-      meta.className = "grain-option-meta";
-      meta.textContent = `${grain.region} · ${getCategoryLabel(grain.category)} · ${formatShortMinutes(
-        grain.soakMinutes
-      )} soak`;
-
-      textWrap.append(name, meta);
-      selectBtn.append(thumb, textWrap);
-
-      selectBtn.addEventListener("click", () => {
-        triggerHaptic("light");
-        state.grainId = grain.id;
-        syncTimerToSelection(false);
-        saveState();
-        renderAll();
-        closeGrainPicker();
-      });
-
-      const trailingWrap = document.createElement("div");
-      trailingWrap.className = "grain-option-actions";
-
-      if (isSelected) {
-        const checkWrap = document.createElement("span");
-        checkWrap.className = "grain-option-check";
-        checkWrap.setAttribute("aria-hidden", "true");
-        checkWrap.appendChild(createCheckSvg(15));
-        trailingWrap.appendChild(checkWrap);
+    if (showRecent) {
+      const recentList = state.recentGrains
+        .map((id) => getGrainById(id))
+        .filter(Boolean)
+        .slice(0, RECENT_GRAINS_LIMIT);
+      if (recentList.length > 0) {
+        const label = document.createElement("div");
+        label.className = "picker-group-label";
+        label.textContent = "Recent";
+        el.grainList.appendChild(label);
+        recentList.forEach((grain) => {
+          el.grainList.appendChild(createGrainOptionElement(grain));
+        });
+        const divider = document.createElement("div");
+        divider.className = "picker-group-divider";
+        divider.setAttribute("aria-hidden", "true");
+        el.grainList.appendChild(divider);
+        const allLabel = document.createElement("div");
+        allLabel.className = "picker-group-label";
+        allLabel.textContent = "All varieties";
+        el.grainList.appendChild(allLabel);
       }
+    }
 
-      const starBtn = document.createElement("button");
-      starBtn.type = "button";
-      starBtn.className = "fav-star-btn";
-      starBtn.setAttribute("aria-pressed", String(starred));
-      starBtn.setAttribute(
-        "aria-label",
-        starred ? `Remove ${grain.name} from favorites` : `Add ${grain.name} to favorites`
-      );
-      starBtn.title = starred ? "Remove from favorites" : "Add to favorites";
-      starBtn.appendChild(createStarSvg(16));
-      starBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        toggleFavorite(grain.id);
-      });
-
-      trailingWrap.appendChild(starBtn);
-      card.append(selectBtn, trailingWrap);
-      el.grainList.appendChild(card);
+    filtered.forEach((grain) => {
+      el.grainList.appendChild(createGrainOptionElement(grain));
     });
   }
 
   function renderCupControls() {
-    const presetIndex = CUP_PRESETS.indexOf(state.cups);
-    el.cupMinusBtn.disabled = presetIndex <= 0;
-    el.cupPlusBtn.disabled = presetIndex >= CUP_PRESETS.length - 1;
+    el.cupMinusBtn.disabled = state.cups <= MIN_CUPS + 1e-6;
+    el.cupPlusBtn.disabled = state.cups >= MAX_CUPS - 1e-6;
 
     el.cupPresets.innerHTML = "";
     CUP_PRESETS.forEach((amount) => {
@@ -1578,7 +1909,7 @@
       btn.type = "button";
       btn.className = "cup-preset-btn";
       btn.textContent = String(amount);
-      btn.setAttribute("aria-pressed", String(state.cups === amount));
+      btn.setAttribute("aria-pressed", String(Math.abs(state.cups - amount) < 1e-6));
       btn.addEventListener("click", () => {
         triggerHaptic("light");
         state.cups = amount;
@@ -1614,6 +1945,7 @@
         triggerHaptic("light");
         state.cupStandardId = std.id;
         saveState();
+        persistCupStandardToDurableStorage(std.id);
         renderCupControls();
         renderScaler();
       });
@@ -1703,23 +2035,29 @@
     el.ratioDisplay.textContent = `1 : ${formatNumber(vesselData.waterRatio)}`;
 
     const waterCups = state.cups * vesselData.waterRatio;
-    const waterMl = Math.round(state.cups * cupStandard.ml * vesselData.waterRatio);
+    const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
     const grainGrams = Math.round(
       state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
     );
 
-    el.waterCupsValue.textContent = formatNumber(waterCups);
-    el.waterUnitLabel.textContent = formatCupUnit(waterCups);
-    el.waterFractionHint.textContent = formatFractionHint(waterCups);
-    el.waterMlValue.textContent = waterMl.toLocaleString();
+    el.waterCupsValue.textContent = waterDisplay.heroValue;
+    el.waterUnitLabel.textContent = waterDisplay.heroUnit;
+    el.waterFractionHint.textContent = "";
+    if (el.waterSecondaryValue) {
+      el.waterSecondaryValue.textContent = waterDisplay.secondaryText;
+    } else if (el.waterMlValue) {
+      el.waterMlValue.textContent = waterDisplay.waterMl.toLocaleString("en-US");
+    }
     updateWaterJarVisual(waterCups);
     updateGrainBowlVisual(state.cups);
     el.grainCupsValue.textContent = formatNumber(state.cups);
     el.grainUnitLabel.textContent = formatCupUnit(state.cups);
-    el.grainGramsValue.textContent = grainGrams.toLocaleString();
+    el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
     el.cupStandardNote.textContent = cupStandard.label;
 
-    el.soakTimeValue.textContent = formatShortMinutes(grain.soakMinutes);
+    el.soakTimeValue.textContent = grain.soakOptional
+      ? `${formatShortMinutes(grain.soakMinutes)} (optional)`
+      : formatShortMinutes(grain.soakMinutes);
     if (el.soakInfoBtn) {
       el.soakInfoBtn.hidden = !(grain.soakMinutes > 0);
     }
@@ -1741,8 +2079,18 @@
     if (el.personalNoteInput.value !== savedNote) {
       el.personalNoteInput.value = savedNote;
     }
-    el.noteSavedBadge.hidden = savedNote.trim().length === 0;
-    el.personalNoteStatus.textContent = "Saved on this phone";
+    const trimmedNote = savedNote.trim();
+    if (trimmedNote.length > 0) {
+      const oneLine = trimmedNote.replace(/\s+/g, " ");
+      el.noteSavedBadge.textContent = oneLine;
+      el.noteSavedBadge.title = oneLine;
+      el.noteSavedBadge.hidden = false;
+    } else {
+      el.noteSavedBadge.textContent = "";
+      el.noteSavedBadge.removeAttribute("title");
+      el.noteSavedBadge.hidden = true;
+    }
+    el.personalNoteStatus.textContent = NOTE_HELPER_TEXT;
   }
 
   function renderTimer() {
@@ -1789,26 +2137,23 @@
     // Continuous alarm banner
     const currentLabel = timerVessel.stageLabels[t.stageIndex];
     const nextLabel = t.stageIndex < 2 ? timerVessel.stageLabels[t.stageIndex + 1] : null;
+    const completionCopy = getStageCompletionCopy(timerGrain, timerVessel, t.stageIndex);
     if (el.alarmBanner) {
       if (t.alarmRinging) {
         el.alarmBanner.hidden = false;
         if (t.allDone) {
-          el.alarmBannerTitle.textContent = `${timerGrain.name}: ${currentLabel} complete!`;
+          el.alarmBannerTitle.textContent = completionCopy.headline;
           el.alarmBannerSubtitle.textContent = state.muted
-            ? "All stages complete (sound muted). Tap below to dismiss."
-            : "Alarm ringing — tap below to silence and fluff gently.";
-          el.alarmPrimaryBtn.textContent = "Dismiss Alarm";
+            ? completionCopy.bannerSubtitleMuted
+            : completionCopy.bannerSubtitleRinging;
+          el.alarmPrimaryBtn.textContent = completionCopy.alarmPrimaryLabel;
           el.alarmDismissOnlyBtn.hidden = true;
         } else {
-          el.alarmBannerTitle.textContent = `${timerGrain.name}: ${currentLabel} complete!`;
+          el.alarmBannerTitle.textContent = completionCopy.headline;
           el.alarmBannerSubtitle.textContent = state.muted
-            ? `Sound muted — ready to continue to ${nextLabel}.`
-            : `Alarm ringing — ${
-                t.stageIndex === 0
-                  ? "drain & seal pot"
-                  : "turn off heat / prepare to rest"
-              }, then continue to ${nextLabel}.`;
-          el.alarmPrimaryBtn.textContent = `Dismiss Alarm / Start ${nextLabel}`;
+            ? completionCopy.bannerSubtitleMuted
+            : completionCopy.bannerSubtitleRinging;
+          el.alarmPrimaryBtn.textContent = completionCopy.alarmPrimaryLabel;
           el.alarmDismissOnlyBtn.hidden = false;
         }
       } else {
@@ -1835,11 +2180,15 @@
 
       const nameEl = document.createElement("span");
       nameEl.className = "stage-tab-name";
-      nameEl.textContent = label;
+      nameEl.textContent = idx === 0 && timerGrain.soakOptional ? "Rinse / Soak" : label;
 
       const timeEl = document.createElement("span");
       timeEl.className = "stage-tab-time";
-      timeEl.textContent = formatShortMinutes(Math.round(durations[idx] / 60000));
+      const mins = Math.round(durations[idx] / 60000);
+      timeEl.textContent =
+        idx === 0 && timerGrain.soakOptional
+          ? `${formatShortMinutes(mins)} opt.`
+          : formatShortMinutes(mins);
 
       card.append(stepEl, nameEl, timeEl);
       el.stageStepper.appendChild(card);
@@ -1851,40 +2200,40 @@
     el.timerPrimaryBtn.removeAttribute("data-state");
     el.stageHintText.removeAttribute("data-highlight");
     el.timerSkipBtn.disabled = false;
-
-    if (skipConfirmPending && !t.allDone) {
-      el.timerSkipBtn.textContent = "Confirm?";
-      el.timerSkipBtn.dataset.confirming = "true";
-    } else {
-      el.timerSkipBtn.textContent = "Skip Stage";
-      delete el.timerSkipBtn.dataset.confirming;
-    }
+    el.timerSkipBtn.textContent =
+      t.stageIndex === 0 && timerGrain.soakOptional ? "Skip optional soak" : "Skip Stage";
 
     if (t.allDone) {
       el.timerPrimaryBtn.textContent = t.alarmRinging ? "Dismiss Alarm" : "Start Over";
       el.timerPrimaryBtn.dataset.state = "ready-next";
       el.timerSkipBtn.disabled = true;
-      el.stageHintText.textContent = `All 3 stages complete for ${timerGrain.name}. Fluff gently and serve.`;
+      el.stageHintText.textContent = completionCopy.hintText;
       el.stageHintText.dataset.highlight = "true";
+      if (pendingConfirmAction) pendingConfirmAction = null;
     } else if (t.awaitingNext && nextLabel) {
-      el.timerPrimaryBtn.textContent = `Start ${nextLabel}`;
+      el.timerPrimaryBtn.textContent = completionCopy.primaryActionLabel;
       el.timerPrimaryBtn.dataset.state = "ready-next";
-      el.stageHintText.textContent = `${currentLabel} complete — ${
-        t.stageIndex === 0
-          ? "drain & seal the pot"
-          : "turn off heat / prepare to rest"
-      }, then tap Start ${nextLabel}.`;
+      el.stageHintText.textContent = completionCopy.hintText;
       el.stageHintText.dataset.highlight = "true";
+      if (pendingConfirmAction) pendingConfirmAction = null;
     } else if (t.running) {
       el.timerPrimaryBtn.textContent = "Pause";
-      el.stageHintText.textContent = timerVessel.stageHints[t.stageIndex];
+      el.stageHintText.textContent =
+        t.stageIndex === 0 && timerGrain.soakOptional
+          ? `${getSoakStageLabel(timerGrain)}. Drain when done or skip anytime.`
+          : timerVessel.stageHints[t.stageIndex];
     } else {
       const isFresh = t.remainingMs === t.durationMs || t.remainingMs === 0;
       el.timerPrimaryBtn.textContent = isFresh
         ? `Start ${currentLabel}`
         : `Resume ${currentLabel}`;
-      el.stageHintText.textContent = timerVessel.stageHints[t.stageIndex];
+      el.stageHintText.textContent =
+        t.stageIndex === 0 && timerGrain.soakOptional
+          ? `${getSoakStageLabel(timerGrain)} — optional, safe to skip in one tap.`
+          : timerVessel.stageHints[t.stageIndex];
     }
+
+    renderPendingConfirm();
   }
 
   function updateTimerDisplay() {
@@ -1892,6 +2241,7 @@
     const timerGrain = getGrainById(t.grainId || state.grainId);
     if (!timerGrain) return;
     const timerVessel = getVesselMeta(t.vessel || state.vessel);
+    const completionCopy = getStageCompletionCopy(timerGrain, timerVessel, t.stageIndex);
 
     el.progressRingFill.style.strokeDasharray = String(RING_CIRCUMFERENCE);
     const ratio =
@@ -1908,17 +2258,19 @@
       el.activeStageLabel.textContent = "Complete";
       el.timerDigits.textContent = "00:00";
       el.timerSubStatus.textContent = t.alarmRinging
-        ? "Alarm ringing · tap dismiss"
-        : "Ready to fluff & serve";
+        ? "Alarm ringing · ready to serve"
+        : "Ready to serve";
     } else if (t.awaitingNext) {
       el.activeStageLabel.textContent = `${timerVessel.stageLabels[t.stageIndex]} Done`;
       el.timerDigits.textContent = "00:00";
       el.timerSubStatus.textContent = t.alarmRinging
-        ? `Alarm ringing · start ${timerVessel.stageLabels[t.stageIndex + 1]}`
-        : `Paused · tap to start ${timerVessel.stageLabels[t.stageIndex + 1]}`;
+        ? completionCopy.headline
+        : `Paused · ${completionCopy.primaryActionLabel}`;
     } else {
       el.activeStageLabel.textContent = `Stage ${t.stageIndex + 1} · ${
-        timerVessel.stageLabels[t.stageIndex]
+        t.stageIndex === 0 && timerGrain.soakOptional
+          ? "Optional Soak"
+          : timerVessel.stageLabels[t.stageIndex]
       }`;
       el.timerDigits.textContent = formatClock(t.remainingMs);
       if (t.running) {
@@ -1947,7 +2299,7 @@
     const cupStandard = getCupStandard(state.cupStandardId);
 
     const waterCups = state.cups * vesselData.waterRatio;
-    const waterMl = Math.round(state.cups * cupStandard.ml * vesselData.waterRatio);
+    const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
     const grainGrams = Math.round(
       state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
     );
@@ -1955,13 +2307,17 @@
       ? `${vesselMeta.stageLabels[1]} ~${vesselData.cookMinutes} min (${vesselData.whistles})`
       : `${vesselMeta.stageLabels[1]} ~${vesselData.cookMinutes} min`;
 
+    const soakStageText = grain.soakOptional
+      ? getSoakStageLabel(grain)
+      : `${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)}`;
+
     const lines = [
       `GrainRatio — ${grain.name}`,
       `Method: ${vesselMeta.fullLabel}`,
       `Cup size: ${cupStandard.fullLabel}`,
-      `Dry grain: ${formatNumber(state.cups)} ${formatCupUnit(state.cups)} (≈ ${grainGrams.toLocaleString()} g)`,
-      `Water: ${formatNumber(waterCups)} ${formatCupUnit(waterCups)} (${waterMl.toLocaleString()} ml) · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
-      `Stages: ${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
+      `Dry grain: ${formatNumber(state.cups)} ${formatCupUnit(state.cups)} (≈ ${grainGrams.toLocaleString("en-US")} g)`,
+      `Water: ${waterDisplay.copyText} · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
+      `Stages: ${soakStageText} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
     ];
 
     if (grain.soakNote) {
@@ -2021,6 +2377,8 @@
         closeInfoModal();
       } else if (el.grainPickerModal && !el.grainPickerModal.hidden) {
         closeGrainPicker();
+      } else if (pendingConfirmAction) {
+        clearSkipConfirmation();
       }
     });
 
@@ -2048,10 +2406,10 @@
     });
 
     el.cupMinusBtn.addEventListener("click", () => {
-      const idx = CUP_PRESETS.indexOf(state.cups);
-      if (idx > 0) {
+      const next = Math.max(MIN_CUPS, Math.round((state.cups - CUP_STEP) / CUP_STEP) * CUP_STEP);
+      if (next < state.cups - 1e-6) {
         triggerHaptic("light");
-        state.cups = CUP_PRESETS[idx - 1];
+        state.cups = next;
         saveState();
         renderCupControls();
         renderScaler();
@@ -2059,10 +2417,10 @@
     });
 
     el.cupPlusBtn.addEventListener("click", () => {
-      const idx = CUP_PRESETS.indexOf(state.cups);
-      if (idx >= 0 && idx < CUP_PRESETS.length - 1) {
+      const next = Math.min(MAX_CUPS, Math.round((state.cups + CUP_STEP) / CUP_STEP) * CUP_STEP);
+      if (next > state.cups + 1e-6) {
         triggerHaptic("light");
-        state.cups = CUP_PRESETS[idx + 1];
+        state.cups = next;
         saveState();
         renderCupControls();
         renderScaler();
@@ -2149,6 +2507,41 @@
       renderTimer();
     });
 
+    if (el.openExactAlarmSettingsBtn) {
+      el.openExactAlarmSettingsBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        openExactAlarmSettings();
+      });
+    }
+
+    if (el.dismissExactAlarmNoticeBtn) {
+      el.dismissExactAlarmNoticeBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        exactAlarmNoticeDismissed = true;
+        renderExactAlarmNotice();
+      });
+    }
+
+    if (el.timerConfirmCancelBtn) {
+      el.timerConfirmCancelBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        clearSkipConfirmation();
+      });
+    }
+
+    if (el.timerConfirmProceedBtn) {
+      el.timerConfirmProceedBtn.addEventListener("click", () => {
+        const action = pendingConfirmAction;
+        if (action === "skip") {
+          executeSkipStage();
+        } else if (action === "reset") {
+          executeResetTimer();
+        } else {
+          clearSkipConfirmation();
+        }
+      });
+    }
+
     el.timerPrimaryBtn.addEventListener("click", handleTimerPrimaryAction);
     el.timerSkipBtn.addEventListener("click", handleSkipStage);
     el.timerResetBtn.addEventListener("click", handleResetTimer);
@@ -2157,19 +2550,26 @@
     // Never call LiveTimer.stop() on visibilitychange/pagehide/beforeunload/unload so swiping away preserves alarm 1002 & countdown 1001.
     document.addEventListener("visibilitychange", () => {
       if (state.timer.running && state.timer.endTimeMs !== null) {
+        const liveRemainingMs = state.timer.endTimeMs - Date.now();
         if (document.hidden) {
-          startLiveTimerNotification(
-            state.timer.endTimeMs,
-            getGrainById(state.timer.grainId || state.grainId),
-            getVesselMeta(state.timer.vessel || state.vessel),
-            state.timer.stageIndex,
-            { enableAlarm: !state.muted }
-          );
+          if (state.timer.remainingMs > 0 && liveRemainingMs > 0) {
+            startLiveTimerNotification(
+              state.timer.endTimeMs,
+              getGrainById(state.timer.grainId || state.grainId),
+              getVesselMeta(state.timer.vessel || state.vessel),
+              state.timer.stageIndex,
+              { enableAlarm: !state.muted }
+            );
+          }
         } else {
           tickTimer();
+          refreshExactAlarmPermission();
         }
-      } else if (!document.hidden && state.timer.alarmRinging && !state.muted && alarmIntervalId === null) {
-        startAlarmLoop();
+      } else if (!document.hidden) {
+        if (state.timer.alarmRinging && !state.muted && alarmIntervalId === null) {
+          startAlarmLoop();
+        }
+        refreshExactAlarmPermission();
       }
       syncWakeLock();
     });
@@ -2201,11 +2601,14 @@
     cacheElements();
     loadPersistedState();
     await loadNotesFromDurableStorage();
+    await loadCupStandardFromDurableStorage();
+    await loadRecentGrainsFromDurableStorage();
     applyTheme();
     bindEvents();
     renderWakeLockButton();
     ensureNotificationChannel();
     registerNotificationListeners();
+    refreshExactAlarmPermission();
 
     try {
       const response = await fetch("./data/grains.json", { cache: "no-store" });
@@ -2222,6 +2625,9 @@
         state.cupStandardId = state.data.meta.cupStandards[0].id;
       }
       state.favorites = state.favorites.filter((id) => Boolean(getGrainById(id)));
+      state.recentGrains = sanitizeRecentGrains(
+        state.recentGrains.filter((id) => Boolean(getGrainById(id)))
+      );
       if (!getGrainById(state.grainId)) {
         state.grainId = state.data.grains[0].id;
       }

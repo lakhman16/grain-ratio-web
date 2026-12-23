@@ -143,7 +143,7 @@
                     <span id="waterUnitLabel" class="result-unit">cups</span>
                     <span id="waterFractionHint" class="result-sub-fraction"></span>
                   </div>
-                  <div class="result-secondary"><span id="waterMlValue">—</span> ml</div>
+                  <div id="waterSecondaryValue" class="result-secondary"><span id="waterMlValue">—</span> ml</div>
                 </div>
                 <svg class="ratio-visual-svg ratio-jar-svg" viewBox="0 0 44 56" width="38" height="48" aria-hidden="true" focusable="false">
                   <defs>
@@ -212,7 +212,7 @@
           <summary class="tips-summary">
             <span>How to cook &amp; notes</span>
             <span class="tips-summary-right">
-              <span id="noteSavedBadge" class="note-saved-dot" hidden title="You have a saved tweak for this grain">Note</span>
+              <span id="noteSavedBadge" class="note-preview-text" hidden></span>
               <svg class="tips-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9"/>
               </svg>
@@ -227,7 +227,7 @@
             <div class="personal-note-block">
               <div class="label-with-meta">
                 <label class="field-label field-label-friendly" for="personalNoteInput">My cooking tweak</label>
-                <span id="personalNoteStatus" class="meta-count" aria-live="polite">Saved on this phone</span>
+                <span id="personalNoteStatus" class="meta-count" aria-live="polite">Saved on this phone · reminder only (doesn't change timer)</span>
               </div>
               <textarea
                 id="personalNoteInput"
@@ -285,6 +285,14 @@
 
         <p id="alarmStatusNote" class="alarm-status-note" hidden aria-live="polite"></p>
 
+        <div id="exactAlarmNotice" class="exact-alarm-notice" hidden role="status" aria-live="polite">
+          <span class="exact-alarm-text">Allow exact alarms so alerts fire right on time when locked.</span>
+          <div class="exact-alarm-actions">
+            <button id="openExactAlarmSettingsBtn" class="btn-link" type="button">Settings</button>
+            <button id="dismissExactAlarmNoticeBtn" class="exact-alarm-dismiss-btn" type="button" aria-label="Dismiss exact alarm prompt" title="Dismiss">×</button>
+          </div>
+        </div>
+
         <div id="timerLockNotice" class="timer-lock-notice" hidden>
           <span id="timerLockText" class="timer-lock-text">Timer is active for another grain.</span>
           <button id="syncTimerBtn" class="btn-link" type="button">Load current grain</button>
@@ -307,6 +315,14 @@
         </div>
 
         <p id="stageHintText" class="stage-hint" aria-live="polite"></p>
+
+        <div id="timerConfirmBar" class="timer-confirm-bar" role="alertdialog" aria-labelledby="timerConfirmText" hidden>
+          <span id="timerConfirmText" class="timer-confirm-text">Are you sure?</span>
+          <div class="timer-confirm-actions">
+            <button id="timerConfirmCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+            <button id="timerConfirmProceedBtn" class="btn btn-danger btn-sm" type="button">Confirm</button>
+          </div>
+        </div>
 
         <div class="timer-actions">
           <button id="timerPrimaryBtn" class="btn btn-primary" type="button">Start Soak</button>
@@ -388,6 +404,7 @@
     </div>
   </div>
 
+  <script src="./measurements.js" defer></script>
   <script src="./app.js" defer></script>
   <script>
     if (

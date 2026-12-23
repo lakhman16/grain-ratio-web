@@ -27,13 +27,13 @@
       }
     ],
     "regions": [
-      { "id": "all", "label": "All" },
+      { "id": "all", "label": "All regions" },
       { "id": "India", "label": "India" },
       { "id": "Japan", "label": "Japan" },
       { "id": "Global", "label": "Global" }
     ],
     "categories": [
-      { "id": "all", "label": "All" },
+      { "id": "all", "label": "All types" },
       { "id": "rice", "label": "Rice" },
       { "id": "split_dal", "label": "Split Dal" },
       { "id": "whole_legumes", "label": "Whole Legumes" }
@@ -139,7 +139,7 @@
       "image": "./assets/grains/aged-basmati.svg",
       "gramsPer240mlCup": 185,
       "soakMinutes": 30,
-      "soakNote": "Rinse gently 3× so fragile grains do not break; drain right before cooking.",
+      "soakNote": "Rinse gently 3× so fragile grains do not break; soak 30 min and drain right before cooking.",
       "textureNote": "Fluffy, dry, distinctly separate elongated grains",
       "vessels": {
         "pressure_cooker": {
@@ -225,7 +225,7 @@
       "image": "./assets/grains/kerala-palakkadan-matta.svg",
       "gramsPer240mlCup": 195,
       "soakMinutes": 30,
-      "soakNote": "Scrub and rinse 3×; soaking in warm water speeds up cooking noticeably.",
+      "soakNote": "Scrub and rinse 3×; soak 30 min in warm or hot water to speed up cooking noticeably.",
       "textureNote": "Plump, nutty, chewy grains with intact bran",
       "vessels": {
         "pressure_cooker": {
@@ -268,7 +268,7 @@
       "image": "./assets/grains/seeraga-samba.svg",
       "gramsPer240mlCup": 190,
       "soakMinutes": 20,
-      "soakNote": "Rinse lightly 2× to preserve fragrance; avoid over-soaking past 30 min.",
+      "soakNote": "Rinse lightly 2× to preserve fragrance; soak 20 min and avoid over-soaking past 30 min.",
       "textureNote": "Silky, compact, intensely aromatic grains",
       "vessels": {
         "pressure_cooker": {
@@ -354,7 +354,7 @@
       "image": "./assets/grains/short-grain-japonica.svg",
       "gramsPer240mlCup": 200,
       "soakMinutes": 30,
-      "soakNote": "Polish/wash gently 3–4× until nearly clear; drain 10 min or soak directly in cooking water.",
+      "soakNote": "Polish/wash gently 3–4× until nearly clear; soak 30 min in cooking water (or drain 10 min after soaking).",
       "textureNote": "Glossy, plump, cohesive sticky-tender grains",
       "vessels": {
         "pressure_cooker": {
@@ -440,7 +440,9 @@
       "image": "./assets/grains/jasmine-rice.svg",
       "gramsPer240mlCup": 185,
       "soakMinutes": 10,
-      "soakNote": "Quick rinse 1–2×; long soaking isn't necessary for new-crop Jasmine.",
+      "soakOptional": true,
+      "soakLabel": "Rinse · optional 10 min soak",
+      "soakNote": "Quick rinse 1–2×; soaking 10 min is optional and unnecessary for new-crop Jasmine.",
       "textureNote": "Soft, mildly clinging, fragrant and fluffy",
       "vessels": {
         "pressure_cooker": {
@@ -462,7 +464,7 @@
           "whistles": "High Pressure",
           "cookMinutes": 3,
           "naturalReleaseMinutes": 10,
-          "tip": "Reliable 1:1.1 ratio works well even with minimal rinsing."
+          "tip": "Reliable 1:1.1 ratio works well even with minimal rinsing and no soak."
         },
         "open_pot": {
           "waterRatio": 1.5,
@@ -483,7 +485,7 @@
       "image": "./assets/grains/toor-dal.svg",
       "gramsPer240mlCup": 200,
       "soakMinutes": 20,
-      "soakNote": "Rinse 3× until water clears; soaking helps un-oiled dal mash smoothly.",
+      "soakNote": "Rinse 3× until water clears; soak 20 min to help un-oiled dal mash smoothly.",
       "textureNote": "Creamy, velvety yellow lentil base",
       "vessels": {
         "pressure_cooker": {
@@ -526,7 +528,7 @@
       "image": "./assets/grains/yellow-moong-dal.svg",
       "gramsPer240mlCup": 200,
       "soakMinutes": 15,
-      "soakNote": "Rinse until water stops turning milky; short soak gives extra creaminess.",
+      "soakNote": "Rinse until water stops turning milky; soak 15 min for extra creaminess.",
       "textureNote": "Soft, light, soothing golden texture",
       "vessels": {
         "pressure_cooker": {
@@ -612,7 +614,9 @@
       "image": "./assets/grains/red-masoor-dal.svg",
       "gramsPer240mlCup": 195,
       "soakMinutes": 10,
-      "soakNote": "Rinse 2–3× well; brief 10 min soak is plenty (can even skip if rushed).",
+      "soakOptional": true,
+      "soakLabel": "Rinse · optional 10 min soak",
+      "soakNote": "Rinse 2–3× well; soaking 10 min is optional (safe to skip if rushed).",
       "textureNote": "Naturally breaks down into smooth velvety dal",
       "vessels": {
         "pressure_cooker": {

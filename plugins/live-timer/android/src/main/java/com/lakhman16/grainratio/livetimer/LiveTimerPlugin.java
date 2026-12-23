@@ -12,6 +12,7 @@ import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
@@ -45,7 +46,8 @@ public class LiveTimerPlugin extends Plugin {
     static final int REQ_ALARM_CONTENT = 1002;
     static final int REQ_ALARM_STOP = 1003;
     static final int REQ_ALARM_DELETE = 1004;
-    static final int REQ_ALARM_FIRE = 1005;
+    static final int REQ_ALARM_SHOW = 1005;
+    static final int REQ_ALARM_FIRE = 1006;
 
     static final String ACTION_FIRE_ALARM = "com.lakhman16.grainratio.livetimer.ACTION_FIRE_ALARM";
     static final String ACTION_STOP_ALARM = "STOP_ALARM";
@@ -152,8 +154,11 @@ public class LiveTimerPlugin extends Plugin {
             NotificationManagerCompat.from(context).notify(LIVE_NOTIFICATION_ID, builder.build());
 
             boolean alarmScheduled = false;
+            boolean exactAlarm = false;
             if (enableAlarm) {
-                alarmScheduled = scheduleAlarm(context, endTimeMs, alarmTitle, alarmBody);
+                AlarmScheduleResult scheduleResult = scheduleAlarm(context, endTimeMs, alarmTitle, alarmBody);
+                alarmScheduled = scheduleResult.scheduled;
+                exactAlarm = scheduleResult.exact;
             } else {
                 cancelAlarm(context);
             }
@@ -162,6 +167,7 @@ public class LiveTimerPlugin extends Plugin {
             result.put("started", true);
             result.put("notificationId", LIVE_NOTIFICATION_ID);
             result.put("alarmScheduled", alarmScheduled);
+            result.put("exactAlarm", exactAlarm);
             call.resolve(result);
         } catch (Exception e) {
             Log.e(TAG, "Failed to start live timer notification / alarm", e);
@@ -187,38 +193,80 @@ public class LiveTimerPlugin extends Plugin {
         }
     }
 
-    private boolean scheduleAlarm(Context context, long endTimeMs, String alarmTitle, String alarmBody) {
+    @PluginMethod
+    public void checkExactAlarmPermission(PluginCall call) {
+        try {
+            Context context = getContext();
+            JSObject result = new JSObject();
+            result.put("granted", canScheduleExactAlarms(context));
+            call.resolve(result);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to check exact alarm permission", e);
+            call.reject("LiveTimer error: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void openExactAlarmSettings(PluginCall call) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Context context = getActivity() != null ? getActivity() : getContext();
+                if (context == null) {
+                    call.reject("LiveTimer error: Android context is unavailable.");
+                    return;
+                }
+                Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                intent.setData(Uri.parse("package:" + context.getPackageName()));
+                if (getActivity() == null) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                }
+                context.startActivity(intent);
+            }
+            call.resolve();
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to open exact alarm settings", e);
+            call.reject("LiveTimer error: " + e.getMessage(), e);
+        }
+    }
+
+    private static final class AlarmScheduleResult {
+        final boolean scheduled;
+        final boolean exact;
+
+        AlarmScheduleResult(boolean scheduled, boolean exact) {
+            this.scheduled = scheduled;
+            this.exact = exact;
+        }
+    }
+
+    static boolean canScheduleExactAlarms(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true;
+        }
+        if (context == null) {
+            return false;
+        }
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        return alarmManager != null && alarmManager.canScheduleExactAlarms();
+    }
+
+    private AlarmScheduleResult scheduleAlarm(Context context, long endTimeMs, String alarmTitle, String alarmBody) {
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) {
             Log.w(TAG, "AlarmManager unavailable; skipping native alarm scheduling.");
-            return false;
+            return new AlarmScheduleResult(false, false);
         }
 
-        Intent intent = new Intent(context, LiveTimerAlarmReceiver.class);
-        intent.setAction(ACTION_FIRE_ALARM);
-        intent.putExtra(EXTRA_ALARM_TITLE, alarmTitle);
-        intent.putExtra(EXTRA_ALARM_BODY, alarmBody);
+        PendingIntent alarmPendingIntent = createAlarmPendingIntent(context, alarmTitle, alarmBody);
 
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(
-                context,
-                REQ_ALARM_FIRE,
-                intent,
-                getImmutableUpdateFlags()
-        );
-
-        boolean canExact = true;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            canExact = alarmManager.canScheduleExactAlarms();
-        }
-
+        boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms();
         if (canExact) {
             try {
-                alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        endTimeMs,
-                        pendingIntent
-                );
-                return true;
+                PendingIntent showIntent = createLaunchIntent(context, REQ_ALARM_SHOW);
+                AlarmManager.AlarmClockInfo alarmClockInfo =
+                        new AlarmManager.AlarmClockInfo(endTimeMs, showIntent);
+                alarmManager.setAlarmClock(alarmClockInfo, alarmPendingIntent);
+                return new AlarmScheduleResult(true, true);
             } catch (SecurityException se) {
                 Log.w(TAG, "Exact alarm denied; falling back to setAndAllowWhileIdle.", se);
             }
@@ -227,9 +275,26 @@ public class LiveTimerPlugin extends Plugin {
         alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 endTimeMs,
-                pendingIntent
+                alarmPendingIntent
         );
-        return true;
+        return new AlarmScheduleResult(true, false);
+    }
+
+    static PendingIntent createAlarmPendingIntent(Context context, String alarmTitle, String alarmBody) {
+        Intent intent = new Intent(context, LiveTimerAlarmReceiver.class);
+        intent.setAction(ACTION_FIRE_ALARM);
+        if (alarmTitle != null) {
+            intent.putExtra(EXTRA_ALARM_TITLE, alarmTitle);
+        }
+        if (alarmBody != null) {
+            intent.putExtra(EXTRA_ALARM_BODY, alarmBody);
+        }
+        return PendingIntent.getBroadcast(
+                context,
+                REQ_ALARM_FIRE,
+                intent,
+                getImmutableUpdateFlags()
+        );
     }
 
     static void cancelAlarm(Context context) {
@@ -240,14 +305,7 @@ public class LiveTimerPlugin extends Plugin {
         if (alarmManager == null) {
             return;
         }
-        Intent intent = new Intent(context, LiveTimerAlarmReceiver.class);
-        intent.setAction(ACTION_FIRE_ALARM);
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(
-                context,
-                REQ_ALARM_FIRE,
-                intent,
-                getImmutableUpdateFlags()
-        );
+        PendingIntent pendingIntent = createAlarmPendingIntent(context, null, null);
         alarmManager.cancel(pendingIntent);
         pendingIntent.cancel();
     }
