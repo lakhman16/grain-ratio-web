@@ -4,12 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Offline country-specific rice, dal, and legume water-ratio scaler and multi-stage countdown timer.">
-  <meta name="theme-color" content="#FAF7F2" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#141311" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F7F9F6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111613" media="(prefers-color-scheme: dark)">
   <title>GrainRatio — Rice, Dal &amp; Legume Water Ratio Scaler</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23B8532A'/%3E%3Cpath d='M16 6c-4.2 3.8-6 8.3-6 12.2 0 4.1 2.7 7.8 6 7.8s6-3.7 6-7.8C22 14.3 20.2 9.8 16 6z' fill='%23FAF7F2'/%3E%3Cpath d='M16 10.5v11.5' stroke='%23B8532A' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232E6F40'/%3E%3Cpath d='M16 6c-4.2 3.8-6 8.3-6 12.2 0 4.1 2.7 7.8 6 7.8s6-3.7 6-7.8C22 14.3 20.2 9.8 16 6z' fill='%23F7F9F6'/%3E%3Cpath d='M16 10.5v11.5' stroke='%232E6F40' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -174,6 +174,23 @@
                 placeholder="e.g., use 10 ml less water for old rice"
               ></textarea>
             </div>
+
+            <div class="test-alarm-block">
+              <div class="test-alarm-row">
+                <div class="test-alarm-copy">
+                  <span class="field-label test-alarm-label">Alarm check</span>
+                  <span class="test-alarm-hint">Tests sound, vibration &amp; notification</span>
+                </div>
+                <button id="testChimeBtn" class="btn btn-secondary btn-sm test-alarm-btn" type="button" aria-label="Test alarm sound, vibration, and notification">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                  </svg>
+                  <span id="testChimeLabel">Test alarm</span>
+                </button>
+              </div>
+              <p id="testAlarmFeedback" class="test-alarm-feedback" hidden aria-live="polite"></p>
+            </div>
           </div>
         </details>
       </section>
@@ -186,41 +203,48 @@
             <p id="timerContextText" class="timer-context">Ready to start</p>
           </div>
           <div class="timer-icon-actions" role="group" aria-label="Timer options">
-            <button id="wakeLockToggleBtn" class="subtle-icon-btn" type="button" aria-pressed="true" aria-label="Keep screen awake while timer runs" title="Keep screen awake while timer runs">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button id="wakeLockToggleBtn" class="timer-toggle-btn" type="button" aria-pressed="true" aria-label="Keep screen awake while timer runs" title="Keep screen awake while timer runs">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="4"/>
                 <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
               </svg>
+              <span>Keep awake</span>
             </button>
-            <button id="testChimeBtn" class="subtle-icon-btn" type="button" aria-label="Test chime and notification" title="Test chime, vibration &amp; notification">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
-                <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-              </svg>
-            </button>
-            <button id="muteToggleBtn" class="subtle-icon-btn" type="button" aria-pressed="false" aria-label="Mute stage-completion chime" title="Toggle stage-completion chime">
-              <svg class="icon-sound-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button id="muteToggleBtn" class="timer-toggle-btn" type="button" aria-pressed="false" aria-label="Turn alarm off" title="Alarm on — tap to mute">
+              <svg class="icon-sound-on" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
                 <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
                 <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
               </svg>
-              <svg class="icon-sound-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon-sound-off" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
                 <line x1="23" y1="9" x2="17" y2="15"/>
                 <line x1="17" y1="9" x2="23" y2="15"/>
               </svg>
+              <span id="muteToggleLabel">Alarm on</span>
             </button>
+          </div>
+        </div>
+
+        <div id="alarmBanner" class="alarm-banner" role="alert" aria-live="assertive" hidden>
+          <div class="alarm-banner-text">
+            <strong id="alarmBannerTitle" class="alarm-banner-title">Stage complete!</strong>
+            <span id="alarmBannerSubtitle" class="alarm-banner-subtitle">Alarm ringing — tap below to silence and continue.</span>
+          </div>
+          <div class="alarm-banner-actions">
+            <button id="alarmPrimaryBtn" class="btn btn-primary alarm-banner-btn" type="button">Dismiss Alarm / Start Next Stage</button>
+            <button id="alarmDismissOnlyBtn" class="btn btn-secondary alarm-banner-dismiss-btn" type="button">Dismiss Only</button>
           </div>
         </div>
 
         <p id="alarmStatusNote" class="alarm-status-note" hidden aria-live="polite"></p>
 
         <div id="timerLockNotice" class="timer-lock-notice" hidden>
-          <span id="timerLockText">Timer is active for another grain.</span>
+          <span id="timerLockText" class="timer-lock-text">Timer is active for another grain.</span>
           <button id="syncTimerBtn" class="btn-link" type="button">Load current grain</button>
         </div>
 
-        <div id="stageStepper" class="stage-stepper" role="tablist" aria-label="Cooking stages"></div>
+        <div id="stageStepper" class="stage-stepper" role="list" aria-label="Cooking stages progress"></div>
 
         <div class="timer-visual">
           <div class="progress-ring-wrap">
@@ -241,7 +265,7 @@
         <div class="timer-actions">
           <button id="timerPrimaryBtn" class="btn btn-primary" type="button">Start Soak</button>
           <button id="timerSkipBtn" class="btn btn-secondary" type="button">Skip Stage</button>
-          <button id="timerResetBtn" class="btn btn-secondary" type="button">Reset</button>
+          <button id="timerResetBtn" class="btn btn-secondary" type="button" aria-label="Reset timer and start over">Reset</button>
         </div>
       </section>
     </main>
