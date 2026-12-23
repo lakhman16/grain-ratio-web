@@ -845,13 +845,10 @@ code {
   color: var(--text-muted);
 }
 
-.jar-water-level {
-  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
-}
-
 .jar-fill-rect {
   fill: var(--water-fill);
+  transition: height 250ms ease, y 250ms ease;
+  will-change: height, y;
 }
 
 .jar-surface-line {
@@ -859,6 +856,8 @@ code {
   stroke: var(--water-surface);
   stroke-width: 1.4;
   stroke-linecap: round;
+  transition: transform 250ms ease;
+  will-change: transform;
 }
 
 .jar-tick {
@@ -878,6 +877,13 @@ code {
   stroke-linejoin: round;
 }
 
+.grain-mound-level {
+  transform-box: view-box;
+  transform-origin: 24px 31.5px;
+  transition: transform 250ms ease;
+  will-change: transform;
+}
+
 .grain-mound {
   fill: var(--grain-fill);
   stroke: currentColor;
@@ -891,6 +897,7 @@ code {
   stroke-width: 1.15;
   stroke-linecap: round;
   opacity: 0.55;
+  transition: opacity 250ms ease;
 }
 
 /* Flat inline stage durations metadata */
@@ -2010,7 +2017,10 @@ code {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .jar-water-level {
+  .jar-fill-rect,
+  .jar-surface-line,
+  .grain-mound-level,
+  .grain-specks {
     transition: none;
   }
 

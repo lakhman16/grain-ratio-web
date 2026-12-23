@@ -97,7 +97,10 @@
       "waterUnitLabel",
       "waterFractionHint",
       "waterMlValue",
-      "waterJarLevel",
+      "waterJarFill",
+      "waterJarSurface",
+      "grainMoundLevel",
+      "grainMoundSpecks",
       "grainCupsValue",
       "grainUnitLabel",
       "grainGramsValue",
@@ -293,6 +296,35 @@
   function getLocalNotificationsPlugin() {
     if (!isNativePlatform()) return null;
     return (window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications) || null;
+  }
+
+  function getLiveTimerPlugin() {
+    if (!isNativePlatform()) return null;
+    return (window.Capacitor.Plugins && window.Capacitor.Plugins.LiveTimer) || null;
+  }
+
+  function startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex) {
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.start !== "function" || !grain || !vessel) return;
+    if (!endTimeMs || endTimeMs <= Date.now()) return;
+    const stageLabel = vessel.stageLabels[stageIndex] || "Stage";
+    const title = `${grain.name} · ${stageLabel}`;
+    const body = `${vessel.label} · Tap to return to timer`;
+    try {
+      Promise.resolve(plugin.start({ title, body, endTimeMs })).catch(() => {});
+    } catch {
+      // Live countdown notification is optional
+    }
+  }
+
+  function stopLiveTimerNotification() {
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.stop !== "function") return;
+    try {
+      Promise.resolve(plugin.stop()).catch(() => {});
+    } catch {
+      // Live countdown notification is optional
+    }
   }
 
   function triggerHaptic() {
@@ -804,10 +836,12 @@
       scheduleTimerNotification(t.endTimeMs, grain, vessel, nextIndex, {
         allowPrompt: !notifPermissionDenied
       });
+      startLiveTimerNotification(t.endTimeMs, grain, vessel, nextIndex);
       renderTimer();
       return;
     }
 
+    stopLiveTimerNotification();
     saveState();
     renderTimer();
   }
@@ -824,6 +858,7 @@
     stopAlarmLoop();
     clearSkipConfirmation();
     cancelTimerNotification();
+    stopLiveTimerNotification();
     const durations = getStageDurationsMs(grain, state.vessel);
     state.timer = {
       grainId: grain.id,
@@ -874,6 +909,7 @@
     stopTimerLoop();
     clearSkipConfirmation();
     cancelTimerNotification();
+    stopLiveTimerNotification();
     const t = state.timer;
     t.running = false;
     t.endTimeMs = null;
@@ -933,6 +969,7 @@
       t.endTimeMs = null;
       stopTimerLoop();
       cancelTimerNotification();
+      stopLiveTimerNotification();
     } else {
       if (t.remainingMs <= 0) {
         t.durationMs = durations[t.stageIndex];
@@ -944,6 +981,7 @@
       scheduleTimerNotification(t.endTimeMs, grain, vessel, t.stageIndex, {
         allowPrompt: true
       });
+      startLiveTimerNotification(t.endTimeMs, grain, vessel, t.stageIndex);
     }
 
     saveState();
@@ -963,6 +1001,7 @@
     stopAlarmLoop();
     clearSkipConfirmation();
     cancelTimerNotification();
+    stopLiveTimerNotification();
     t.running = false;
     t.endTimeMs = null;
     t.awaitingNext = false;
@@ -1030,16 +1069,18 @@
         t.remainingMs = remaining;
         startTimerLoop();
         syncWakeLock();
-        scheduleTimerNotification(
-          t.endTimeMs,
-          getGrainById(t.grainId),
-          getVesselMeta(t.vessel),
-          t.stageIndex,
-          { allowPrompt: false }
-        );
+        const grain = getGrainById(t.grainId);
+        const vessel = getVesselMeta(t.vessel);
+        scheduleTimerNotification(t.endTimeMs, grain, vessel, t.stageIndex, {
+          allowPrompt: false
+        });
+        startLiveTimerNotification(t.endTimeMs, grain, vessel, t.stageIndex);
       }
-    } else if (t.alarmRinging) {
-      startAlarmLoop();
+    } else {
+      stopLiveTimerNotification();
+      if (t.alarmRinging) {
+        startAlarmLoop();
+      }
     }
   }
 
@@ -1303,15 +1344,65 @@
     });
   }
 
-  function updateWaterJarVisual(waterRatio) {
-    if (!el.waterJarLevel) return;
-    // Map ratio 0.8..4.2 across 14%..92% of the 39-unit beaker cavity (y=10.5..49.5)
-    // so 1:1.25 lands near 1/4, 1:2.5 near 1/2, and 1:3.5 near 3/4.
-    const ratio = Number.isFinite(waterRatio) ? waterRatio : 2;
-    const normalized = Math.max(0, Math.min(1, (ratio - 0.8) / (4.2 - 0.8)));
-    const fillPct = 0.14 + 0.78 * normalized;
-    const topY = 49.5 - fillPct * 39;
-    el.waterJarLevel.style.transform = `translateY(${topY.toFixed(1)}px)`;
+  function updateWaterJarVisual(waterCups) {
+    if (!el.waterJarFill) return;
+    // Bind water fill height to total scaled water volume (cups):
+    // 0.5 cups -> 18% fill up to 8+ cups -> 92% fill within the 39-unit cavity (y=10.5..49.5).
+    const amount = Number.isFinite(waterCups) ? waterCups : 2;
+    const normalized = Math.max(0, Math.min(1, (amount - 0.5) / (8 - 0.5)));
+    const fillPct = 0.18 + 0.74 * normalized;
+    const jarBottomY = 49.5;
+    const jarHeight = 39;
+    const fillHeight = fillPct * jarHeight;
+    const topY = jarBottomY - fillHeight;
+    const drawnHeight = fillHeight + 1;
+
+    const topYStr = topY.toFixed(1);
+    const heightStr = drawnHeight.toFixed(1);
+    el.waterJarFill.setAttribute("y", topYStr);
+    el.waterJarFill.setAttribute("height", heightStr);
+    el.waterJarFill.style.y = `${topYStr}px`;
+    el.waterJarFill.style.height = `${heightStr}px`;
+    if (el.waterJarSurface) {
+      el.waterJarSurface.style.transform = `translateY(${topYStr}px)`;
+    }
+  }
+
+  function updateGrainBowlVisual(cups) {
+    if (!el.grainMoundLevel) return;
+    // Scale mound height smoothly from selected dry grain quantity:
+    // 0.5 -> 20%, 1 -> 40%, 1.5 -> 55%, 2 -> 70%, 3+ -> 95% heaped mound.
+    const amount = Number.isFinite(cups) ? cups : 1;
+    const anchors = [
+      { cups: 0.5, fill: 0.2 },
+      { cups: 1, fill: 0.4 },
+      { cups: 1.5, fill: 0.55 },
+      { cups: 2, fill: 0.7 },
+      { cups: 3, fill: 0.95 }
+    ];
+    let fillPct;
+    if (amount <= anchors[0].cups) {
+      fillPct = Math.max(0.1, (amount / anchors[0].cups) * anchors[0].fill);
+    } else if (amount >= anchors[anchors.length - 1].cups) {
+      fillPct = anchors[anchors.length - 1].fill;
+    } else {
+      fillPct = anchors[0].fill;
+      for (let i = 0; i < anchors.length - 1; i += 1) {
+        const a = anchors[i];
+        const b = anchors[i + 1];
+        if (amount >= a.cups && amount <= b.cups) {
+          const t = (amount - a.cups) / (b.cups - a.cups);
+          fillPct = a.fill + (b.fill - a.fill) * t;
+          break;
+        }
+      }
+    }
+    const scaleX = 0.74 + 0.26 * fillPct;
+    el.grainMoundLevel.style.transform = `scale(${scaleX.toFixed(3)}, ${fillPct.toFixed(3)})`;
+    if (el.grainMoundSpecks) {
+      const normalized = Math.max(0, Math.min(1, (fillPct - 0.2) / (0.95 - 0.2)));
+      el.grainMoundSpecks.style.opacity = (0.28 + 0.42 * normalized).toFixed(2);
+    }
   }
 
   function renderScaler() {
@@ -1344,7 +1435,8 @@
     el.waterUnitLabel.textContent = formatCupUnit(waterCups);
     el.waterFractionHint.textContent = formatFractionHint(waterCups);
     el.waterMlValue.textContent = waterMl.toLocaleString();
-    updateWaterJarVisual(vesselData.waterRatio);
+    updateWaterJarVisual(waterCups);
+    updateGrainBowlVisual(state.cups);
     el.grainCupsValue.textContent = formatNumber(state.cups);
     el.grainUnitLabel.textContent = formatCupUnit(state.cups);
     el.grainGramsValue.textContent = grainGrams.toLocaleString();
