@@ -7,7 +7,7 @@ module.exports = {
     async start() {
       return { started: false, alarmScheduled: false, reason: "web" };
     },
-    async stop() {
+    async stop(_options) {
       return;
     }
   }

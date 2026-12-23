@@ -2,12 +2,13 @@
   "use strict";
 
   const STORAGE_KEY = "grainratio_state_v1";
+  const NOTES_PREF_KEY = "grainratio_notes_v1";
+  const NOTES_MIGRATED_KEY = "grainratio_notes_migrated_v1";
   const CUP_PRESETS = [0.5, 1, 1.5, 2, 3];
   const RING_RADIUS = 80;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
   const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
   const TIMER_NOTIF_ID = 1001;
-  const TEST_NOTIF_ID = 1003;
   const ALARM_REPEAT_MS = 2000;
   const SKIP_CONFIRM_MS = 3500;
 
@@ -22,7 +23,7 @@
     cupStandardId: "standard_240",
     theme: "auto",
     muted: false,
-    keepAwake: true,
+    keepAwake: false,
     favorites: [],
     favoritesOnly: false,
     notes: {},
@@ -52,9 +53,7 @@
   let notifScheduleSeq = 0;
   let notifPermissionDenied = false;
   let alarmStatusTimeoutId = null;
-  let testAlarmFeedbackTimeoutId = null;
   let copyFeedbackTimeoutId = null;
-  let testChimeTimeoutId = null;
   let noteStatusTimeoutId = null;
   let lastInfoTrigger = null;
 
@@ -112,6 +111,7 @@
       "grainGramsValue",
       "cupStandardNote",
       "soakTimeValue",
+      "soakInfoBtn",
       "cookSpecLabel",
       "cookEstimateValue",
       "releaseSpecLabel",
@@ -124,8 +124,6 @@
       "textureNoteText",
       "personalNoteInput",
       "personalNoteStatus",
-      "testChimeBtn",
-      "testAlarmFeedback",
       "timerSection",
       "timerContextText",
       "wakeLockToggleBtn",
@@ -157,6 +155,19 @@
 
   /* -------------------- Persistence -------------------- */
 
+  function sanitizeNotesObject(raw) {
+    const clean = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return clean;
+    }
+    Object.entries(raw).forEach(([k, v]) => {
+      if (typeof k === "string" && typeof v === "string" && v.trim().length > 0) {
+        clean[k] = v.slice(0, 300);
+      }
+    });
+    return clean;
+  }
+
   function loadPersistedState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -177,15 +188,7 @@
         state.favorites = [...new Set(saved.favorites.filter((id) => typeof id === "string"))];
       }
       if (typeof saved.favoritesOnly === "boolean") state.favoritesOnly = saved.favoritesOnly;
-      if (saved.notes && typeof saved.notes === "object" && !Array.isArray(saved.notes)) {
-        const cleanNotes = {};
-        Object.entries(saved.notes).forEach(([k, v]) => {
-          if (typeof k === "string" && typeof v === "string" && v.length > 0) {
-            cleanNotes[k] = v.slice(0, 300);
-          }
-        });
-        state.notes = cleanNotes;
-      }
+      state.notes = sanitizeNotesObject(saved.notes);
 
       if (saved.timer && typeof saved.timer === "object") {
         state.timer = {
@@ -353,11 +356,71 @@
     }
   }
 
-  function stopLiveTimerNotification() {
+  function getPreferencesPlugin() {
+    if (!isNativePlatform()) return null;
+    const plugin = window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
+    if (!plugin || typeof plugin.get !== "function" || typeof plugin.set !== "function") {
+      return null;
+    }
+    return plugin;
+  }
+
+  async function loadNotesFromDurableStorage() {
+    const prefs = getPreferencesPlugin();
+    if (!prefs) return;
+    try {
+      const [notesRes, migratedRes] = await Promise.all([
+        prefs.get({ key: NOTES_PREF_KEY }),
+        prefs.get({ key: NOTES_MIGRATED_KEY })
+      ]);
+
+      let prefsNotes = {};
+      if (notesRes && typeof notesRes.value === "string" && notesRes.value.trim()) {
+        try {
+          prefsNotes = sanitizeNotesObject(JSON.parse(notesRes.value));
+        } catch {
+          prefsNotes = {};
+        }
+      }
+
+      const alreadyMigrated = Boolean(migratedRes && migratedRes.value === "true");
+      const localNotes = sanitizeNotesObject(state.notes);
+
+      if (!alreadyMigrated) {
+        const merged = { ...prefsNotes, ...localNotes };
+        state.notes = merged;
+        await prefs.set({ key: NOTES_PREF_KEY, value: JSON.stringify(merged) });
+        await prefs.set({ key: NOTES_MIGRATED_KEY, value: "true" });
+        saveState();
+      } else {
+        state.notes = prefsNotes;
+        saveState();
+      }
+    } catch (err) {
+      console.error("Failed to load cooking tweaks from Preferences:", err);
+    }
+  }
+
+  function persistNotesToDurableStorage(notesObj) {
+    const prefs = getPreferencesPlugin();
+    if (!prefs) return;
+    const clean = sanitizeNotesObject(notesObj);
+    try {
+      Promise.resolve(
+        prefs.set({ key: NOTES_PREF_KEY, value: JSON.stringify(clean) })
+      ).catch((err) => {
+        console.error("Failed to save cooking tweaks to Preferences:", err);
+      });
+    } catch (err) {
+      console.error("Failed to save cooking tweaks to Preferences:", err);
+    }
+  }
+
+  function stopLiveTimerNotification({ clearAlarm = true } = {}) {
     const plugin = getLiveTimerPlugin();
     if (!plugin || typeof plugin.stop !== "function") return;
     try {
-      Promise.resolve(plugin.stop()).catch((err) => {
+      Promise.resolve(plugin.stop({ clearAlarm: Boolean(clearAlarm) })).catch((err) => {
         console.error("LiveTimer stop failed:", err);
       });
     } catch (err) {
@@ -416,23 +479,6 @@
     if (autoHideMs > 0) {
       alarmStatusTimeoutId = window.setTimeout(() => {
         el.alarmStatusNote.hidden = true;
-      }, autoHideMs);
-    }
-  }
-
-  function showTestAlarmFeedback(message, autoHideMs = 4500) {
-    if (!el.testAlarmFeedback) return;
-    window.clearTimeout(testAlarmFeedbackTimeoutId);
-    if (!message) {
-      el.testAlarmFeedback.hidden = true;
-      el.testAlarmFeedback.textContent = "";
-      return;
-    }
-    el.testAlarmFeedback.textContent = message;
-    el.testAlarmFeedback.hidden = false;
-    if (autoHideMs > 0) {
-      testAlarmFeedbackTimeoutId = window.setTimeout(() => {
-        el.testAlarmFeedback.hidden = true;
       }, autoHideMs);
     }
   }
@@ -612,8 +658,8 @@
     el.wakeLockToggleBtn.setAttribute("aria-pressed", String(state.keepAwake));
     const label = state.keepAwake
       ? wakeLockSentinel
-        ? "Screen is being kept awake while the timer runs"
-        : "Keep screen awake while timer runs"
+        ? "Screen is staying on while the timer runs"
+        : "Keep screen on while timer runs"
       : "Allow screen to sleep while timer runs";
     el.wakeLockToggleBtn.setAttribute("aria-label", label);
     el.wakeLockToggleBtn.title = label;
@@ -969,7 +1015,8 @@
     stopTimerLoop();
     clearSkipConfirmation();
     cancelTimerNotification();
-    stopLiveTimerNotification();
+    // Only clear notification 1002 on explicit skip (withAlarm === false); natural completion keeps 1002 intact.
+    stopLiveTimerNotification({ clearAlarm: !withAlarm });
     const t = state.timer;
     t.running = false;
     t.endTimeMs = null;
@@ -987,7 +1034,9 @@
 
     if (withAlarm) {
       t.alarmRinging = true;
-      startAlarmLoop();
+      if (!document.hidden) {
+        startAlarmLoop();
+      }
     } else {
       t.alarmRinging = false;
       stopAlarmLoop();
@@ -1139,8 +1188,7 @@
         });
       }
     } else {
-      stopLiveTimerNotification();
-      if (t.alarmRinging) {
+      if (t.alarmRinging && !document.hidden) {
         startAlarmLoop();
       }
     }
@@ -1672,6 +1720,9 @@
     el.cupStandardNote.textContent = cupStandard.label;
 
     el.soakTimeValue.textContent = formatShortMinutes(grain.soakMinutes);
+    if (el.soakInfoBtn) {
+      el.soakInfoBtn.hidden = !(grain.soakMinutes > 0);
+    }
     el.cookSpecLabel.textContent = "Cook";
     el.cookEstimateValue.textContent = `~${vesselData.cookMinutes} min`;
 
@@ -1934,61 +1985,6 @@
     });
   }
 
-  async function handleTestChime() {
-    unlockAudio();
-    triggerHaptic("light");
-    if (!state.muted) {
-      playChime();
-    }
-
-    let notifSent = false;
-    const plugin = getLocalNotificationsPlugin();
-    if (plugin) {
-      await ensureNotificationChannel();
-      const granted = await ensureNotificationPermission({ allowPrompt: true });
-      if (granted) {
-        try {
-          await plugin.schedule({
-            notifications: [
-              {
-                id: TEST_NOTIF_ID,
-                title: "GrainRatio · Test Alarm",
-                body: state.muted
-                  ? "Notification alert working (in-app alarm is muted)."
-                  : "Sound, vibration, and timer notifications are working!",
-                channelId: NOTIF_CHANNEL_ID,
-                sound: "default",
-                schedule: {
-                  at: new Date(Date.now() + 1000),
-                  allowWhileIdle: true
-                }
-              }
-            ]
-          });
-          notifSent = true;
-        } catch {
-          notifSent = false;
-        }
-      }
-    }
-
-    window.clearTimeout(testChimeTimeoutId);
-    if (state.muted && !notifSent) {
-      el.testChimeBtn.dataset.feedback = "muted";
-      showTestAlarmFeedback("Alarm is off — tap 'Alarm off' in the timer header to hear the test sound.", 4000);
-    } else if (notifSent) {
-      el.testChimeBtn.dataset.feedback = "ok";
-      showTestAlarmFeedback("Test chime played & Android notification scheduled (1s).", 4000);
-    } else {
-      el.testChimeBtn.dataset.feedback = "ok";
-      showTestAlarmFeedback("Test chime played.", 2800);
-    }
-
-    testChimeTimeoutId = window.setTimeout(() => {
-      delete el.testChimeBtn.dataset.feedback;
-    }, 1800);
-  }
-
   /* -------------------- Events -------------------- */
 
   function bindEvents() {
@@ -2087,6 +2083,7 @@
       }
       el.noteSavedBadge.hidden = !hasContent;
       saveState();
+      persistNotesToDurableStorage(state.notes);
       window.clearTimeout(noteStatusTimeoutId);
       el.personalNoteStatus.textContent = hasContent ? "Saved" : "Cleared";
       noteStatusTimeoutId = window.setTimeout(() => {
@@ -2101,8 +2098,6 @@
       saveState();
       syncWakeLock();
     });
-
-    el.testChimeBtn.addEventListener("click", handleTestChime);
 
     el.muteToggleBtn.addEventListener("click", () => {
       triggerHaptic("light");
@@ -2158,7 +2153,8 @@
     el.timerSkipBtn.addEventListener("click", handleSkipStage);
     el.timerResetBtn.addEventListener("click", handleResetTimer);
 
-    // Ensure accurate sync, live countdown notification on background, & wake-lock re-acquisition
+    // Ensure accurate sync, live countdown notification on background, & wake-lock re-acquisition.
+    // Never call LiveTimer.stop() on visibilitychange/pagehide/beforeunload/unload so swiping away preserves alarm 1002 & countdown 1001.
     document.addEventListener("visibilitychange", () => {
       if (state.timer.running && state.timer.endTimeMs !== null) {
         if (document.hidden) {
@@ -2172,6 +2168,8 @@
         } else {
           tickTimer();
         }
+      } else if (!document.hidden && state.timer.alarmRinging && !state.muted && alarmIntervalId === null) {
+        startAlarmLoop();
       }
       syncWakeLock();
     });
@@ -2202,6 +2200,7 @@
   async function init() {
     cacheElements();
     loadPersistedState();
+    await loadNotesFromDurableStorage();
     applyTheme();
     bindEvents();
     renderWakeLockButton();

@@ -6,14 +6,14 @@
       {
         "id": "standard_240",
         "label": "240 ml",
-        "sublabel": "US cup",
+        "sublabel": "US",
         "fullLabel": "Standard Cup (240 ml)",
         "ml": 240
       },
       {
         "id": "metric_200",
         "label": "200 ml",
-        "sublabel": "Tea cup",
+        "sublabel": "Tea",
         "fullLabel": "Indian / Tea Cup (200 ml)",
         "ml": 200
       },
@@ -21,7 +21,7 @@
         "id": "go_180",
         "label": "180 ml Gō",
         "pillLabel": "180 ml",
-        "sublabel": "Gō · Rice cooker",
+        "sublabel": "Gō",
         "fullLabel": "Japanese Gō (180 ml)",
         "ml": 180
       }

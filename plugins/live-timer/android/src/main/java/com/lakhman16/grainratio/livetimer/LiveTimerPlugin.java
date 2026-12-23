@@ -42,10 +42,10 @@ public class LiveTimerPlugin extends Plugin {
     static final int ALARM_NOTIFICATION_ID = 1002;
 
     static final int REQ_LIVE_CONTENT = 1001;
-    static final int REQ_ALARM_FIRE = 1002;
-    static final int REQ_ALARM_CONTENT = 1003;
-    static final int REQ_ALARM_STOP = 1004;
-    static final int REQ_ALARM_DELETE = 1005;
+    static final int REQ_ALARM_CONTENT = 1002;
+    static final int REQ_ALARM_STOP = 1003;
+    static final int REQ_ALARM_DELETE = 1004;
+    static final int REQ_ALARM_FIRE = 1005;
 
     static final String ACTION_FIRE_ALARM = "com.lakhman16.grainratio.livetimer.ACTION_FIRE_ALARM";
     static final String ACTION_STOP_ALARM = "STOP_ALARM";
@@ -127,6 +127,7 @@ public class LiveTimerPlugin extends Plugin {
                 return;
             }
 
+            // Intentionally no deleteIntent on notification 1001 so clearing the countdown pill never cancels the alarm.
             NotificationCompat.Builder builder = new NotificationCompat.Builder(context, LIVE_CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                     .setContentTitle(title)
@@ -171,10 +172,14 @@ public class LiveTimerPlugin extends Plugin {
     @PluginMethod
     public void stop(PluginCall call) {
         try {
+            JSObject data = call.getData();
+            boolean clearAlarm = data == null || data.optBoolean("clearAlarm", true);
             Context context = getContext();
             cancelLiveNotification(context);
             cancelAlarm(context);
-            cancelAlarmNotification(context);
+            if (clearAlarm) {
+                cancelAlarmNotification(context);
+            }
             call.resolve();
         } catch (Exception e) {
             Log.e(TAG, "Failed to stop live timer notification / alarm", e);
