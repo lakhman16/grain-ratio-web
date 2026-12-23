@@ -88,7 +88,9 @@
             <span class="field-label field-label-friendly" id="cupsLabel">How many cups?</span>
             <div class="cup-controls" role="group" aria-labelledby="cupsLabel">
               <button id="cupMinusBtn" class="step-btn" type="button" aria-label="Decrease cups">−</button>
-              <div id="cupPresets" class="cup-presets"></div>
+              <div class="cup-dial-wrap">
+                <div id="cupDial" class="cup-dial" role="listbox" aria-orientation="horizontal" aria-labelledby="cupsLabel"></div>
+              </div>
               <button id="cupPlusBtn" class="step-btn" type="button" aria-label="Increase cups">+</button>
             </div>
           </div>
@@ -169,7 +171,7 @@
                     <strong id="grainCupsValue" class="result-value">—</strong>
                     <span id="grainUnitLabel" class="result-unit">cups</span>
                   </div>
-                  <div class="result-secondary">≈ <span id="grainGramsValue">—</span> g · <span id="cupStandardNote">240 ml</span></div>
+                  <div class="result-secondary">≈ <span id="grainGramsValue">—</span> g · <span id="cupStandardNote">240 ml cup</span></div>
                 </div>
                 <svg class="ratio-visual-svg ratio-bowl-svg" viewBox="0 0 48 56" width="42" height="48" aria-hidden="true" focusable="false">
                   <defs>
