@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -12,6 +13,9 @@ import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class LiveTimerAlarmReceiver extends BroadcastReceiver {
     private static final String TAG = "LiveTimer";
@@ -24,30 +28,165 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
         }
 
         String action = intent.getAction();
+        if (LiveTimerPlugin.ACTION_START_NEXT_STAGE.equals(action)) {
+            handleStartNextStage(context);
+            return;
+        }
+
         if (LiveTimerPlugin.ACTION_STOP_ALARM.equals(action)) {
-            Log.d(TAG, "STOP_ALARM received; dismissing alarm notification and pending alarm.");
+            handleStopAlarm(context, true);
+            return;
+        }
+
+        if (LiveTimerPlugin.ACTION_DELETE_ALARM.equals(action)) {
+            handleStopAlarm(context, false);
+            return;
+        }
+
+        if (LiveTimerPlugin.ACTION_FIRE_ALARM.equals(action)) {
+            handleFireAlarm(context, intent);
+        }
+    }
+
+    private void handleStartNextStage(Context context) {
+        PowerManager.WakeLock wakeLock = acquireWakeLock(context, "grainratio:LiveTimerNextStage");
+        try {
+            Log.d(TAG, "START_NEXT_STAGE received; advancing to next queued stage.");
             LiveTimerPlugin.cancelAlarm(context);
             LiveTimerPlugin.cancelAlarmNotification(context);
-            LiveTimerPlugin.cancelLiveNotification(context);
-            return;
-        }
 
-        if (!LiveTimerPlugin.ACTION_FIRE_ALARM.equals(action)) {
-            return;
-        }
+            SharedPreferences prefs = LiveTimerPlugin.getTimerPrefs(context);
+            int currentStageIndex = prefs.getInt(LiveTimerPlugin.KEY_STAGE_INDEX, -1);
+            boolean enableAlarm = prefs.getBoolean(LiveTimerPlugin.KEY_ENABLE_ALARM, true);
+            JSONArray remaining = LiveTimerPlugin.parseRemainingStages(
+                    prefs.getString(LiveTimerPlugin.KEY_REMAINING_STAGES_JSON, "[]")
+            );
 
-        PowerManager.WakeLock wakeLock = null;
-        try {
-            PowerManager powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-            if (powerManager != null) {
-                wakeLock = powerManager.newWakeLock(
-                        PowerManager.PARTIAL_WAKE_LOCK,
-                        "grainratio:LiveTimerAlarm"
-                );
-                wakeLock.acquire(WAKELOCK_TIMEOUT_MS);
+            if (remaining.length() == 0) {
+                LiveTimerPlugin.cancelLiveNotification(context);
+                LiveTimerPlugin.saveIdleState(context, true);
+                return;
             }
 
+            JSONObject nextStage = remaining.optJSONObject(0);
+            if (nextStage == null) {
+                LiveTimerPlugin.cancelLiveNotification(context);
+                LiveTimerPlugin.saveIdleState(context, true);
+                return;
+            }
+
+            JSONArray updatedRemaining = new JSONArray();
+            for (int i = 1; i < remaining.length(); i++) {
+                JSONObject item = remaining.optJSONObject(i);
+                if (item != null) {
+                    updatedRemaining.put(item);
+                }
+            }
+
+            int nextStageIndex = nextStage.optInt("stageIndex", currentStageIndex + 1);
+            long durationMs = Math.round(nextStage.optDouble("durationMs", 0));
+            if (durationMs <= 0) {
+                Log.w(TAG, "Next queued stage has invalid durationMs; marking NEXT_READY instead.");
+                LiveTimerPlugin.updateStatePreservingQueue(context, LiveTimerPlugin.STATE_NEXT_READY, 0L, true);
+                LiveTimerPlugin.postNextReadyNotification(context, nextStage.optString("title", "Next stage"));
+                return;
+            }
+
+            String title = optNonEmpty(nextStage, "title", "GrainRatio Timer");
+            String body = optNonEmpty(nextStage, "body", "Tap to return to timer");
+            String alarmTitle = optNonEmpty(nextStage, "alarmTitle", title + " complete");
+            String alarmBody = optNonEmpty(nextStage, "alarmBody", body);
+            String nextActionLabel = nextStage.optString("nextActionLabel", "").trim();
+
+            long nextEndTimeMs = System.currentTimeMillis() + durationMs;
+
+            LiveTimerPlugin.ensureLiveChannel(context);
             LiveTimerPlugin.ensureAlarmChannel(context);
+
+            if (LiveTimerPlugin.hasNotificationPermission(context)) {
+                LiveTimerPlugin.postLiveCountdownNotification(context, title, body, nextEndTimeMs);
+            }
+
+            if (enableAlarm) {
+                LiveTimerPlugin.scheduleAlarm(
+                        context,
+                        nextEndTimeMs,
+                        alarmTitle,
+                        alarmBody,
+                        nextActionLabel
+                );
+            } else {
+                LiveTimerPlugin.cancelAlarm(context);
+            }
+
+            LiveTimerPlugin.saveTimerState(
+                    context,
+                    LiveTimerPlugin.STATE_RUNNING,
+                    nextStageIndex,
+                    nextEndTimeMs,
+                    enableAlarm,
+                    updatedRemaining.toString(),
+                    nextActionLabel,
+                    true
+            );
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to handle START_NEXT_STAGE broadcast", e);
+        } finally {
+            releaseWakeLock(wakeLock);
+        }
+    }
+
+    private void handleStopAlarm(Context context, boolean postHandoffCard) {
+        try {
+            Log.d(TAG, (postHandoffCard ? "STOP_ALARM" : "DELETE_ALARM") + " received; dismissing alarm.");
+            LiveTimerPlugin.cancelAlarm(context);
+            LiveTimerPlugin.cancelAlarmNotification(context);
+
+            SharedPreferences prefs = LiveTimerPlugin.getTimerPrefs(context);
+            JSONArray remaining = LiveTimerPlugin.parseRemainingStages(
+                    prefs.getString(LiveTimerPlugin.KEY_REMAINING_STAGES_JSON, "[]")
+            );
+
+            if (remaining.length() > 0) {
+                if (postHandoffCard) {
+                    JSONObject nextStage = remaining.optJSONObject(0);
+                    String nextTitle = optNonEmpty(nextStage, "title", "Next stage");
+                    LiveTimerPlugin.postNextReadyNotification(context, nextTitle);
+                } else {
+                    LiveTimerPlugin.cancelLiveNotification(context);
+                }
+                LiveTimerPlugin.updateStatePreservingQueue(
+                        context,
+                        LiveTimerPlugin.STATE_NEXT_READY,
+                        0L,
+                        true
+                );
+            } else {
+                LiveTimerPlugin.cancelLiveNotification(context);
+                LiveTimerPlugin.saveIdleState(context, true);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to handle alarm dismissal broadcast", e);
+        }
+    }
+
+    private void handleFireAlarm(Context context, Intent intent) {
+        PowerManager.WakeLock wakeLock = acquireWakeLock(context, "grainratio:LiveTimerAlarm");
+        try {
+            LiveTimerPlugin.ensureAlarmChannel(context);
+
+            SharedPreferences prefs = LiveTimerPlugin.getTimerPrefs(context);
+            JSONArray remaining = LiveTimerPlugin.parseRemainingStages(
+                    prefs.getString(LiveTimerPlugin.KEY_REMAINING_STAGES_JSON, "[]")
+            );
+            String savedNextActionLabel = prefs.getString(LiveTimerPlugin.KEY_NEXT_ACTION_LABEL, "");
+
+            LiveTimerPlugin.updateStatePreservingQueue(
+                    context,
+                    LiveTimerPlugin.STATE_RINGING,
+                    0L,
+                    true
+            );
 
             if (!LiveTimerPlugin.hasNotificationPermission(context)) {
                 Log.w(TAG, "Notification permission not granted; cannot post completion alarm.");
@@ -62,6 +201,13 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
             String alarmBody = intent.getStringExtra(LiveTimerPlugin.EXTRA_ALARM_BODY);
             if (alarmBody == null || alarmBody.trim().isEmpty()) {
                 alarmBody = "Tap to return to timer";
+            }
+
+            String nextActionLabel = intent.getStringExtra(LiveTimerPlugin.EXTRA_NEXT_ACTION_LABEL);
+            if (nextActionLabel == null || nextActionLabel.trim().isEmpty()) {
+                nextActionLabel = savedNextActionLabel != null ? savedNextActionLabel.trim() : "";
+            } else {
+                nextActionLabel = nextActionLabel.trim();
             }
 
             Uri alarmSoundUri = LiveTimerPlugin.getAlarmSoundUri();
@@ -95,13 +241,22 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
                 builder.setContentIntent(contentIntent);
             }
 
+            if (remaining.length() > 0) {
+                String primaryLabel = nextActionLabel.isEmpty() ? "Start next" : nextActionLabel;
+                PendingIntent startNextIntent = LiveTimerPlugin.createStartNextStagePendingIntent(
+                        context,
+                        LiveTimerPlugin.REQ_ALARM_START_NEXT
+                );
+                builder.addAction(0, primaryLabel, startNextIntent);
+            }
+
             PendingIntent dismissIntent = LiveTimerPlugin.createStopAlarmPendingIntent(
                     context,
                     LiveTimerPlugin.REQ_ALARM_STOP
             );
             builder.addAction(0, "Dismiss", dismissIntent);
 
-            PendingIntent deleteIntent = LiveTimerPlugin.createStopAlarmPendingIntent(
+            PendingIntent deleteIntent = LiveTimerPlugin.createDeleteAlarmPendingIntent(
                     context,
                     LiveTimerPlugin.REQ_ALARM_DELETE
             );
@@ -119,12 +274,40 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
         } catch (Exception e) {
             Log.e(TAG, "Failed to handle native timer alarm broadcast", e);
         } finally {
-            if (wakeLock != null && wakeLock.isHeld()) {
-                try {
-                    wakeLock.release();
-                } catch (Exception ignored) {
-                    // Ignore release error if lock already timed out
-                }
+            releaseWakeLock(wakeLock);
+        }
+    }
+
+    private static String optNonEmpty(JSONObject obj, String key, String fallback) {
+        if (obj == null) {
+            return fallback;
+        }
+        String value = obj.optString(key, "");
+        return value != null && !value.trim().isEmpty() ? value.trim() : fallback;
+    }
+
+    private static PowerManager.WakeLock acquireWakeLock(Context context, String tag) {
+        try {
+            PowerManager powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            if (powerManager == null) {
+                return null;
+            }
+            PowerManager.WakeLock wakeLock =
+                    powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, tag);
+            wakeLock.acquire(WAKELOCK_TIMEOUT_MS);
+            return wakeLock;
+        } catch (Exception e) {
+            Log.w(TAG, "Unable to acquire wake lock for " + tag, e);
+            return null;
+        }
+    }
+
+    private static void releaseWakeLock(PowerManager.WakeLock wakeLock) {
+        if (wakeLock != null && wakeLock.isHeld()) {
+            try {
+                wakeLock.release();
+            } catch (Exception ignored) {
+                // Ignore release error if lock already timed out
             }
         }
     }

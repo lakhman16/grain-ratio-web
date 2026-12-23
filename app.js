@@ -68,6 +68,7 @@
   let notifPermissionDenied = false;
   let exactAlarmDenied = false;
   let exactAlarmNoticeDismissed = false;
+  let nativeSyncInFlight = null;
   let alarmStatusTimeoutId = null;
   let copyFeedbackTimeoutId = null;
   let noteStatusTimeoutId = null;
@@ -362,6 +363,11 @@
     return Boolean(plugin && typeof plugin.start === "function");
   }
 
+  function getAppPlugin() {
+    if (!isNativePlatform()) return null;
+    return (window.Capacitor.Plugins && window.Capacitor.Plugins.App) || null;
+  }
+
   function getStageCompletionCopy(grain, vessel, stageIndex) {
     const vesselId = vessel && vessel.id ? vessel.id : "pressure_cooker";
     const grainName = grain ? grain.name : "Timer";
@@ -439,6 +445,30 @@
     };
   }
 
+  function buildRemainingStages(grain, vessel, currentStageIndex) {
+    if (!grain || !vessel || !vessel.id) return [];
+    const durations = getStageDurationsMs(grain, vessel.id);
+    const stages = [];
+    for (let idx = currentStageIndex + 1; idx < durations.length; idx++) {
+      const durationMs = Math.round(durations[idx] || 0);
+      if (!Number.isFinite(durationMs) || durationMs <= 0) continue;
+      const stageLabel =
+        (vessel.stageLabels && vessel.stageLabels[idx]) || `Stage ${idx + 1}`;
+      const copy = getStageCompletionCopy(grain, vessel, idx);
+      stages.push({
+        stageIndex: idx,
+        title: `${grain.name} · ${stageLabel}`,
+        body: `${vessel.label} · Tap to return to timer`,
+        durationMs,
+        alarmTitle: copy.alarmTitle,
+        alarmBody: copy.alarmBody,
+        nextActionLabel: idx < durations.length - 1 ? copy.alarmPrimaryLabel : "",
+        completionHint: copy.hintText
+      });
+    }
+    return stages;
+  }
+
   function startLiveTimerNotification(
     endTimeMs,
     grain,
@@ -458,6 +488,8 @@
     const body = `${vessel.label} · Tap to return to timer`;
     const alarmTitle = copy.alarmTitle;
     const alarmBody = copy.alarmBody;
+    const remainingStages = buildRemainingStages(grain, vessel, stageIndex);
+    const nextActionLabel = remainingStages.length > 0 ? copy.alarmPrimaryLabel : "";
     try {
       Promise.resolve(
         plugin.start({
@@ -466,7 +498,10 @@
           endTimeMs: roundedEndTimeMs,
           alarmTitle,
           alarmBody,
-          enableAlarm: Boolean(enableAlarm)
+          enableAlarm: Boolean(enableAlarm),
+          currentStageIndex: stageIndex,
+          nextActionLabel,
+          remainingStages
         })
       )
         .then((res) => {
@@ -482,6 +517,217 @@
     } catch (err) {
       console.error("LiveTimer start failed:", err);
     }
+  }
+
+  async function reconcileNativeTimerState({ allowStartLoop = true } = {}) {
+    if (!state.data) return { synced: false, state: null };
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.getNativeState !== "function") {
+      return { synced: false, state: null };
+    }
+    if (nativeSyncInFlight) {
+      return nativeSyncInFlight;
+    }
+
+    const run = async () => {
+      try {
+        const native = await plugin.getNativeState();
+        if (!native || typeof native !== "object" || typeof native.state !== "string") {
+          return { synced: false, state: null };
+        }
+
+        const nativeState = native.state;
+        const wasPendingSync = Boolean(native.pendingSync);
+        const rawStageIndex = Number(native.stageIndex);
+        const hasValidStageIndex =
+          Number.isInteger(rawStageIndex) && rawStageIndex >= 0 && rawStageIndex <= 2;
+        const nativeEndTimeMs = Number(native.endTimeMs) || 0;
+
+        const t = state.timer;
+        const grain = getGrainById(t.grainId || state.grainId);
+        if (!grain) {
+          return { synced: false, state: nativeState };
+        }
+        const vesselId =
+          t.vessel && state.data.meta.vessels.some((v) => v.id === t.vessel)
+            ? t.vessel
+            : state.vessel;
+        const durations = getStageDurationsMs(grain, vesselId);
+
+        if (nativeState === "RUNNING") {
+          if (!hasValidStageIndex || nativeEndTimeMs <= 0) {
+            return { synced: false, state: nativeState };
+          }
+          const differs =
+            rawStageIndex !== t.stageIndex ||
+            !t.running ||
+            !t.endTimeMs ||
+            Math.abs(nativeEndTimeMs - t.endTimeMs) > 1500;
+          if (!differs) {
+            return { synced: false, state: nativeState, matchedRunning: true };
+          }
+
+          stopAlarmLoop();
+          clearSkipConfirmation();
+          cancelTimerNotification();
+
+          t.grainId = grain.id;
+          t.vessel = vesselId;
+          t.stageIndex = rawStageIndex;
+          t.durationMs = durations[rawStageIndex] || t.durationMs;
+          t.completedStages = [rawStageIndex > 0, rawStageIndex > 1, false];
+          t.allDone = false;
+          t.alarmRinging = false;
+
+          const remaining = nativeEndTimeMs - Date.now();
+          if (remaining > 0) {
+            t.running = true;
+            t.awaitingNext = false;
+            t.endTimeMs = nativeEndTimeMs;
+            t.remainingMs = remaining;
+            if (allowStartLoop) {
+              startTimerLoop();
+            }
+          } else {
+            stopTimerLoop();
+            t.running = false;
+            t.endTimeMs = null;
+            t.remainingMs = 0;
+            t.completedStages[rawStageIndex] = true;
+            t.awaitingNext = rawStageIndex < 2;
+            t.allDone = rawStageIndex >= 2;
+            t.alarmRinging = true;
+            if (!document.hidden && !state.muted) {
+              startAlarmLoop();
+            }
+          }
+
+          saveState();
+          syncWakeLock();
+          renderTimer();
+          return { synced: true, state: nativeState };
+        }
+
+        if (nativeState === "RINGING") {
+          if (!hasValidStageIndex) {
+            return { synced: false, state: nativeState };
+          }
+          const needsSync =
+            wasPendingSync ||
+            rawStageIndex !== t.stageIndex ||
+            t.running ||
+            !t.alarmRinging;
+          if (!needsSync) {
+            return { synced: false, state: nativeState };
+          }
+
+          stopTimerLoop();
+          clearSkipConfirmation();
+          cancelTimerNotification();
+
+          t.grainId = grain.id;
+          t.vessel = vesselId;
+          t.stageIndex = rawStageIndex;
+          t.durationMs = durations[rawStageIndex] || t.durationMs;
+          t.completedStages = [rawStageIndex >= 0, rawStageIndex >= 1, rawStageIndex >= 2];
+          t.running = false;
+          t.endTimeMs = null;
+          t.remainingMs = 0;
+          t.awaitingNext = rawStageIndex < 2;
+          t.allDone = rawStageIndex >= 2;
+          t.alarmRinging = true;
+          if (!document.hidden && !state.muted) {
+            startAlarmLoop();
+          }
+
+          saveState();
+          syncWakeLock();
+          renderTimer();
+          return { synced: true, state: nativeState };
+        }
+
+        if (nativeState === "NEXT_READY") {
+          const targetIdx = hasValidStageIndex ? rawStageIndex : t.stageIndex;
+          if (!Number.isInteger(targetIdx) || targetIdx < 0 || targetIdx > 2) {
+            return { synced: false, state: nativeState };
+          }
+          const expectedAwaitingNext = targetIdx < 2;
+          const needsSync =
+            wasPendingSync ||
+            t.alarmRinging ||
+            t.running ||
+            targetIdx !== t.stageIndex ||
+            t.awaitingNext !== expectedAwaitingNext ||
+            t.allDone !== !expectedAwaitingNext;
+          if (!needsSync) {
+            return { synced: false, state: nativeState };
+          }
+
+          stopTimerLoop();
+          stopAlarmLoop();
+          clearSkipConfirmation();
+          cancelTimerNotification();
+
+          t.grainId = grain.id;
+          t.vessel = vesselId;
+          t.stageIndex = targetIdx;
+          t.durationMs = durations[targetIdx] || t.durationMs;
+          t.completedStages = [targetIdx >= 0, targetIdx >= 1, targetIdx >= 2];
+          t.running = false;
+          t.endTimeMs = null;
+          t.remainingMs = 0;
+          t.awaitingNext = expectedAwaitingNext;
+          t.allDone = !expectedAwaitingNext;
+          t.alarmRinging = false;
+
+          saveState();
+          syncWakeLock();
+          renderTimer();
+          return { synced: true, state: nativeState };
+        }
+
+        if (nativeState === "IDLE") {
+          const shouldClear =
+            t.alarmRinging ||
+            (wasPendingSync && (t.running || t.awaitingNext || t.allDone));
+          if (!shouldClear) {
+            return { synced: false, state: nativeState };
+          }
+
+          stopTimerLoop();
+          stopAlarmLoop();
+          clearSkipConfirmation();
+          cancelTimerNotification();
+
+          t.alarmRinging = false;
+          t.running = false;
+          t.endTimeMs = null;
+          if (t.stageIndex >= 2 || t.allDone) {
+            t.completedStages = [true, true, true];
+            t.allDone = true;
+            t.awaitingNext = false;
+            t.remainingMs = 0;
+          } else if (t.remainingMs <= 0) {
+            t.remainingMs = durations[t.stageIndex] || 0;
+          }
+
+          saveState();
+          syncWakeLock();
+          renderTimer();
+          return { synced: true, state: nativeState };
+        }
+
+        return { synced: false, state: nativeState };
+      } catch (err) {
+        console.warn("reconcileNativeTimerState failed:", err);
+        return { synced: false, state: null };
+      } finally {
+        nativeSyncInFlight = null;
+      }
+    };
+
+    nativeSyncInFlight = run();
+    return nativeSyncInFlight;
   }
 
   function renderExactAlarmNotice() {
@@ -1549,7 +1795,7 @@
     executeResetTimer();
   }
 
-  function restoreActiveTimerAfterLoad() {
+  function restoreActiveTimerAfterLoad({ skipNativeStart = false } = {}) {
     const t = state.timer;
     if (!t.grainId || !getGrainById(t.grainId)) {
       syncTimerToSelection(true);
@@ -1566,13 +1812,15 @@
         t.remainingMs = remaining;
         startTimerLoop();
         syncWakeLock();
-        const grain = getGrainById(t.grainId);
-        const vessel = getVesselMeta(t.vessel);
-        const endTimeMs = t.endTimeMs;
-        const stageIndex = t.stageIndex;
-        scheduleStageAlarm(endTimeMs, grain, vessel, stageIndex, {
-          allowPrompt: false
-        });
+        if (!skipNativeStart) {
+          const grain = getGrainById(t.grainId);
+          const vessel = getVesselMeta(t.vessel);
+          const endTimeMs = t.endTimeMs;
+          const stageIndex = t.stageIndex;
+          scheduleStageAlarm(endTimeMs, grain, vessel, stageIndex, {
+            allowPrompt: false
+          });
+        }
       }
     } else {
       if (t.alarmRinging && !document.hidden) {
@@ -2890,9 +3138,9 @@
     // Ensure accurate sync, live countdown notification on background, & wake-lock re-acquisition.
     // Never call LiveTimer.stop() on visibilitychange/pagehide/beforeunload/unload so swiping away preserves alarm 1002 & countdown 1001.
     document.addEventListener("visibilitychange", () => {
-      if (state.timer.running && state.timer.endTimeMs !== null) {
-        const liveRemainingMs = state.timer.endTimeMs - Date.now();
-        if (document.hidden) {
+      if (document.hidden) {
+        if (state.timer.running && state.timer.endTimeMs !== null) {
+          const liveRemainingMs = state.timer.endTimeMs - Date.now();
           if (state.timer.remainingMs > 0 && liveRemainingMs > 0) {
             startLiveTimerNotification(
               state.timer.endTimeMs,
@@ -2902,18 +3150,39 @@
               { enableAlarm: !state.muted }
             );
           }
-        } else {
-          tickTimer();
-          refreshExactAlarmPermission();
         }
-      } else if (!document.hidden) {
-        if (state.timer.alarmRinging && !state.muted && alarmIntervalId === null) {
-          startAlarmLoop();
-        }
-        refreshExactAlarmPermission();
+        syncWakeLock();
+      } else {
+        handleAppForeground();
       }
-      syncWakeLock();
     });
+  }
+
+  async function handleAppForeground() {
+    const result = await reconcileNativeTimerState({ allowStartLoop: true });
+    if (!result || !result.synced) {
+      if (state.timer.running && state.timer.endTimeMs !== null) {
+        tickTimer();
+      } else if (state.timer.alarmRinging && !state.muted && alarmIntervalId === null) {
+        startAlarmLoop();
+      }
+    }
+    refreshExactAlarmPermission();
+    syncWakeLock();
+  }
+
+  function registerAppStateListener() {
+    const appPlugin = getAppPlugin();
+    if (!appPlugin || typeof appPlugin.addListener !== "function") return;
+    try {
+      appPlugin.addListener("appStateChange", (info) => {
+        if (info && info.isActive) {
+          handleAppForeground();
+        }
+      });
+    } catch {
+      // Ignore if App listener registration is unsupported
+    }
   }
 
   function registerNotificationListeners() {
@@ -2950,6 +3219,7 @@
     renderWakeLockButton();
     ensureNotificationChannel();
     registerNotificationListeners();
+    registerAppStateListener();
     refreshExactAlarmPermission();
 
     try {
@@ -2974,7 +3244,12 @@
         state.grainId = state.data.grains[0].id;
       }
       ensureValidSelectedGrain();
-      restoreActiveTimerAfterLoad();
+      const nativeSync = await reconcileNativeTimerState({ allowStartLoop: true });
+      if (!nativeSync || !nativeSync.synced) {
+        restoreActiveTimerAfterLoad({
+          skipNativeStart: Boolean(nativeSync && nativeSync.matchedRunning)
+        });
+      }
       renderAll();
     } catch (err) {
       el.loadError.hidden = false;
