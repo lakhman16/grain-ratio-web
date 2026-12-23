@@ -9,6 +9,12 @@ module.exports = {
     },
     async stop(_options) {
       return;
+    },
+    async checkExactAlarmPermission() {
+      return { granted: true };
+    },
+    async openExactAlarmSettings() {
+      return;
     }
   }
 };

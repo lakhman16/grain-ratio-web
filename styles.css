@@ -1284,6 +1284,54 @@ code {
   text-align: center;
 }
 
+.exact-alarm-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  margin-top: -6px;
+  padding: 7px 10px 7px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.exact-alarm-text {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.35;
+}
+
+.exact-alarm-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.exact-alarm-dismiss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 1rem;
+  line-height: 1;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.exact-alarm-dismiss-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
 .timer-lock-notice {
   display: flex;
   align-items: center;

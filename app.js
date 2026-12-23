@@ -52,6 +52,8 @@
   let notifChannelReady = false;
   let notifScheduleSeq = 0;
   let notifPermissionDenied = false;
+  let exactAlarmDenied = false;
+  let exactAlarmNoticeDismissed = false;
   let alarmStatusTimeoutId = null;
   let copyFeedbackTimeoutId = null;
   let noteStatusTimeoutId = null;
@@ -135,6 +137,9 @@
       "alarmPrimaryBtn",
       "alarmDismissOnlyBtn",
       "alarmStatusNote",
+      "exactAlarmNotice",
+      "openExactAlarmSettingsBtn",
+      "dismissExactAlarmNoticeBtn",
       "timerLockNotice",
       "timerLockText",
       "syncTimerBtn",
@@ -348,11 +353,59 @@
           alarmBody,
           enableAlarm: Boolean(enableAlarm)
         })
-      ).catch((err) => {
-        console.error("LiveTimer start failed:", err);
-      });
+      )
+        .then((res) => {
+          if (res && typeof res.exactAlarm === "boolean") {
+            exactAlarmDenied = Boolean(enableAlarm) && !res.exactAlarm;
+            if (!exactAlarmDenied) exactAlarmNoticeDismissed = false;
+            renderExactAlarmNotice();
+          }
+        })
+        .catch((err) => {
+          console.error("LiveTimer start failed:", err);
+        });
     } catch (err) {
       console.error("LiveTimer start failed:", err);
+    }
+  }
+
+  function renderExactAlarmNotice() {
+    if (!el.exactAlarmNotice) return;
+    const show = hasLiveTimerPlugin() && exactAlarmDenied && !exactAlarmNoticeDismissed;
+    el.exactAlarmNotice.hidden = !show;
+  }
+
+  async function refreshExactAlarmPermission() {
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.checkExactAlarmPermission !== "function") {
+      exactAlarmDenied = false;
+      renderExactAlarmNotice();
+      return true;
+    }
+    try {
+      const res = await plugin.checkExactAlarmPermission();
+      const granted = !res || res.granted !== false;
+      exactAlarmDenied = !granted;
+      if (granted) {
+        exactAlarmNoticeDismissed = false;
+      }
+      renderExactAlarmNotice();
+      return granted;
+    } catch (err) {
+      console.warn("checkExactAlarmPermission failed:", err);
+      return true;
+    }
+  }
+
+  function openExactAlarmSettings() {
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.openExactAlarmSettings !== "function") return;
+    try {
+      Promise.resolve(plugin.openExactAlarmSettings()).catch((err) => {
+        console.warn("openExactAlarmSettings failed:", err);
+      });
+    } catch (err) {
+      console.warn("openExactAlarmSettings failed:", err);
     }
   }
 
@@ -2149,6 +2202,21 @@
       renderTimer();
     });
 
+    if (el.openExactAlarmSettingsBtn) {
+      el.openExactAlarmSettingsBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        openExactAlarmSettings();
+      });
+    }
+
+    if (el.dismissExactAlarmNoticeBtn) {
+      el.dismissExactAlarmNoticeBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        exactAlarmNoticeDismissed = true;
+        renderExactAlarmNotice();
+      });
+    }
+
     el.timerPrimaryBtn.addEventListener("click", handleTimerPrimaryAction);
     el.timerSkipBtn.addEventListener("click", handleSkipStage);
     el.timerResetBtn.addEventListener("click", handleResetTimer);
@@ -2157,19 +2225,26 @@
     // Never call LiveTimer.stop() on visibilitychange/pagehide/beforeunload/unload so swiping away preserves alarm 1002 & countdown 1001.
     document.addEventListener("visibilitychange", () => {
       if (state.timer.running && state.timer.endTimeMs !== null) {
+        const liveRemainingMs = state.timer.endTimeMs - Date.now();
         if (document.hidden) {
-          startLiveTimerNotification(
-            state.timer.endTimeMs,
-            getGrainById(state.timer.grainId || state.grainId),
-            getVesselMeta(state.timer.vessel || state.vessel),
-            state.timer.stageIndex,
-            { enableAlarm: !state.muted }
-          );
+          if (state.timer.remainingMs > 0 && liveRemainingMs > 0) {
+            startLiveTimerNotification(
+              state.timer.endTimeMs,
+              getGrainById(state.timer.grainId || state.grainId),
+              getVesselMeta(state.timer.vessel || state.vessel),
+              state.timer.stageIndex,
+              { enableAlarm: !state.muted }
+            );
+          }
         } else {
           tickTimer();
+          refreshExactAlarmPermission();
         }
-      } else if (!document.hidden && state.timer.alarmRinging && !state.muted && alarmIntervalId === null) {
-        startAlarmLoop();
+      } else if (!document.hidden) {
+        if (state.timer.alarmRinging && !state.muted && alarmIntervalId === null) {
+          startAlarmLoop();
+        }
+        refreshExactAlarmPermission();
       }
       syncWakeLock();
     });
@@ -2206,6 +2281,7 @@
     renderWakeLockButton();
     ensureNotificationChannel();
     registerNotificationListeners();
+    refreshExactAlarmPermission();
 
     try {
       const response = await fetch("./data/grains.json", { cache: "no-store" });
