@@ -1038,21 +1038,32 @@ code {
   color: var(--text);
 }
 
+.tips-summary > span:first-child {
+  flex-shrink: 0;
+}
+
 .tips-summary-right {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
+  min-width: 0;
+  flex: 1;
 }
 
-.note-saved-dot {
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent);
+.note-preview-text {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-soft);
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tips-accordion[open] .note-preview-text {
+  display: none;
 }
 
 .tips-chevron {
@@ -1840,6 +1851,21 @@ code {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.picker-group-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-soft);
+  padding: 2px 2px 0;
+}
+
+.picker-group-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
 }
 
 .grain-option {

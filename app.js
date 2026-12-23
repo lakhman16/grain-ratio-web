@@ -5,6 +5,9 @@
   const NOTES_PREF_KEY = "grainratio_notes_v1";
   const NOTES_MIGRATED_KEY = "grainratio_notes_migrated_v1";
   const CUP_STANDARD_PREF_KEY = "grainratio_cup_standard_v1";
+  const RECENT_GRAINS_PREF_KEY = "grainratio_recent_grains_v1";
+  const RECENT_GRAINS_LIMIT = 4;
+  const NOTE_HELPER_TEXT = "Saved on this phone · reminder only (doesn't change timer)";
   const CUP_PRESETS = [0.5, 1, 1.5, 2, 3];
   const MIN_CUPS = 0.5;
   const MAX_CUPS = 8;
@@ -28,6 +31,7 @@
     muted: false,
     keepAwake: false,
     favorites: [],
+    recentGrains: [],
     favoritesOnly: false,
     notes: {},
     timer: {
@@ -186,6 +190,14 @@
     return Math.abs(Math.round(value / CUP_STEP) * CUP_STEP - value) < 1e-6;
   }
 
+  function sanitizeRecentGrains(raw) {
+    if (!Array.isArray(raw)) return [];
+    return [...new Set(raw.filter((id) => typeof id === "string" && id.trim().length > 0))].slice(
+      0,
+      RECENT_GRAINS_LIMIT
+    );
+  }
+
   function loadPersistedState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -205,6 +217,7 @@
       if (Array.isArray(saved.favorites)) {
         state.favorites = [...new Set(saved.favorites.filter((id) => typeof id === "string"))];
       }
+      state.recentGrains = sanitizeRecentGrains(saved.recentGrains);
       if (typeof saved.favoritesOnly === "boolean") state.favoritesOnly = saved.favoritesOnly;
       state.notes = sanitizeNotesObject(saved.notes);
 
@@ -238,6 +251,7 @@
           muted: state.muted,
           keepAwake: state.keepAwake,
           favorites: state.favorites,
+          recentGrains: state.recentGrains,
           favoritesOnly: state.favoritesOnly,
           notes: state.notes,
           timer: state.timer
@@ -585,6 +599,59 @@
     } catch (err) {
       console.error("Failed to save cup standard to Preferences:", err);
     }
+  }
+
+  async function loadRecentGrainsFromDurableStorage() {
+    const prefs = getPreferencesPlugin();
+    if (!prefs) return;
+    try {
+      const res = await prefs.get({ key: RECENT_GRAINS_PREF_KEY });
+      if (res && typeof res.value === "string" && res.value.trim()) {
+        const parsed = sanitizeRecentGrains(JSON.parse(res.value));
+        if (parsed.length > 0) {
+          state.recentGrains = parsed;
+          saveState();
+        }
+      } else if (state.recentGrains.length > 0) {
+        await prefs.set({
+          key: RECENT_GRAINS_PREF_KEY,
+          value: JSON.stringify(state.recentGrains)
+        });
+      }
+    } catch (err) {
+      console.error("Failed to load recent grains from Preferences:", err);
+    }
+  }
+
+  function persistRecentGrainsToDurableStorage(recentIds) {
+    const prefs = getPreferencesPlugin();
+    if (!prefs) return;
+    const clean = sanitizeRecentGrains(recentIds);
+    try {
+      Promise.resolve(
+        prefs.set({ key: RECENT_GRAINS_PREF_KEY, value: JSON.stringify(clean) })
+      ).catch((err) => {
+        console.error("Failed to save recent grains to Preferences:", err);
+      });
+    } catch (err) {
+      console.error("Failed to save recent grains to Preferences:", err);
+    }
+  }
+
+  function recordRecentGrain(grainId) {
+    if (!grainId) return;
+    state.recentGrains = sanitizeRecentGrains([grainId, ...state.recentGrains]);
+    persistRecentGrainsToDurableStorage(state.recentGrains);
+  }
+
+  function getSoakStageLabel(grain, fallbackLabel = "Soak") {
+    if (grain && typeof grain.soakLabel === "string" && grain.soakLabel.trim()) {
+      return grain.soakLabel.trim();
+    }
+    if (grain && grain.soakOptional) {
+      return `Rinse · optional ${formatShortMinutes(grain.soakMinutes)} soak`;
+    }
+    return fallbackLabel;
   }
 
   function stopLiveTimerNotification({ clearAlarm = true } = {}) {
@@ -1698,6 +1765,81 @@
     return svg;
   }
 
+  function createGrainOptionElement(grain) {
+    const starred = isFavorite(grain.id);
+    const isSelected = grain.id === state.grainId;
+    const card = document.createElement("div");
+    card.className = "grain-option";
+    card.setAttribute("role", "option");
+    card.setAttribute("aria-selected", String(isSelected));
+
+    const selectBtn = document.createElement("button");
+    selectBtn.type = "button";
+    selectBtn.className = "grain-option-select";
+
+    const thumb = document.createElement("div");
+    thumb.className = "grain-thumb grain-thumb-md";
+    thumb.setAttribute("aria-hidden", "true");
+    populateGrainThumb(thumb, grain, { lazy: true });
+
+    const textWrap = document.createElement("div");
+    textWrap.className = "grain-option-text";
+
+    const name = document.createElement("span");
+    name.className = "grain-option-name";
+    name.textContent = grain.name;
+
+    const soakMeta = grain.soakOptional
+      ? getSoakStageLabel(grain)
+      : `${formatShortMinutes(grain.soakMinutes)} soak`;
+    const meta = document.createElement("span");
+    meta.className = "grain-option-meta";
+    meta.textContent = `${grain.region} · ${getCategoryLabel(grain.category)} · ${soakMeta}`;
+
+    textWrap.append(name, meta);
+    selectBtn.append(thumb, textWrap);
+
+    selectBtn.addEventListener("click", () => {
+      triggerHaptic("light");
+      state.grainId = grain.id;
+      recordRecentGrain(grain.id);
+      syncTimerToSelection(false);
+      saveState();
+      renderAll();
+      closeGrainPicker();
+    });
+
+    const trailingWrap = document.createElement("div");
+    trailingWrap.className = "grain-option-actions";
+
+    if (isSelected) {
+      const checkWrap = document.createElement("span");
+      checkWrap.className = "grain-option-check";
+      checkWrap.setAttribute("aria-hidden", "true");
+      checkWrap.appendChild(createCheckSvg(15));
+      trailingWrap.appendChild(checkWrap);
+    }
+
+    const starBtn = document.createElement("button");
+    starBtn.type = "button";
+    starBtn.className = "fav-star-btn";
+    starBtn.setAttribute("aria-pressed", String(starred));
+    starBtn.setAttribute(
+      "aria-label",
+      starred ? `Remove ${grain.name} from favorites` : `Add ${grain.name} to favorites`
+    );
+    starBtn.title = starred ? "Remove from favorites" : "Add to favorites";
+    starBtn.appendChild(createStarSvg(16));
+    starBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleFavorite(grain.id);
+    });
+
+    trailingWrap.appendChild(starBtn);
+    card.append(selectBtn, trailingWrap);
+    return card;
+  }
+
   function renderGrainList() {
     renderFavoritesFilterPill();
     const filtered = getFilteredGrains();
@@ -1722,77 +1864,38 @@
     el.grainList.hidden = false;
     el.emptyState.hidden = true;
 
-    filtered.forEach((grain) => {
-      const starred = isFavorite(grain.id);
-      const isSelected = grain.id === state.grainId;
-      const card = document.createElement("div");
-      card.className = "grain-option";
-      card.setAttribute("role", "option");
-      card.setAttribute("aria-selected", String(isSelected));
+    const showRecent =
+      !state.searchQuery.trim() &&
+      state.region === "all" &&
+      state.category === "all" &&
+      !state.favoritesOnly;
 
-      const selectBtn = document.createElement("button");
-      selectBtn.type = "button";
-      selectBtn.className = "grain-option-select";
-
-      const thumb = document.createElement("div");
-      thumb.className = "grain-thumb grain-thumb-md";
-      thumb.setAttribute("aria-hidden", "true");
-      populateGrainThumb(thumb, grain, { lazy: true });
-
-      const textWrap = document.createElement("div");
-      textWrap.className = "grain-option-text";
-
-      const name = document.createElement("span");
-      name.className = "grain-option-name";
-      name.textContent = grain.name;
-
-      const meta = document.createElement("span");
-      meta.className = "grain-option-meta";
-      meta.textContent = `${grain.region} · ${getCategoryLabel(grain.category)} · ${formatShortMinutes(
-        grain.soakMinutes
-      )} soak`;
-
-      textWrap.append(name, meta);
-      selectBtn.append(thumb, textWrap);
-
-      selectBtn.addEventListener("click", () => {
-        triggerHaptic("light");
-        state.grainId = grain.id;
-        syncTimerToSelection(false);
-        saveState();
-        renderAll();
-        closeGrainPicker();
-      });
-
-      const trailingWrap = document.createElement("div");
-      trailingWrap.className = "grain-option-actions";
-
-      if (isSelected) {
-        const checkWrap = document.createElement("span");
-        checkWrap.className = "grain-option-check";
-        checkWrap.setAttribute("aria-hidden", "true");
-        checkWrap.appendChild(createCheckSvg(15));
-        trailingWrap.appendChild(checkWrap);
+    if (showRecent) {
+      const recentList = state.recentGrains
+        .map((id) => getGrainById(id))
+        .filter(Boolean)
+        .slice(0, RECENT_GRAINS_LIMIT);
+      if (recentList.length > 0) {
+        const label = document.createElement("div");
+        label.className = "picker-group-label";
+        label.textContent = "Recent";
+        el.grainList.appendChild(label);
+        recentList.forEach((grain) => {
+          el.grainList.appendChild(createGrainOptionElement(grain));
+        });
+        const divider = document.createElement("div");
+        divider.className = "picker-group-divider";
+        divider.setAttribute("aria-hidden", "true");
+        el.grainList.appendChild(divider);
+        const allLabel = document.createElement("div");
+        allLabel.className = "picker-group-label";
+        allLabel.textContent = "All varieties";
+        el.grainList.appendChild(allLabel);
       }
+    }
 
-      const starBtn = document.createElement("button");
-      starBtn.type = "button";
-      starBtn.className = "fav-star-btn";
-      starBtn.setAttribute("aria-pressed", String(starred));
-      starBtn.setAttribute(
-        "aria-label",
-        starred ? `Remove ${grain.name} from favorites` : `Add ${grain.name} to favorites`
-      );
-      starBtn.title = starred ? "Remove from favorites" : "Add to favorites";
-      starBtn.appendChild(createStarSvg(16));
-      starBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        toggleFavorite(grain.id);
-      });
-
-      trailingWrap.appendChild(starBtn);
-      card.append(selectBtn, trailingWrap);
-      el.grainList.appendChild(card);
+    filtered.forEach((grain) => {
+      el.grainList.appendChild(createGrainOptionElement(grain));
     });
   }
 
@@ -1952,7 +2055,9 @@
     el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
     el.cupStandardNote.textContent = cupStandard.label;
 
-    el.soakTimeValue.textContent = formatShortMinutes(grain.soakMinutes);
+    el.soakTimeValue.textContent = grain.soakOptional
+      ? `${formatShortMinutes(grain.soakMinutes)} (optional)`
+      : formatShortMinutes(grain.soakMinutes);
     if (el.soakInfoBtn) {
       el.soakInfoBtn.hidden = !(grain.soakMinutes > 0);
     }
@@ -1974,8 +2079,18 @@
     if (el.personalNoteInput.value !== savedNote) {
       el.personalNoteInput.value = savedNote;
     }
-    el.noteSavedBadge.hidden = savedNote.trim().length === 0;
-    el.personalNoteStatus.textContent = "Saved on this phone";
+    const trimmedNote = savedNote.trim();
+    if (trimmedNote.length > 0) {
+      const oneLine = trimmedNote.replace(/\s+/g, " ");
+      el.noteSavedBadge.textContent = oneLine;
+      el.noteSavedBadge.title = oneLine;
+      el.noteSavedBadge.hidden = false;
+    } else {
+      el.noteSavedBadge.textContent = "";
+      el.noteSavedBadge.removeAttribute("title");
+      el.noteSavedBadge.hidden = true;
+    }
+    el.personalNoteStatus.textContent = NOTE_HELPER_TEXT;
   }
 
   function renderTimer() {
@@ -2065,11 +2180,15 @@
 
       const nameEl = document.createElement("span");
       nameEl.className = "stage-tab-name";
-      nameEl.textContent = label;
+      nameEl.textContent = idx === 0 && timerGrain.soakOptional ? "Rinse / Soak" : label;
 
       const timeEl = document.createElement("span");
       timeEl.className = "stage-tab-time";
-      timeEl.textContent = formatShortMinutes(Math.round(durations[idx] / 60000));
+      const mins = Math.round(durations[idx] / 60000);
+      timeEl.textContent =
+        idx === 0 && timerGrain.soakOptional
+          ? `${formatShortMinutes(mins)} opt.`
+          : formatShortMinutes(mins);
 
       card.append(stepEl, nameEl, timeEl);
       el.stageStepper.appendChild(card);
@@ -2099,13 +2218,19 @@
       if (pendingConfirmAction) pendingConfirmAction = null;
     } else if (t.running) {
       el.timerPrimaryBtn.textContent = "Pause";
-      el.stageHintText.textContent = timerVessel.stageHints[t.stageIndex];
+      el.stageHintText.textContent =
+        t.stageIndex === 0 && timerGrain.soakOptional
+          ? `${getSoakStageLabel(timerGrain)}. Drain when done or skip anytime.`
+          : timerVessel.stageHints[t.stageIndex];
     } else {
       const isFresh = t.remainingMs === t.durationMs || t.remainingMs === 0;
       el.timerPrimaryBtn.textContent = isFresh
         ? `Start ${currentLabel}`
         : `Resume ${currentLabel}`;
-      el.stageHintText.textContent = timerVessel.stageHints[t.stageIndex];
+      el.stageHintText.textContent =
+        t.stageIndex === 0 && timerGrain.soakOptional
+          ? `${getSoakStageLabel(timerGrain)} — optional, safe to skip in one tap.`
+          : timerVessel.stageHints[t.stageIndex];
     }
 
     renderPendingConfirm();
@@ -2143,7 +2268,9 @@
         : `Paused · ${completionCopy.primaryActionLabel}`;
     } else {
       el.activeStageLabel.textContent = `Stage ${t.stageIndex + 1} · ${
-        timerVessel.stageLabels[t.stageIndex]
+        t.stageIndex === 0 && timerGrain.soakOptional
+          ? "Optional Soak"
+          : timerVessel.stageLabels[t.stageIndex]
       }`;
       el.timerDigits.textContent = formatClock(t.remainingMs);
       if (t.running) {
@@ -2180,13 +2307,17 @@
       ? `${vesselMeta.stageLabels[1]} ~${vesselData.cookMinutes} min (${vesselData.whistles})`
       : `${vesselMeta.stageLabels[1]} ~${vesselData.cookMinutes} min`;
 
+    const soakStageText = grain.soakOptional
+      ? getSoakStageLabel(grain)
+      : `${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)}`;
+
     const lines = [
       `GrainRatio — ${grain.name}`,
       `Method: ${vesselMeta.fullLabel}`,
       `Cup size: ${cupStandard.fullLabel}`,
       `Dry grain: ${formatNumber(state.cups)} ${formatCupUnit(state.cups)} (≈ ${grainGrams.toLocaleString("en-US")} g)`,
       `Water: ${waterDisplay.copyText} · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
-      `Stages: ${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
+      `Stages: ${soakStageText} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
     ];
 
     if (grain.soakNote) {
@@ -2471,6 +2602,7 @@
     loadPersistedState();
     await loadNotesFromDurableStorage();
     await loadCupStandardFromDurableStorage();
+    await loadRecentGrainsFromDurableStorage();
     applyTheme();
     bindEvents();
     renderWakeLockButton();
@@ -2493,6 +2625,9 @@
         state.cupStandardId = state.data.meta.cupStandards[0].id;
       }
       state.favorites = state.favorites.filter((id) => Boolean(getGrainById(id)));
+      state.recentGrains = sanitizeRecentGrains(
+        state.recentGrains.filter((id) => Boolean(getGrainById(id)))
+      );
       if (!getGrainById(state.grainId)) {
         state.grainId = state.data.grains[0].id;
       }
