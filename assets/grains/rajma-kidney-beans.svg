@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect width="120" height="120" rx="24" fill="#EBD9D4"/>
+  <g transform="translate(60 60)">
+    <g transform="rotate(-24) translate(-12 -14)">
+      <path d="M-24 -8 C-24 -24, 24 -24, 24 -2 C24 17, 10 21, 1 13 C-3 9, -6 9, -10 13 C-19 20, -24 12, -24 -8 Z" fill="#8E2929" stroke="#531414" stroke-width="2.2"/>
+      <ellipse cx="-7" cy="-9" rx="10" ry="4.5" transform="rotate(-10 -7 -9)" fill="#C45858" opacity="0.7"/>
+      <circle cx="8" cy="-4" r="2.6" fill="#D9A89A" opacity="0.45"/>
+      <circle cx="-13" cy="2" r="2" fill="#D9A89A" opacity="0.4"/>
+      <ellipse cx="-4" cy="9.5" rx="6" ry="2.4" fill="#F4EAE3"/>
+    </g>
+    <g transform="rotate(24) translate(12 16)">
+      <path d="M-25 -8 C-25 -25, 25 -25, 25 -2 C25 18, 10 22, 1 14 C-3 10, -6 10, -10 14 C-19 21, -25 13, -25 -8 Z" fill="#A63532" stroke="#571514" stroke-width="2.3"/>
+      <ellipse cx="-8" cy="-9" rx="10.5" ry="4.6" transform="rotate(-10 -8 -9)" fill="#D66E68" opacity="0.72"/>
+      <circle cx="9" cy="-5" r="2.8" fill="#E4B8AA" opacity="0.48"/>
+      <circle cx="14" cy="4" r="2" fill="#E4B8AA" opacity="0.42"/>
+      <circle cx="-14" cy="1" r="2.2" fill="#E4B8AA" opacity="0.42"/>
+      <ellipse cx="-4" cy="10" rx="6.4" ry="2.6" fill="#F9F1EB"/>
+    </g>
+  </g>
+</svg>

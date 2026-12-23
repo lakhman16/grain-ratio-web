@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect width="120" height="120" rx="24" fill="#ECD8CE"/>
+  <g transform="translate(60 60)">
+    <g transform="rotate(-22) translate(-18 -4)">
+      <ellipse cx="0" cy="0" rx="16" ry="26" fill="#A64B34" stroke="#6E2C1C" stroke-width="2.2"/>
+      <path d="M-5 -18 C-7 -4, -7 8, -4 19" stroke="#EBCBB6" stroke-width="3.6" stroke-linecap="round" fill="none" opacity="0.82"/>
+      <path d="M4 -14 C6 -2, 6 6, 3 15" stroke="#DFB199" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.75"/>
+    </g>
+    <g transform="rotate(24) translate(16 -6)">
+      <ellipse cx="0" cy="0" rx="15.5" ry="25" fill="#B5553A" stroke="#6E2C1C" stroke-width="2.2"/>
+      <path d="M-4 -17 C-6 -4, -6 6, -3 17" stroke="#F2D7C5" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.88"/>
+      <path d="M5 -10 C6.5 0, 5.5 8, 3 14" stroke="#D9A489" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.7"/>
+    </g>
+    <g transform="rotate(76) translate(22 0)">
+      <ellipse cx="0" cy="0" rx="14.5" ry="23" fill="#9E432E" stroke="#662617" stroke-width="2.2"/>
+      <path d="M-2 -14 C-4 -2, -4 8, -1 15" stroke="#EFD3BF" stroke-width="4.2" stroke-linecap="round" fill="none" opacity="0.85"/>
+    </g>
+  </g>
+</svg>

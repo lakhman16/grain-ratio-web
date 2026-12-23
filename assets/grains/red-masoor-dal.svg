@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect width="120" height="120" rx="24" fill="#F6DDD2"/>
+  <g transform="translate(60 60)">
+    <g transform="translate(-18 -14)">
+      <circle cx="0" cy="2.5" r="18" fill="#C44E31"/>
+      <circle cx="0" cy="0" r="18" fill="#E8724E" stroke="#A63C24" stroke-width="2.1"/>
+      <ellipse cx="-5" cy="-5" rx="7.5" ry="4.5" transform="rotate(-24 -5 -5)" fill="#F9AE94" opacity="0.78"/>
+    </g>
+    <g transform="translate(19 -10)">
+      <circle cx="0" cy="2.5" r="17.5" fill="#BA472C"/>
+      <circle cx="0" cy="0" r="17.5" fill="#DF6543" stroke="#9E371F" stroke-width="2.1"/>
+      <ellipse cx="-5" cy="-5" rx="7" ry="4" transform="rotate(-24 -5 -5)" fill="#F5A388" opacity="0.72"/>
+    </g>
+    <g transform="translate(-16 20)">
+      <circle cx="0" cy="2.5" r="16.5" fill="#BA472C"/>
+      <circle cx="0" cy="0" r="16.5" fill="#E26A47" stroke="#A03820" stroke-width="2.1"/>
+      <ellipse cx="-4.5" cy="-4.5" rx="6.5" ry="4" transform="rotate(-24 -4.5 -4.5)" fill="#F7AB91" opacity="0.72"/>
+    </g>
+    <g transform="translate(16 20)">
+      <circle cx="0" cy="3" r="18.5" fill="#C44E31"/>
+      <circle cx="0" cy="0" r="18.5" fill="#EE7A55" stroke="#A63C24" stroke-width="2.2"/>
+      <ellipse cx="-5.5" cy="-5.5" rx="8" ry="4.8" transform="rotate(-24 -5.5 -5.5)" fill="#FDB8A1" opacity="0.8"/>
+    </g>
+  </g>
+</svg>

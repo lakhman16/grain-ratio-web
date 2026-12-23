@@ -13,6 +13,7 @@
     data: null,
     region: "all",
     category: "all",
+    searchQuery: "",
     vessel: "pressure_cooker",
     grainId: "sona-masoori-ponni",
     cups: 1,
@@ -56,9 +57,19 @@
       "themeToggle",
       "loadError",
       "loadErrorMessage",
+      "selectorCard",
+      "selectedGrainThumb",
+      "selectedGrainName",
+      "selectedFavBtn",
+      "selectedGrainMeta",
+      "openGrainPickerBtn",
+      "vesselFilters",
+      "grainPickerModal",
+      "grainPickerBackdrop",
+      "closeGrainPickerBtn",
+      "grainSearchInput",
       "regionFilters",
       "categoryFilters",
-      "vesselFilters",
       "favoritesFilterBtn",
       "favoritesFilterLabel",
       "varietyCount",
@@ -67,10 +78,6 @@
       "emptyStateMessage",
       "resetFiltersBtn",
       "scalerSection",
-      "selectedRegionTag",
-      "selectedCategoryTag",
-      "selectedGrainName",
-      "selectedFavBtn",
       "selectedGrainSubtitle",
       "ratioDisplay",
       "cupMinusBtn",
@@ -92,6 +99,8 @@
       "cookEstimateValue",
       "releaseSpecLabel",
       "releaseTimeValue",
+      "tipsAccordion",
+      "noteSavedBadge",
       "soakNoteText",
       "vesselTipLabel",
       "vesselTipText",
@@ -101,11 +110,8 @@
       "timerSection",
       "timerContextText",
       "wakeLockToggleBtn",
-      "wakeLockLabel",
       "testChimeBtn",
-      "testChimeLabel",
       "muteToggleBtn",
-      "muteLabel",
       "alarmStatusNote",
       "timerLockNotice",
       "timerLockText",
@@ -282,7 +288,7 @@
         return;
       }
       if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-        navigator.vibrate(style === "medium" ? 25 : 15);
+        navigator.vibrate(style === "medium" ? 45 : 30);
       }
     } catch {
       // Haptics are optional
@@ -471,22 +477,23 @@
   }
 
   function renderWakeLockButton() {
-    if (!el.wakeLockToggleBtn || !el.wakeLockLabel) return;
+    if (!el.wakeLockToggleBtn) return;
     if (!isWakeLockSupported()) {
       el.wakeLockToggleBtn.disabled = true;
       el.wakeLockToggleBtn.setAttribute("aria-pressed", "false");
-      el.wakeLockLabel.textContent = "Awake N/A";
+      el.wakeLockToggleBtn.setAttribute("aria-label", "Screen Wake Lock not supported");
       el.wakeLockToggleBtn.title = "Screen Wake Lock is not supported in this browser";
       return;
     }
     el.wakeLockToggleBtn.disabled = false;
     el.wakeLockToggleBtn.setAttribute("aria-pressed", String(state.keepAwake));
-    el.wakeLockLabel.textContent = state.keepAwake ? "Keep awake" : "Awake off";
-    el.wakeLockToggleBtn.title = state.keepAwake
+    const label = state.keepAwake
       ? wakeLockSentinel
         ? "Screen is being kept awake while the timer runs"
-        : "Screen stays awake automatically while a timer runs"
-      : "Allow screen to sleep while a timer runs";
+        : "Keep screen awake while timer runs"
+      : "Allow screen to sleep while timer runs";
+    el.wakeLockToggleBtn.setAttribute("aria-label", label);
+    el.wakeLockToggleBtn.title = label;
   }
 
   async function copyTextToClipboard(text) {
@@ -515,7 +522,51 @@
     }
   }
 
-  /* -------------------- Data Helpers -------------------- */
+  /* -------------------- Data & Thumbnail Helpers -------------------- */
+
+  const FALLBACK_COLORS = [
+    "#E8DFD1",
+    "#F2E2BD",
+    "#ECD8CE",
+    "#DCE6D5",
+    "#E3E6E3",
+    "#F6DDD2"
+  ];
+
+  function getThumbFallbackColor(grain) {
+    const key = grain.id || grain.name || "";
+    let hash = 0;
+    for (let i = 0; i < key.length; i += 1) {
+      hash = (hash * 31 + key.charCodeAt(i)) | 0;
+    }
+    return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+  }
+
+  function populateGrainThumb(container, grain, { lazy = false } = {}) {
+    container.innerHTML = "";
+    const initial = (grain.name || "?").trim().charAt(0).toUpperCase();
+    container.style.backgroundColor = getThumbFallbackColor(grain);
+
+    const showFallback = () => {
+      container.innerHTML = "";
+      container.textContent = initial;
+    };
+
+    if (!grain.image) {
+      showFallback();
+      return;
+    }
+
+    const img = document.createElement("img");
+    img.src = grain.image;
+    img.alt = "";
+    img.decoding = "async";
+    if (lazy) {
+      img.loading = "lazy";
+    }
+    img.addEventListener("error", showFallback, { once: true });
+    container.appendChild(img);
+  }
 
   function isFavorite(grainId) {
     return state.favorites.includes(grainId);
@@ -534,12 +585,18 @@
     renderScaler();
   }
 
-  function getFilteredGrains() {
+  function getFilteredGrains({ ignoreSearch = false } = {}) {
+    const query = ignoreSearch ? "" : state.searchQuery.trim().toLowerCase();
     const filtered = state.data.grains.filter((grain) => {
       const matchRegion = state.region === "all" || grain.region === state.region;
       const matchCategory = state.category === "all" || grain.category === state.category;
       const matchFavorite = !state.favoritesOnly || isFavorite(grain.id);
-      return matchRegion && matchCategory && matchFavorite;
+      if (!matchRegion || !matchCategory || !matchFavorite) return false;
+      if (!query) return true;
+      const haystack = `${grain.name} ${grain.subtitle} ${grain.region} ${getCategoryLabel(
+        grain.category
+      )}`.toLowerCase();
+      return haystack.includes(query);
     });
 
     // Pin favorites at the top while preserving original order within each group
@@ -854,6 +911,34 @@
     }
   }
 
+  /* -------------------- Grain Picker Drawer -------------------- */
+
+  function openGrainPicker() {
+    if (!el.grainPickerModal) return;
+    triggerHaptic("light");
+    el.grainPickerModal.hidden = false;
+    el.openGrainPickerBtn.setAttribute("aria-expanded", "true");
+    document.body.classList.add("drawer-open");
+    renderFilterChips();
+    renderGrainList();
+    // Slight delay lets the sheet render before focusing on desktop
+    if (window.matchMedia && window.matchMedia("(min-width: 600px)").matches) {
+      el.grainSearchInput.focus();
+    } else {
+      el.closeGrainPickerBtn.focus();
+    }
+  }
+
+  function closeGrainPicker({ restoreFocus = true } = {}) {
+    if (!el.grainPickerModal || el.grainPickerModal.hidden) return;
+    el.grainPickerModal.hidden = true;
+    el.openGrainPickerBtn.setAttribute("aria-expanded", "false");
+    document.body.classList.remove("drawer-open");
+    if (restoreFocus && el.openGrainPickerBtn) {
+      el.openGrainPickerBtn.focus();
+    }
+  }
+
   /* -------------------- Rendering -------------------- */
 
   function renderFilterChips() {
@@ -868,10 +953,9 @@
       btn.addEventListener("click", () => {
         triggerHaptic("light");
         state.region = region.id;
-        ensureValidSelectedGrain();
-        syncTimerToSelection(false);
         saveState();
-        renderAll();
+        renderFilterChips();
+        renderGrainList();
       });
       el.regionFilters.appendChild(btn);
     });
@@ -887,15 +971,14 @@
       btn.addEventListener("click", () => {
         triggerHaptic("light");
         state.category = category.id;
-        ensureValidSelectedGrain();
-        syncTimerToSelection(false);
         saveState();
-        renderAll();
+        renderFilterChips();
+        renderGrainList();
       });
       el.categoryFilters.appendChild(btn);
     });
 
-    // Vessel selector
+    // Vessel selector (slim horizontal strip on main screen)
     el.vesselFilters.innerHTML = "";
     state.data.meta.vessels.forEach((vessel) => {
       const btn = document.createElement("button");
@@ -924,11 +1007,12 @@
   }
 
   function ensureValidSelectedGrain() {
-    const filtered = getFilteredGrains();
-    if (filtered.length === 0) return;
-    const stillVisible = filtered.some((g) => g.id === state.grainId);
-    if (!stillVisible) {
+    if (getGrainById(state.grainId)) return;
+    const filtered = getFilteredGrains({ ignoreSearch: true });
+    if (filtered.length > 0) {
       state.grainId = filtered[0].id;
+    } else if (state.data.grains.length > 0) {
+      state.grainId = state.data.grains[0].id;
     }
   }
 
@@ -963,16 +1047,17 @@
     if (filtered.length === 0) {
       el.grainList.hidden = true;
       el.emptyState.hidden = false;
-      el.emptyStateMessage.textContent = state.favoritesOnly
-        ? "No favorite varieties match this filter yet. Tap the star on any variety to pin it here."
-        : "No varieties match this region and category filter.";
-      el.scalerSection.hidden = true;
+      if (state.favoritesOnly && !state.searchQuery.trim()) {
+        el.emptyStateMessage.textContent =
+          "No favorite varieties match this filter yet. Tap the star on any variety to pin it here.";
+      } else {
+        el.emptyStateMessage.textContent = "No varieties match your search or filter.";
+      }
       return;
     }
 
     el.grainList.hidden = false;
     el.emptyState.hidden = true;
-    el.scalerSection.hidden = false;
 
     filtered.forEach((grain) => {
       const vesselData = grain.vessels[state.vessel];
@@ -986,22 +1071,35 @@
       selectBtn.type = "button";
       selectBtn.className = "grain-option-select";
 
+      const thumb = document.createElement("div");
+      thumb.className = "grain-thumb grain-thumb-md";
+      thumb.setAttribute("aria-hidden", "true");
+      populateGrainThumb(thumb, grain, { lazy: true });
+
+      const textWrap = document.createElement("div");
+      textWrap.className = "grain-option-text";
+
+      const topRow = document.createElement("div");
+      topRow.className = "grain-option-top";
+
       const name = document.createElement("span");
       name.className = "grain-option-name";
       name.textContent = grain.name;
-
-      const meta = document.createElement("span");
-      meta.className = "grain-option-meta";
-
-      const regionSpan = document.createElement("span");
-      regionSpan.textContent = `${grain.region} · ${formatShortMinutes(grain.soakMinutes)}`;
 
       const ratioSpan = document.createElement("span");
       ratioSpan.className = "grain-option-ratio";
       ratioSpan.textContent = `1:${formatNumber(vesselData.waterRatio)}`;
 
-      meta.append(regionSpan, ratioSpan);
-      selectBtn.append(name, meta);
+      topRow.append(name, ratioSpan);
+
+      const meta = document.createElement("span");
+      meta.className = "grain-option-meta";
+      meta.textContent = `${grain.region} · ${getCategoryLabel(grain.category)} · ${formatShortMinutes(
+        grain.soakMinutes
+      )} soak`;
+
+      textWrap.append(topRow, meta);
+      selectBtn.append(thumb, textWrap);
 
       selectBtn.addEventListener("click", () => {
         triggerHaptic("light");
@@ -1009,6 +1107,7 @@
         syncTimerToSelection(false);
         saveState();
         renderAll();
+        closeGrainPicker();
       });
 
       const starBtn = document.createElement("button");
@@ -1020,7 +1119,7 @@
         starred ? `Remove ${grain.name} from favorites` : `Add ${grain.name} to favorites`
       );
       starBtn.title = starred ? "Remove from favorites" : "Add to favorites";
-      starBtn.appendChild(createStarSvg(15));
+      starBtn.appendChild(createStarSvg(16));
       starBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         toggleFavorite(grain.id);
@@ -1080,9 +1179,9 @@
     const cupStandard = getCupStandard(state.cupStandardId);
     const starred = isFavorite(grain.id);
 
-    el.selectedRegionTag.textContent = grain.region;
-    el.selectedCategoryTag.textContent = getCategoryLabel(grain.category);
+    populateGrainThumb(el.selectedGrainThumb, grain, { lazy: false });
     el.selectedGrainName.textContent = grain.name;
+    el.selectedGrainMeta.textContent = `${grain.region} · ${getCategoryLabel(grain.category)} · ${vesselMeta.label}`;
     el.selectedFavBtn.setAttribute("aria-pressed", String(starred));
     el.selectedFavBtn.setAttribute(
       "aria-label",
@@ -1105,20 +1204,20 @@
     el.grainCupsValue.textContent = formatNumber(state.cups);
     el.grainUnitLabel.textContent = formatCupUnit(state.cups);
     el.grainGramsValue.textContent = grainGrams.toLocaleString();
-    el.cupStandardNote.textContent = `${cupStandard.label} cup`;
+    el.cupStandardNote.textContent = cupStandard.label;
 
     el.soakTimeValue.textContent = formatShortMinutes(grain.soakMinutes);
-    el.cookSpecLabel.textContent = vesselMeta.stageLabels[1];
-    el.cookEstimateValue.textContent = vesselData.whistles
-      ? `${vesselData.whistles} · ~${vesselData.cookMinutes} min`
-      : `~${vesselData.cookMinutes} min`;
+    el.cookSpecLabel.textContent = "Cook";
+    el.cookEstimateValue.textContent = `~${vesselData.cookMinutes} min`;
 
-    el.releaseSpecLabel.textContent = vesselMeta.stageLabels[2];
+    el.releaseSpecLabel.textContent = "Release";
     el.releaseTimeValue.textContent = formatShortMinutes(vesselData.naturalReleaseMinutes);
 
     el.soakNoteText.textContent = grain.soakNote;
     el.vesselTipLabel.textContent = `${vesselMeta.label} tip:`;
-    el.vesselTipText.textContent = vesselData.tip;
+    el.vesselTipText.textContent = vesselData.whistles
+      ? `${vesselData.whistles}. ${vesselData.tip}`
+      : vesselData.tip;
     el.textureNoteText.textContent = grain.textureNote;
 
     // Personal quick note (avoid clobbering while user is actively typing for the same grain)
@@ -1126,6 +1225,7 @@
     if (el.personalNoteInput.value !== savedNote) {
       el.personalNoteInput.value = savedNote;
     }
+    el.noteSavedBadge.hidden = savedNote.trim().length === 0;
     el.personalNoteStatus.textContent = savedNote ? "Saved locally" : "Optional · saved locally";
   }
 
@@ -1138,10 +1238,14 @@
     const durations = getStageDurationsMs(timerGrain, timerVesselId);
     const selectedGrain = getGrainById(state.grainId);
 
-    // Header toggles
+    // Header icon toggles
     renderWakeLockButton();
     el.muteToggleBtn.setAttribute("aria-pressed", String(state.muted));
-    el.muteLabel.textContent = state.muted ? "Muted" : "Chime on";
+    el.muteToggleBtn.setAttribute(
+      "aria-label",
+      state.muted ? "Unmute stage-completion chime" : "Mute stage-completion chime"
+    );
+    el.muteToggleBtn.title = state.muted ? "Muted — tap to enable chime" : "Chime on — tap to mute";
 
     // Context line
     el.timerContextText.textContent = `${timerGrain.name} · ${timerVessel.fullLabel}`;
@@ -1310,10 +1414,10 @@
     copyTextToClipboard(lines.join("\n")).then((ok) => {
       window.clearTimeout(copyFeedbackTimeoutId);
       el.copyRatioBtn.dataset.copied = ok ? "true" : "false";
-      el.copyRatioLabel.textContent = ok ? "Copied!" : "Copy failed";
+      el.copyRatioLabel.textContent = ok ? "Copied!" : "Failed";
       copyFeedbackTimeoutId = window.setTimeout(() => {
         delete el.copyRatioBtn.dataset.copied;
-        el.copyRatioLabel.textContent = "Copy ratio";
+        el.copyRatioLabel.textContent = "Copy";
       }, 1800);
     });
   }
@@ -1358,20 +1462,17 @@
     window.clearTimeout(testChimeTimeoutId);
     if (state.muted && !notifSent) {
       el.testChimeBtn.dataset.feedback = "muted";
-      el.testChimeLabel.textContent = "Muted";
-      showAlarmStatus("Chime is muted — tap Chime on to hear the test sound.", 3500);
+      showAlarmStatus("Chime is muted — tap speaker icon to hear the test sound.", 3500);
     } else if (notifSent) {
       el.testChimeBtn.dataset.feedback = "ok";
-      el.testChimeLabel.textContent = "Sent!";
       showAlarmStatus("Test chime played & Android notification scheduled (1s).", 4000);
     } else {
       el.testChimeBtn.dataset.feedback = "ok";
-      el.testChimeLabel.textContent = "Played!";
+      showAlarmStatus("Test chime played.", 2500);
     }
 
     testChimeTimeoutId = window.setTimeout(() => {
       delete el.testChimeBtn.dataset.feedback;
-      el.testChimeLabel.textContent = "Test chime";
     }, 1800);
   }
 
@@ -1383,13 +1484,26 @@
       toggleTheme();
     });
 
+    el.openGrainPickerBtn.addEventListener("click", openGrainPicker);
+    el.closeGrainPickerBtn.addEventListener("click", () => closeGrainPicker());
+    el.grainPickerBackdrop.addEventListener("click", () => closeGrainPicker());
+
+    el.grainSearchInput.addEventListener("input", () => {
+      state.searchQuery = el.grainSearchInput.value;
+      renderGrainList();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && el.grainPickerModal && !el.grainPickerModal.hidden) {
+        closeGrainPicker();
+      }
+    });
+
     el.favoritesFilterBtn.addEventListener("click", () => {
       triggerHaptic("light");
       state.favoritesOnly = !state.favoritesOnly;
-      ensureValidSelectedGrain();
-      syncTimerToSelection(false);
       saveState();
-      renderAll();
+      renderGrainList();
     });
 
     el.selectedFavBtn.addEventListener("click", () => {
@@ -1401,10 +1515,11 @@
       state.region = "all";
       state.category = "all";
       state.favoritesOnly = false;
-      ensureValidSelectedGrain();
-      syncTimerToSelection(false);
+      state.searchQuery = "";
+      el.grainSearchInput.value = "";
       saveState();
-      renderAll();
+      renderFilterChips();
+      renderGrainList();
     });
 
     el.cupMinusBtn.addEventListener("click", () => {
@@ -1435,17 +1550,20 @@
       const grain = getGrainById(state.grainId);
       if (!grain) return;
       const value = el.personalNoteInput.value.slice(0, 300);
-      if (value.trim().length > 0) {
+      const hasContent = value.trim().length > 0;
+      if (hasContent) {
         state.notes[grain.id] = value;
       } else {
         delete state.notes[grain.id];
       }
+      el.noteSavedBadge.hidden = !hasContent;
       saveState();
       window.clearTimeout(noteStatusTimeoutId);
-      el.personalNoteStatus.textContent = value.trim().length > 0 ? "Saved" : "Cleared";
+      el.personalNoteStatus.textContent = hasContent ? "Saved" : "Cleared";
       noteStatusTimeoutId = window.setTimeout(() => {
-        el.personalNoteStatus.textContent =
-          value.trim().length > 0 ? "Saved locally" : "Optional · saved locally";
+        el.personalNoteStatus.textContent = hasContent
+          ? "Saved locally"
+          : "Optional · saved locally";
       }, 1200);
     });
 
@@ -1529,6 +1647,7 @@
       renderAll();
     } catch (err) {
       el.loadError.hidden = false;
+      el.selectorCard.hidden = true;
       el.scalerSection.hidden = true;
       el.timerSection.hidden = true;
       if (window.location.protocol === "file:") {
