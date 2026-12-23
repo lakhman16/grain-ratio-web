@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -21,6 +22,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "LiveTimer")
 public class LiveTimerPlugin extends Plugin {
+    private static final String TAG = "LiveTimer";
     private static final String LEGACY_CHANNEL_ID = "grainratio-live-timer";
     private static final String CHANNEL_ID = "grainratio-live-timer-v2";
     private static final String CHANNEL_NAME = "Live Stage Countdown";
@@ -36,79 +38,98 @@ public class LiveTimerPlugin extends Plugin {
 
     @PluginMethod
     public void start(PluginCall call) {
-        Context context = getContext();
-        String title = call.getString("title", "GrainRatio Timer");
-        String body = call.getString("body", "Tap to return to timer");
-        Double endTimeDouble = call.getDouble("endTimeMs");
-
-        if (endTimeDouble == null || Double.isNaN(endTimeDouble) || Double.isInfinite(endTimeDouble)) {
-            call.reject("endTimeMs is required and must be a finite epoch timestamp in milliseconds.");
-            return;
-        }
-
-        long endTimeMs = Math.round(endTimeDouble);
-        if (endTimeMs <= System.currentTimeMillis()) {
-            cancelNotification(context);
-            JSObject result = new JSObject();
-            result.put("started", false);
-            result.put("reason", "expired");
-            call.resolve(result);
-            return;
-        }
-
-        ensureChannel(context);
-
-        if (!hasNotificationPermission(context)) {
-            JSObject result = new JSObject();
-            result.put("started", false);
-            result.put("reason", "permission_denied");
-            call.resolve(result);
-            return;
-        }
-
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setSilent(true)
-                .setAutoCancel(false)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-                .setWhen(endTimeMs)
-                .setShowWhen(true)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
-
-        PendingIntent contentIntent = createLaunchIntent(context);
-        if (contentIntent != null) {
-            builder.setContentIntent(contentIntent);
-        }
-
         try {
+            Context context = getContext();
+            if (context == null) {
+                call.reject("LiveTimer error: Android context is unavailable.");
+                return;
+            }
+
+            String title = call.getString("title", "GrainRatio Timer");
+            String body = call.getString("body", "Tap to return to timer");
+
+            JSObject data = call.getData();
+            double rawEndTime = data != null ? data.optDouble("endTimeMs", 0) : 0;
+            if (Double.isNaN(rawEndTime) || Double.isInfinite(rawEndTime) || rawEndTime <= 0) {
+                String msg = "endTimeMs is required and must be a positive epoch timestamp in milliseconds.";
+                Log.e(TAG, msg + " Received: " + rawEndTime);
+                call.reject("LiveTimer error: " + msg);
+                return;
+            }
+
+            long endTimeMs = Math.round(rawEndTime);
+            if (endTimeMs <= 0) {
+                String msg = "endTimeMs must be greater than 0.";
+                Log.e(TAG, msg + " Received: " + endTimeMs);
+                call.reject("LiveTimer error: " + msg);
+                return;
+            }
+
+            if (endTimeMs <= System.currentTimeMillis()) {
+                cancelNotification(context);
+                JSObject result = new JSObject();
+                result.put("started", false);
+                result.put("reason", "expired");
+                call.resolve(result);
+                return;
+            }
+
+            ensureChannel(context);
+
+            if (!hasNotificationPermission(context)) {
+                Log.w(TAG, "Notification permission not granted; skipping live timer notification.");
+                JSObject result = new JSObject();
+                result.put("started", false);
+                result.put("reason", "permission_denied");
+                call.resolve(result);
+                return;
+            }
+
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true)
+                    .setSilent(true)
+                    .setAutoCancel(false)
+                    .setUsesChronometer(true)
+                    .setChronometerCountDown(true)
+                    .setWhen(endTimeMs)
+                    .setShowWhen(true)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+
+            PendingIntent contentIntent = createLaunchIntent(context);
+            if (contentIntent != null) {
+                builder.setContentIntent(contentIntent);
+            }
+
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build());
             JSObject result = new JSObject();
             result.put("started", true);
             result.put("notificationId", NOTIFICATION_ID);
             call.resolve(result);
-        } catch (SecurityException ex) {
-            JSObject result = new JSObject();
-            result.put("started", false);
-            result.put("reason", "security_exception");
-            call.resolve(result);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to post live timer notification", e);
+            call.reject("LiveTimer error: " + e.getMessage(), e);
         }
     }
 
     @PluginMethod
     public void stop(PluginCall call) {
-        cancelNotification(getContext());
-        call.resolve();
+        try {
+            cancelNotification(getContext());
+            call.resolve();
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to cancel live timer notification", e);
+            call.reject("LiveTimer error: " + e.getMessage(), e);
+        }
     }
 
     private void ensureChannel(Context context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return;
         }
         NotificationManager manager =
@@ -154,15 +175,22 @@ public class LiveTimerPlugin extends Plugin {
                         | Intent.FLAG_ACTIVITY_CLEAR_TOP
                         | Intent.FLAG_ACTIVITY_NEW_TASK
         );
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
         return PendingIntent.getActivity(
                 context,
                 NOTIFICATION_ID,
                 launchIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                flags
         );
     }
 
     private void cancelNotification(Context context) {
+        if (context == null) {
+            return;
+        }
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID);
     }
 }

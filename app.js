@@ -306,14 +306,19 @@
   function startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex) {
     const plugin = getLiveTimerPlugin();
     if (!plugin || typeof plugin.start !== "function" || !grain || !vessel) return;
-    if (!endTimeMs || endTimeMs <= Date.now()) return;
+    const roundedEndTimeMs = Math.round(endTimeMs);
+    if (!roundedEndTimeMs || !Number.isFinite(roundedEndTimeMs) || roundedEndTimeMs <= Date.now()) {
+      return;
+    }
     const stageLabel = vessel.stageLabels[stageIndex] || "Stage";
     const title = `${grain.name} · ${stageLabel}`;
     const body = `${vessel.label} · Tap to return to timer`;
     try {
-      Promise.resolve(plugin.start({ title, body, endTimeMs })).catch(() => {});
-    } catch {
-      // Live countdown notification is optional
+      Promise.resolve(plugin.start({ title, body, endTimeMs: roundedEndTimeMs })).catch((err) => {
+        console.error("LiveTimer start failed:", err);
+      });
+    } catch (err) {
+      console.error("LiveTimer start failed:", err);
     }
   }
 
@@ -321,9 +326,11 @@
     const plugin = getLiveTimerPlugin();
     if (!plugin || typeof plugin.stop !== "function") return;
     try {
-      Promise.resolve(plugin.stop()).catch(() => {});
-    } catch {
-      // Live countdown notification is optional
+      Promise.resolve(plugin.stop()).catch((err) => {
+        console.error("LiveTimer stop failed:", err);
+      });
+    } catch (err) {
+      console.error("LiveTimer stop failed:", err);
     }
   }
 
