@@ -5,9 +5,11 @@
   const CUP_PRESETS = [0.5, 1, 1.5, 2, 3];
   const RING_RADIUS = 80;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-  const NOTIF_CHANNEL_ID = "grainratio-timer-v2";
+  const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
   const TIMER_NOTIF_ID = 1001;
   const TEST_NOTIF_ID = 1002;
+  const ALARM_REPEAT_MS = 2000;
+  const SKIP_CONFIRM_MS = 3500;
 
   const state = {
     data: null,
@@ -34,11 +36,15 @@
       endTimeMs: null,
       completedStages: [false, false, false],
       awaitingNext: false, // True when a stage ended and waits for user tap
-      allDone: false
+      allDone: false,
+      alarmRinging: false // True while continuous repeating alarm is active
     }
   };
 
   let timerIntervalId = null;
+  let alarmIntervalId = null;
+  let skipConfirmPending = false;
+  let skipConfirmTimeoutId = null;
   let audioCtx = null;
   let wakeLockSentinel = null;
   let wakeLockSeq = 0;
@@ -46,6 +52,7 @@
   let notifScheduleSeq = 0;
   let notifPermissionDenied = false;
   let alarmStatusTimeoutId = null;
+  let testAlarmFeedbackTimeoutId = null;
   let copyFeedbackTimeoutId = null;
   let testChimeTimeoutId = null;
   let noteStatusTimeoutId = null;
@@ -107,11 +114,18 @@
       "textureNoteText",
       "personalNoteInput",
       "personalNoteStatus",
+      "testChimeBtn",
+      "testAlarmFeedback",
       "timerSection",
       "timerContextText",
       "wakeLockToggleBtn",
-      "testChimeBtn",
       "muteToggleBtn",
+      "muteToggleLabel",
+      "alarmBanner",
+      "alarmBannerTitle",
+      "alarmBannerSubtitle",
+      "alarmPrimaryBtn",
+      "alarmDismissOnlyBtn",
       "alarmStatusNote",
       "timerLockNotice",
       "timerLockText",
@@ -169,7 +183,8 @@
           ...saved.timer,
           completedStages: Array.isArray(saved.timer.completedStages)
             ? saved.timer.completedStages.slice(0, 3)
-            : [false, false, false]
+            : [false, false, false],
+          alarmRinging: Boolean(saved.timer.alarmRinging)
         };
       }
     } catch {
@@ -312,6 +327,23 @@
     }
   }
 
+  function showTestAlarmFeedback(message, autoHideMs = 4500) {
+    if (!el.testAlarmFeedback) return;
+    window.clearTimeout(testAlarmFeedbackTimeoutId);
+    if (!message) {
+      el.testAlarmFeedback.hidden = true;
+      el.testAlarmFeedback.textContent = "";
+      return;
+    }
+    el.testAlarmFeedback.textContent = message;
+    el.testAlarmFeedback.hidden = false;
+    if (autoHideMs > 0) {
+      testAlarmFeedbackTimeoutId = window.setTimeout(() => {
+        el.testAlarmFeedback.hidden = true;
+      }, autoHideMs);
+    }
+  }
+
   async function ensureNotificationChannel() {
     const plugin = getLocalNotificationsPlugin();
     if (!plugin || notifChannelReady) return Boolean(plugin);
@@ -326,6 +358,7 @@
         description: "Alerts when a soak, cook, or rest stage completes.",
         importance: 5,
         visibility: 1,
+        sound: "default",
         vibration: true,
         lights: true
       });
@@ -351,7 +384,7 @@
       notifPermissionDenied = !granted;
       if (!granted && allowPrompt) {
         showAlarmStatus(
-          "Notification permission denied — timer will use in-app chime while open.",
+          "Notification permission denied — timer will use in-app repeating alarm while open.",
           5500
         );
       }
@@ -392,14 +425,10 @@
 
     const stageLabel = vessel.stageLabels[stageIndex] || "Stage";
     const nextLabel = stageIndex < 2 ? vessel.stageLabels[stageIndex + 1] : null;
-    const title = nextLabel
-      ? `GrainRatio · ${stageLabel} done`
-      : `GrainRatio · All stages done`;
+    const title = `${grain.name}: ${stageLabel} complete`;
     const body = nextLabel
-      ? `${grain.name}: ${
-          stageIndex === 0 ? "drain & prepare to" : "turn off heat & start"
-        } ${nextLabel.toLowerCase()}.`
-      : `${grain.name} is ready — fluff gently and serve.`;
+      ? `Tap to continue to ${nextLabel}`
+      : "All stages done — tap to dismiss & fluff gently.";
 
     try {
       await plugin.cancel({ notifications: [{ id: TIMER_NOTIF_ID }] }).catch(() => {});
@@ -411,6 +440,7 @@
             title,
             body,
             channelId: NOTIF_CHANNEL_ID,
+            sound: "default",
             schedule: {
               at: new Date(endTimeMs),
               allowWhileIdle: true
@@ -525,12 +555,12 @@
   /* -------------------- Data & Thumbnail Helpers -------------------- */
 
   const FALLBACK_COLORS = [
-    "#E8DFD1",
-    "#F2E2BD",
-    "#ECD8CE",
-    "#DCE6D5",
-    "#E3E6E3",
-    "#F6DDD2"
+    "#E4ECE5",
+    "#DAE8DD",
+    "#E8EFEA",
+    "#DCE6DF",
+    "#E3E9E6",
+    "#D4E3D7"
   ];
 
   function getThumbFallbackColor(grain) {
@@ -700,6 +730,87 @@
     return false;
   }
 
+  function playAlarmPulse() {
+    if (state.muted) return;
+    playChime();
+    triggerHaptic("light");
+  }
+
+  function startAlarmLoop() {
+    stopAlarmLoop();
+    if (!state.timer.alarmRinging) return;
+    if (!state.muted) {
+      playAlarmPulse();
+    }
+    alarmIntervalId = window.setInterval(() => {
+      if (!state.timer.alarmRinging) {
+        stopAlarmLoop();
+        return;
+      }
+      if (!state.muted) {
+        playAlarmPulse();
+      }
+    }, ALARM_REPEAT_MS);
+  }
+
+  function stopAlarmLoop() {
+    if (alarmIntervalId !== null) {
+      window.clearInterval(alarmIntervalId);
+      alarmIntervalId = null;
+    }
+  }
+
+  function clearSkipConfirmation() {
+    if (skipConfirmTimeoutId !== null) {
+      window.clearTimeout(skipConfirmTimeoutId);
+      skipConfirmTimeoutId = null;
+    }
+    if (skipConfirmPending) {
+      skipConfirmPending = false;
+    }
+    if (el.timerSkipBtn) {
+      el.timerSkipBtn.textContent = "Skip Stage";
+      delete el.timerSkipBtn.dataset.confirming;
+    }
+  }
+
+  function dismissAlarm({ startNext = false } = {}) {
+    unlockAudio();
+    triggerHaptic("light");
+    stopAlarmLoop();
+    cancelTimerNotification();
+    clearSkipConfirmation();
+
+    const t = state.timer;
+    t.alarmRinging = false;
+
+    if (startNext && t.awaitingNext && t.stageIndex < 2) {
+      const grain = getGrainById(t.grainId || state.grainId);
+      if (!grain) return;
+      const vesselId = t.vessel || state.vessel;
+      const vessel = getVesselMeta(vesselId);
+      const durations = getStageDurationsMs(grain, vesselId);
+      const nextIndex = Math.min(2, t.stageIndex + 1);
+      t.stageIndex = nextIndex;
+      t.durationMs = durations[nextIndex];
+      t.remainingMs = durations[nextIndex];
+      t.awaitingNext = false;
+      t.running = true;
+      t.endTimeMs = Date.now() + t.remainingMs;
+      saveState();
+      startTimerLoop();
+      syncWakeLock();
+      scheduleTimerNotification(t.endTimeMs, grain, vessel, nextIndex, {
+        allowPrompt: !notifPermissionDenied
+      });
+      renderTimer();
+      return;
+    }
+
+    saveState();
+    renderTimer();
+  }
+
   function syncTimerToSelection(force = false) {
     const grain = getGrainById(state.grainId);
     if (!grain) return;
@@ -709,6 +820,8 @@
     }
 
     stopTimerLoop();
+    stopAlarmLoop();
+    clearSkipConfirmation();
     cancelTimerNotification();
     const durations = getStageDurationsMs(grain, state.vessel);
     state.timer = {
@@ -721,7 +834,8 @@
       endTimeMs: null,
       completedStages: [false, false, false],
       awaitingNext: false,
-      allDone: false
+      allDone: false,
+      alarmRinging: false
     };
     saveState();
     syncWakeLock();
@@ -755,8 +869,9 @@
     }
   }
 
-  function handleStageComplete(withChime = false) {
+  function handleStageComplete(withAlarm = false) {
     stopTimerLoop();
+    clearSkipConfirmation();
     cancelTimerNotification();
     const t = state.timer;
     t.running = false;
@@ -773,9 +888,12 @@
       t.allDone = true;
     }
 
-    if (withChime) {
-      playChime();
-      triggerHaptic("light");
+    if (withAlarm) {
+      t.alarmRinging = true;
+      startAlarmLoop();
+    } else {
+      t.alarmRinging = false;
+      stopAlarmLoop();
     }
     saveState();
     syncWakeLock();
@@ -785,6 +903,7 @@
   function handleTimerPrimaryAction() {
     unlockAudio();
     triggerHaptic("light");
+    clearSkipConfirmation();
     const t = state.timer;
     const grain = getGrainById(t.grainId || state.grainId);
     if (!grain) return;
@@ -793,26 +912,17 @@
     const durations = getStageDurationsMs(grain, vesselId);
 
     if (t.allDone) {
+      if (t.alarmRinging) {
+        dismissAlarm({ startNext: false });
+        return;
+      }
       syncTimerToSelection(true);
       renderTimer();
       return;
     }
 
     if (t.awaitingNext) {
-      const nextIndex = Math.min(2, t.stageIndex + 1);
-      t.stageIndex = nextIndex;
-      t.durationMs = durations[nextIndex];
-      t.remainingMs = durations[nextIndex];
-      t.awaitingNext = false;
-      t.running = true;
-      t.endTimeMs = Date.now() + t.remainingMs;
-      saveState();
-      startTimerLoop();
-      syncWakeLock();
-      scheduleTimerNotification(t.endTimeMs, grain, vessel, nextIndex, {
-        allowPrompt: !notifPermissionDenied
-      });
-      renderTimer();
+      dismissAlarm({ startNext: true });
       return;
     }
 
@@ -849,11 +959,14 @@
     const durations = getStageDurationsMs(grain, vesselId);
 
     stopTimerLoop();
+    stopAlarmLoop();
+    clearSkipConfirmation();
     cancelTimerNotification();
     t.running = false;
     t.endTimeMs = null;
     t.awaitingNext = false;
     t.allDone = false;
+    t.alarmRinging = false;
     t.stageIndex = index;
     t.durationMs = durations[index];
     t.remainingMs = durations[index];
@@ -869,6 +982,22 @@
   function handleSkipStage() {
     const t = state.timer;
     if (t.allDone) return;
+
+    if (!skipConfirmPending) {
+      triggerHaptic("light");
+      skipConfirmPending = true;
+      if (el.timerSkipBtn) {
+        el.timerSkipBtn.textContent = "Confirm?";
+        el.timerSkipBtn.dataset.confirming = "true";
+      }
+      window.clearTimeout(skipConfirmTimeoutId);
+      skipConfirmTimeoutId = window.setTimeout(() => {
+        clearSkipConfirmation();
+      }, SKIP_CONFIRM_MS);
+      return;
+    }
+
+    clearSkipConfirmation();
     const target = t.awaitingNext ? Math.min(2, t.stageIndex + 1) : t.stageIndex + 1;
     if (target <= 2) {
       jumpToStage(target);
@@ -895,7 +1024,7 @@
     if (t.running && t.endTimeMs !== null) {
       const remaining = t.endTimeMs - Date.now();
       if (remaining <= 0) {
-        handleStageComplete(false);
+        handleStageComplete(true);
       } else {
         t.remainingMs = remaining;
         startTimerLoop();
@@ -908,6 +1037,8 @@
           { allowPrompt: false }
         );
       }
+    } else if (t.alarmRinging) {
+      startAlarmLoop();
     }
   }
 
@@ -1238,14 +1369,17 @@
     const durations = getStageDurationsMs(timerGrain, timerVesselId);
     const selectedGrain = getGrainById(state.grainId);
 
-    // Header icon toggles
+    // Header pill toggles
     renderWakeLockButton();
     el.muteToggleBtn.setAttribute("aria-pressed", String(state.muted));
     el.muteToggleBtn.setAttribute(
       "aria-label",
-      state.muted ? "Unmute stage-completion chime" : "Mute stage-completion chime"
+      state.muted ? "Turn alarm on" : "Turn alarm off"
     );
-    el.muteToggleBtn.title = state.muted ? "Muted — tap to enable chime" : "Chime on — tap to mute";
+    el.muteToggleBtn.title = state.muted ? "Alarm off — tap to turn on" : "Alarm on — tap to mute";
+    if (el.muteToggleLabel) {
+      el.muteToggleLabel.textContent = state.muted ? "Alarm off" : "Alarm on";
+    }
 
     // Context line
     el.timerContextText.textContent = `${timerGrain.name} · ${timerVessel.fullLabel}`;
@@ -1263,16 +1397,47 @@
       el.timerLockNotice.hidden = true;
     }
 
-    // 3-stage pipeline tabs
+    // Continuous alarm banner
+    const currentLabel = timerVessel.stageLabels[t.stageIndex];
+    const nextLabel = t.stageIndex < 2 ? timerVessel.stageLabels[t.stageIndex + 1] : null;
+    if (el.alarmBanner) {
+      if (t.alarmRinging) {
+        el.alarmBanner.hidden = false;
+        if (t.allDone) {
+          el.alarmBannerTitle.textContent = `${timerGrain.name}: ${currentLabel} complete!`;
+          el.alarmBannerSubtitle.textContent = state.muted
+            ? "All stages complete (sound muted). Tap below to dismiss."
+            : "Alarm ringing — tap below to silence and fluff gently.";
+          el.alarmPrimaryBtn.textContent = "Dismiss Alarm";
+          el.alarmDismissOnlyBtn.hidden = true;
+        } else {
+          el.alarmBannerTitle.textContent = `${timerGrain.name}: ${currentLabel} complete!`;
+          el.alarmBannerSubtitle.textContent = state.muted
+            ? `Sound muted — ready to continue to ${nextLabel}.`
+            : `Alarm ringing — ${
+                t.stageIndex === 0
+                  ? "drain & seal pot"
+                  : "turn off heat / prepare to rest"
+              }, then continue to ${nextLabel}.`;
+          el.alarmPrimaryBtn.textContent = `Dismiss Alarm / Start ${nextLabel}`;
+          el.alarmDismissOnlyBtn.hidden = false;
+        }
+      } else {
+        el.alarmBanner.hidden = true;
+      }
+    }
+
+    // 3-stage pipeline progress indicators (read-only)
     el.stageStepper.innerHTML = "";
     timerVessel.stageLabels.forEach((label, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "stage-tab";
-      btn.setAttribute("role", "tab");
-      btn.setAttribute("aria-selected", String(!t.allDone && idx === t.stageIndex));
+      const card = document.createElement("div");
+      card.className = "stage-tab";
+      card.setAttribute("role", "listitem");
       if (t.completedStages[idx]) {
-        btn.dataset.status = "completed";
+        card.dataset.status = "completed";
+      } else if (!t.allDone && idx === t.stageIndex) {
+        card.dataset.status = "active";
+        card.setAttribute("aria-current", "step");
       }
 
       const stepEl = document.createElement("span");
@@ -1287,25 +1452,27 @@
       timeEl.className = "stage-tab-time";
       timeEl.textContent = formatShortMinutes(Math.round(durations[idx] / 60000));
 
-      btn.append(stepEl, nameEl, timeEl);
-      btn.addEventListener("click", () => {
-        jumpToStage(idx);
-      });
-      el.stageStepper.appendChild(btn);
+      card.append(stepEl, nameEl, timeEl);
+      el.stageStepper.appendChild(card);
     });
 
     updateTimerDisplay();
 
     // Primary button, skip button & hint message
-    const currentLabel = timerVessel.stageLabels[t.stageIndex];
-    const nextLabel = t.stageIndex < 2 ? timerVessel.stageLabels[t.stageIndex + 1] : null;
-
     el.timerPrimaryBtn.removeAttribute("data-state");
     el.stageHintText.removeAttribute("data-highlight");
     el.timerSkipBtn.disabled = false;
 
+    if (skipConfirmPending && !t.allDone) {
+      el.timerSkipBtn.textContent = "Confirm?";
+      el.timerSkipBtn.dataset.confirming = "true";
+    } else {
+      el.timerSkipBtn.textContent = "Skip Stage";
+      delete el.timerSkipBtn.dataset.confirming;
+    }
+
     if (t.allDone) {
-      el.timerPrimaryBtn.textContent = "Start Over";
+      el.timerPrimaryBtn.textContent = t.alarmRinging ? "Dismiss Alarm" : "Start Over";
       el.timerPrimaryBtn.dataset.state = "ready-next";
       el.timerSkipBtn.disabled = true;
       el.stageHintText.textContent = `All 3 stages complete for ${timerGrain.name}. Fluff gently and serve.`;
@@ -1345,18 +1512,21 @@
 
     const isCompleteState = t.allDone || t.awaitingNext;
     el.progressRingFill.dataset.complete = String(isCompleteState);
+    el.progressRingFill.dataset.alarm = String(Boolean(t.alarmRinging));
     el.activeStageLabel.dataset.complete = String(isCompleteState);
 
     if (t.allDone) {
       el.activeStageLabel.textContent = "Complete";
       el.timerDigits.textContent = "00:00";
-      el.timerSubStatus.textContent = "Ready to fluff & serve";
+      el.timerSubStatus.textContent = t.alarmRinging
+        ? "Alarm ringing · tap dismiss"
+        : "Ready to fluff & serve";
     } else if (t.awaitingNext) {
       el.activeStageLabel.textContent = `${timerVessel.stageLabels[t.stageIndex]} Done`;
       el.timerDigits.textContent = "00:00";
-      el.timerSubStatus.textContent = `Paused · tap to start ${
-        timerVessel.stageLabels[t.stageIndex + 1]
-      }`;
+      el.timerSubStatus.textContent = t.alarmRinging
+        ? `Alarm ringing · start ${timerVessel.stageLabels[t.stageIndex + 1]}`
+        : `Paused · tap to start ${timerVessel.stageLabels[t.stageIndex + 1]}`;
     } else {
       el.activeStageLabel.textContent = `Stage ${t.stageIndex + 1} · ${
         timerVessel.stageLabels[t.stageIndex]
@@ -1442,9 +1612,10 @@
                 id: TEST_NOTIF_ID,
                 title: "GrainRatio · Test Alarm",
                 body: state.muted
-                  ? "Notification alert working (in-app chime is muted)."
+                  ? "Notification alert working (in-app alarm is muted)."
                   : "Sound, vibration, and timer notifications are working!",
                 channelId: NOTIF_CHANNEL_ID,
+                sound: "default",
                 schedule: {
                   at: new Date(Date.now() + 1000),
                   allowWhileIdle: true
@@ -1462,13 +1633,13 @@
     window.clearTimeout(testChimeTimeoutId);
     if (state.muted && !notifSent) {
       el.testChimeBtn.dataset.feedback = "muted";
-      showAlarmStatus("Chime is muted — tap speaker icon to hear the test sound.", 3500);
+      showTestAlarmFeedback("Alarm is off — tap 'Alarm off' in the timer header to hear the test sound.", 4000);
     } else if (notifSent) {
       el.testChimeBtn.dataset.feedback = "ok";
-      showAlarmStatus("Test chime played & Android notification scheduled (1s).", 4000);
+      showTestAlarmFeedback("Test chime played & Android notification scheduled (1s).", 4000);
     } else {
       el.testChimeBtn.dataset.feedback = "ok";
-      showAlarmStatus("Test chime played.", 2500);
+      showTestAlarmFeedback("Test chime played.", 2800);
     }
 
     testChimeTimeoutId = window.setTimeout(() => {
@@ -1582,7 +1753,11 @@
       state.muted = !state.muted;
       saveState();
       if (state.muted) {
+        stopAlarmLoop();
         cancelTimerNotification();
+      } else if (state.timer.alarmRinging) {
+        unlockAudio();
+        startAlarmLoop();
       } else if (state.timer.running && state.timer.endTimeMs !== null) {
         scheduleTimerNotification(
           state.timer.endTimeMs,
@@ -1594,6 +1769,19 @@
       }
       renderTimer();
     });
+
+    if (el.alarmPrimaryBtn) {
+      el.alarmPrimaryBtn.addEventListener("click", () => {
+        const shouldStartNext = Boolean(state.timer.awaitingNext && !state.timer.allDone);
+        dismissAlarm({ startNext: shouldStartNext });
+      });
+    }
+
+    if (el.alarmDismissOnlyBtn) {
+      el.alarmDismissOnlyBtn.addEventListener("click", () => {
+        dismissAlarm({ startNext: false });
+      });
+    }
 
     el.syncTimerBtn.addEventListener("click", () => {
       triggerHaptic("light");
@@ -1614,6 +1802,26 @@
     });
   }
 
+  function registerNotificationListeners() {
+    const plugin = getLocalNotificationsPlugin();
+    if (!plugin || typeof plugin.addListener !== "function") return;
+    try {
+      plugin.addListener("localNotificationActionPerformed", (action) => {
+        const notifId = action && action.notification && action.notification.id;
+        if (notifId === TIMER_NOTIF_ID) {
+          if (state.timer.running && state.timer.endTimeMs !== null) {
+            tickTimer();
+          }
+          if (el.timerSection && typeof el.timerSection.scrollIntoView === "function") {
+            el.timerSection.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }
+      });
+    } catch {
+      // Ignore if listener registration is unsupported
+    }
+  }
+
   /* -------------------- Boot -------------------- */
 
   async function init() {
@@ -1623,6 +1831,7 @@
     bindEvents();
     renderWakeLockButton();
     ensureNotificationChannel();
+    registerNotificationListeners();
 
     try {
       const response = await fetch("./data/grains.json", { cache: "no-store" });
