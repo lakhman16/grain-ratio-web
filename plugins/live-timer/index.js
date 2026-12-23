@@ -10,6 +10,19 @@ module.exports = {
     async stop(_options) {
       return;
     },
+    async getNativeState() {
+      return {
+        state: "IDLE",
+        stageIndex: -1,
+        endTimeMs: 0,
+        enableAlarm: true,
+        remainingStages: [],
+        remainingStagesJson: "[]",
+        nextActionLabel: "",
+        updatedAtMs: 0,
+        pendingSync: false
+      };
+    },
     async checkExactAlarmPermission() {
       return { granted: true };
     },
