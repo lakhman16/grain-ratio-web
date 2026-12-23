@@ -5,7 +5,7 @@
   const CUP_PRESETS = [0.5, 1, 1.5, 2, 3];
   const RING_RADIUS = 80;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-  const NOTIF_CHANNEL_ID = "grainratio-timers";
+  const NOTIF_CHANNEL_ID = "grainratio-timer-v2";
   const TIMER_NOTIF_ID = 1001;
   const TEST_NOTIF_ID = 1002;
 
@@ -279,16 +279,16 @@
     return (window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications) || null;
   }
 
-  function triggerHaptic(style = "light") {
+  function triggerHaptic() {
     try {
       const hapticsPlugin =
         isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
       if (hapticsPlugin && typeof hapticsPlugin.impact === "function") {
-        hapticsPlugin.impact({ style: style === "medium" ? "MEDIUM" : "LIGHT" }).catch(() => {});
+        hapticsPlugin.impact({ style: "LIGHT" }).catch(() => {});
         return;
       }
       if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-        navigator.vibrate(style === "medium" ? 45 : 30);
+        navigator.vibrate(15);
       }
     } catch {
       // Haptics are optional
@@ -775,7 +775,7 @@
 
     if (withChime) {
       playChime();
-      triggerHaptic("medium");
+      triggerHaptic("light");
     }
     saveState();
     syncWakeLock();
@@ -1424,7 +1424,7 @@
 
   async function handleTestChime() {
     unlockAudio();
-    triggerHaptic("medium");
+    triggerHaptic("light");
     if (!state.muted) {
       playChime();
     }
