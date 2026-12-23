@@ -85,7 +85,7 @@
       <section id="scalerSection" class="surface-card scaler-section" aria-label="Water ratio and quantity scaler">
         <div class="controls-bar">
           <div class="stepper-block">
-            <span class="field-label" id="cupsLabel">Quantity (cups)</span>
+            <span class="field-label field-label-friendly" id="cupsLabel">How many cups?</span>
             <div class="cup-controls" role="group" aria-labelledby="cupsLabel">
               <button id="cupMinusBtn" class="step-btn" type="button" aria-label="Decrease cups">−</button>
               <div id="cupPresets" class="cup-presets"></div>
@@ -94,7 +94,10 @@
           </div>
 
           <div class="cup-standard-block">
-            <span class="field-label" id="cupStandardLabel">Cup Standard</span>
+            <div class="label-with-info">
+              <span class="field-label field-label-friendly" id="cupStandardLabel">Size of your cup</span>
+              <button class="info-btn" type="button" data-info-topic="cup-size" aria-label="About cup sizes" title="What does cup size mean?">i</button>
+            </div>
             <div id="cupStandardSwitcher" class="segmented-control" role="group" aria-labelledby="cupStandardLabel"></div>
           </div>
         </div>
@@ -104,6 +107,7 @@
             <div class="results-title-group">
               <span class="field-label">Scaled Recipe</span>
               <span id="ratioDisplay" class="ratio-pill" aria-label="Water ratio">1 : —</span>
+              <button class="info-btn" type="button" data-info-topic="ratio" aria-label="About water ratio" title="What does this ratio mean?">i</button>
             </div>
             <button id="copyRatioBtn" class="icon-pill-btn" type="button" aria-label="Copy ratio summary" title="Copy grain, water, and stage summary">
               <svg class="icon-copy" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -175,7 +179,10 @@
           </div>
 
           <p class="timing-meta" aria-label="Stage durations">
-            <span>Soak <strong id="soakTimeValue">—</strong></span>
+            <span class="timing-item-with-info">
+              <span>Soak <strong id="soakTimeValue">—</strong></span>
+              <button class="info-btn info-btn-xs" type="button" data-info-topic="soak" aria-label="Why soak before cooking?" title="Why soaking helps">i</button>
+            </span>
             <span class="meta-sep" aria-hidden="true">·</span>
             <span><span id="cookSpecLabel">Cook</span> <strong id="cookEstimateValue">—</strong></span>
             <span class="meta-sep" aria-hidden="true">·</span>
@@ -185,9 +192,12 @@
 
         <details id="tipsAccordion" class="tips-accordion">
           <summary class="tips-summary">
-            <span>Tips &amp; personal note</span>
+            <span class="tips-summary-left">
+              <span class="tips-summary-title">How to cook · Tips &amp; Note</span>
+              <span class="tips-summary-hint">Rinse, method &amp; tweaks</span>
+            </span>
             <span class="tips-summary-right">
-              <span id="noteSavedBadge" class="note-saved-dot" hidden title="You have a saved note for this grain">Note</span>
+              <span id="noteSavedBadge" class="note-saved-dot" hidden title="You have a saved tweak for this grain">Note</span>
               <svg class="tips-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9"/>
               </svg>
@@ -201,15 +211,15 @@
 
             <div class="personal-note-block">
               <div class="label-with-meta">
-                <label class="field-label" for="personalNoteInput">My note</label>
-                <span id="personalNoteStatus" class="meta-count" aria-live="polite">Optional · saved locally</span>
+                <label class="field-label field-label-friendly" for="personalNoteInput">My cooking tweak</label>
+                <span id="personalNoteStatus" class="meta-count" aria-live="polite">Saved on this phone</span>
               </div>
               <textarea
                 id="personalNoteInput"
                 class="personal-note-input"
                 rows="2"
                 maxlength="300"
-                placeholder="e.g., use 10 ml less water for old rice"
+                placeholder="e.g., use 10 ml less water for old rice, or 3 whistles for softer dal"
               ></textarea>
             </div>
 
@@ -359,6 +369,24 @@
           <button id="resetFiltersBtn" class="btn btn-secondary btn-sm" type="button">Reset filters</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Reusable Explanation Bottom-Sheet / Modal -->
+  <div id="infoModal" class="picker-modal info-modal" role="dialog" aria-modal="true" aria-labelledby="infoModalTitle" hidden>
+    <div id="infoModalBackdrop" class="picker-backdrop"></div>
+    <div class="picker-sheet info-sheet">
+      <div class="picker-handle" aria-hidden="true"></div>
+      <div class="picker-header info-header">
+        <h2 id="infoModalTitle" class="picker-title info-title">Info</h2>
+        <button id="closeInfoModalBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close explanation">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="infoModalBody" class="info-modal-body"></div>
     </div>
   </div>
 

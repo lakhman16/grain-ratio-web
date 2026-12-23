@@ -7,7 +7,7 @@
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
   const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
   const TIMER_NOTIF_ID = 1001;
-  const TEST_NOTIF_ID = 1002;
+  const TEST_NOTIF_ID = 1003;
   const ALARM_REPEAT_MS = 2000;
   const SKIP_CONFIRM_MS = 3500;
 
@@ -56,6 +56,7 @@
   let copyFeedbackTimeoutId = null;
   let testChimeTimeoutId = null;
   let noteStatusTimeoutId = null;
+  let lastInfoTrigger = null;
 
   const el = {};
 
@@ -84,6 +85,11 @@
       "emptyState",
       "emptyStateMessage",
       "resetFiltersBtn",
+      "infoModal",
+      "infoModalBackdrop",
+      "infoModalTitle",
+      "infoModalBody",
+      "closeInfoModalBtn",
       "scalerSection",
       "selectedGrainSubtitle",
       "ratioDisplay",
@@ -303,7 +309,18 @@
     return (window.Capacitor.Plugins && window.Capacitor.Plugins.LiveTimer) || null;
   }
 
-  function startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex) {
+  function hasLiveTimerPlugin() {
+    const plugin = getLiveTimerPlugin();
+    return Boolean(plugin && typeof plugin.start === "function");
+  }
+
+  function startLiveTimerNotification(
+    endTimeMs,
+    grain,
+    vessel,
+    stageIndex,
+    { enableAlarm = !state.muted } = {}
+  ) {
     const plugin = getLiveTimerPlugin();
     if (!plugin || typeof plugin.start !== "function" || !grain || !vessel) return;
     const roundedEndTimeMs = Math.round(endTimeMs);
@@ -311,10 +328,24 @@
       return;
     }
     const stageLabel = vessel.stageLabels[stageIndex] || "Stage";
+    const nextLabel = stageIndex < 2 ? vessel.stageLabels[stageIndex + 1] : null;
     const title = `${grain.name} · ${stageLabel}`;
     const body = `${vessel.label} · Tap to return to timer`;
+    const alarmTitle = `${grain.name}: ${stageLabel} complete`;
+    const alarmBody = nextLabel
+      ? `Tap to continue to ${nextLabel}`
+      : "All stages done — tap to dismiss & fluff gently.";
     try {
-      Promise.resolve(plugin.start({ title, body, endTimeMs: roundedEndTimeMs })).catch((err) => {
+      Promise.resolve(
+        plugin.start({
+          title,
+          body,
+          endTimeMs: roundedEndTimeMs,
+          alarmTitle,
+          alarmBody,
+          enableAlarm: Boolean(enableAlarm)
+        })
+      ).catch((err) => {
         console.error("LiveTimer start failed:", err);
       });
     } catch (err) {
@@ -332,6 +363,28 @@
     } catch (err) {
       console.error("LiveTimer stop failed:", err);
     }
+  }
+
+  function scheduleStageAlarm(endTimeMs, grain, vessel, stageIndex, { allowPrompt = true } = {}) {
+    if (hasLiveTimerPlugin()) {
+      // Native LiveTimer owns both the ongoing countdown (ID 1001) and AlarmManager completion alarm (ID 1002).
+      startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex, {
+        enableAlarm: !state.muted
+      });
+      if (allowPrompt) {
+        ensureNotificationPermission({ allowPrompt: true }).then((granted) => {
+          if (granted && state.timer.running && state.timer.endTimeMs === endTimeMs) {
+            startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex, {
+              enableAlarm: !state.muted
+            });
+          }
+        });
+      }
+      return;
+    }
+
+    // Fallback to @capacitor/local-notifications only when the native LiveTimer plugin is unavailable.
+    scheduleTimerNotification(endTimeMs, grain, vessel, stageIndex, { allowPrompt });
   }
 
   function triggerHaptic() {
@@ -841,14 +894,9 @@
       startTimerLoop();
       syncWakeLock();
       const endTimeMs = t.endTimeMs;
-      scheduleTimerNotification(endTimeMs, grain, vessel, nextIndex, {
+      scheduleStageAlarm(endTimeMs, grain, vessel, nextIndex, {
         allowPrompt: !notifPermissionDenied
-      }).then((scheduled) => {
-        if (scheduled && state.timer.running && state.timer.endTimeMs === endTimeMs) {
-          startLiveTimerNotification(endTimeMs, grain, vessel, nextIndex);
-        }
       });
-      startLiveTimerNotification(endTimeMs, grain, vessel, nextIndex);
       renderTimer();
       return;
     }
@@ -992,14 +1040,9 @@
       startTimerLoop();
       const endTimeMs = t.endTimeMs;
       const stageIndex = t.stageIndex;
-      scheduleTimerNotification(endTimeMs, grain, vessel, stageIndex, {
+      scheduleStageAlarm(endTimeMs, grain, vessel, stageIndex, {
         allowPrompt: true
-      }).then((scheduled) => {
-        if (scheduled && state.timer.running && state.timer.endTimeMs === endTimeMs) {
-          startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex);
-        }
       });
-      startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex);
     }
 
     saveState();
@@ -1091,14 +1134,9 @@
         const vessel = getVesselMeta(t.vessel);
         const endTimeMs = t.endTimeMs;
         const stageIndex = t.stageIndex;
-        scheduleTimerNotification(endTimeMs, grain, vessel, stageIndex, {
+        scheduleStageAlarm(endTimeMs, grain, vessel, stageIndex, {
           allowPrompt: false
-        }).then((scheduled) => {
-          if (scheduled && state.timer.running && state.timer.endTimeMs === endTimeMs) {
-            startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex);
-          }
         });
-        startLiveTimerNotification(endTimeMs, grain, vessel, stageIndex);
       }
     } else {
       stopLiveTimerNotification();
@@ -1133,6 +1171,140 @@
     document.body.classList.remove("drawer-open");
     if (restoreFocus && el.openGrainPickerBtn) {
       el.openGrainPickerBtn.focus();
+    }
+  }
+
+  /* -------------------- Reusable Info Sheet -------------------- */
+
+  function createInfoParagraph(segments) {
+    const p = document.createElement("p");
+    p.className = "info-text";
+    segments.forEach((seg) => {
+      if (typeof seg === "string") {
+        p.appendChild(document.createTextNode(seg));
+      } else if (seg && seg.strong) {
+        const strong = document.createElement("strong");
+        strong.textContent = seg.strong;
+        p.appendChild(strong);
+      }
+    });
+    return p;
+  }
+
+  function createInfoList(items) {
+    const ul = document.createElement("ul");
+    ul.className = "info-list";
+    items.forEach(({ label, detail }) => {
+      const li = document.createElement("li");
+      const strong = document.createElement("strong");
+      strong.textContent = label;
+      li.append(strong, document.createTextNode(` — ${detail}`));
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  function openInfoModal(topic, triggerEl = null) {
+    if (!el.infoModal || !el.infoModalTitle || !el.infoModalBody) return;
+    const grain = getGrainById(state.grainId);
+    const vesselMeta = getVesselMeta(state.vessel);
+    const vesselData = grain && vesselMeta ? grain.vessels[state.vessel] : null;
+
+    let title = "Info";
+    el.infoModalBody.innerHTML = "";
+
+    if (topic === "cup-size") {
+      title = "Size of your cup";
+      el.infoModalBody.append(
+        createInfoParagraph([
+          { strong: "How many cups?" },
+          " is the number of scoops you measure. ",
+          { strong: "Size of your cup" },
+          " is how big your scoop is — pick the one closest to your kitchen cup so ml and grams match."
+        ]),
+        createInfoList([
+          { label: "240 ml · US cup", detail: "Standard US or baking measuring cup." },
+          { label: "200 ml · Tea cup", detail: "Common Indian tea cup or everyday steel tumbler." },
+          {
+            label: "180 ml · Gō · Rice cooker",
+            detail: "The smaller measuring cup bundled with Japanese and most Asian rice cookers."
+          }
+        ])
+      );
+    } else if (topic === "ratio") {
+      title = "What does the ratio mean?";
+      if (grain && vesselMeta && vesselData) {
+        const ratioStr = formatNumber(vesselData.waterRatio);
+        const waterWord = vesselData.waterRatio === 1 ? "cup" : "cups";
+        el.infoModalBody.append(
+          createInfoParagraph([
+            `For ${grain.name} in a ${vesselMeta.label}, `,
+            { strong: `1 : ${ratioStr}` },
+            ` means `,
+            { strong: "1 cup dry grain" },
+            ` needs `,
+            { strong: `${ratioStr} ${waterWord} water` },
+            "."
+          ]),
+          createInfoParagraph([
+            "Switching cooking methods above automatically updates this ratio for you."
+          ])
+        );
+      } else {
+        el.infoModalBody.append(
+          createInfoParagraph([
+            "A ratio like ",
+            { strong: "1 : 2" },
+            " means 1 cup dry grain needs 2 cups water."
+          ])
+        );
+      }
+    } else if (topic === "soak") {
+      title = "Why soak before cooking?";
+      el.infoModalBody.append(
+        createInfoParagraph([
+          "Soaking softens the outer husk, helps grains absorb water evenly so they don't split, speeds up cooking, and makes lentils and beans easier to digest."
+        ])
+      );
+      if (grain) {
+        const soakStr = formatShortMinutes(grain.soakMinutes);
+        el.infoModalBody.append(
+          createInfoParagraph([
+            { strong: `${grain.name} (${soakStr}): ` },
+            grain.soakNote
+          ])
+        );
+        if (grain.soakMinutes >= 120) {
+          el.infoModalBody.append(
+            createInfoParagraph([
+              "Long overnight soaks are strongly recommended for whole legumes to turn creamy and tender. In a rush? Use hot water to shorten soaking slightly and add a couple of extra minutes or whistles."
+            ])
+          );
+        }
+      }
+    } else {
+      return;
+    }
+
+    lastInfoTrigger = triggerEl || document.activeElement;
+    triggerHaptic("light");
+    el.infoModalTitle.textContent = title;
+    el.infoModal.hidden = false;
+    document.body.classList.add("drawer-open");
+    if (el.closeInfoModalBtn) {
+      el.closeInfoModalBtn.focus();
+    }
+  }
+
+  function closeInfoModal({ restoreFocus = true } = {}) {
+    if (!el.infoModal || el.infoModal.hidden) return;
+    el.infoModal.hidden = true;
+    if (!el.grainPickerModal || el.grainPickerModal.hidden) {
+      document.body.classList.remove("drawer-open");
+    }
+    if (restoreFocus && lastInfoTrigger && typeof lastInfoTrigger.focus === "function") {
+      lastInfoTrigger.focus();
+      lastInfoTrigger = null;
     }
   }
 
@@ -1232,6 +1404,23 @@
     return svg;
   }
 
+  function createCheckSvg(size = 15) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2.4");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    polyline.setAttribute("points", "20 6 9 17 4 12");
+    svg.appendChild(polyline);
+    return svg;
+  }
+
   function renderGrainList() {
     renderFavoritesFilterPill();
     const filtered = getFilteredGrains();
@@ -1257,12 +1446,12 @@
     el.emptyState.hidden = true;
 
     filtered.forEach((grain) => {
-      const vesselData = grain.vessels[state.vessel];
       const starred = isFavorite(grain.id);
+      const isSelected = grain.id === state.grainId;
       const card = document.createElement("div");
       card.className = "grain-option";
       card.setAttribute("role", "option");
-      card.setAttribute("aria-selected", String(grain.id === state.grainId));
+      card.setAttribute("aria-selected", String(isSelected));
 
       const selectBtn = document.createElement("button");
       selectBtn.type = "button";
@@ -1276,18 +1465,9 @@
       const textWrap = document.createElement("div");
       textWrap.className = "grain-option-text";
 
-      const topRow = document.createElement("div");
-      topRow.className = "grain-option-top";
-
       const name = document.createElement("span");
       name.className = "grain-option-name";
       name.textContent = grain.name;
-
-      const ratioSpan = document.createElement("span");
-      ratioSpan.className = "grain-option-ratio";
-      ratioSpan.textContent = `1:${formatNumber(vesselData.waterRatio)}`;
-
-      topRow.append(name, ratioSpan);
 
       const meta = document.createElement("span");
       meta.className = "grain-option-meta";
@@ -1295,7 +1475,7 @@
         grain.soakMinutes
       )} soak`;
 
-      textWrap.append(topRow, meta);
+      textWrap.append(name, meta);
       selectBtn.append(thumb, textWrap);
 
       selectBtn.addEventListener("click", () => {
@@ -1306,6 +1486,17 @@
         renderAll();
         closeGrainPicker();
       });
+
+      const trailingWrap = document.createElement("div");
+      trailingWrap.className = "grain-option-actions";
+
+      if (isSelected) {
+        const checkWrap = document.createElement("span");
+        checkWrap.className = "grain-option-check";
+        checkWrap.setAttribute("aria-hidden", "true");
+        checkWrap.appendChild(createCheckSvg(15));
+        trailingWrap.appendChild(checkWrap);
+      }
 
       const starBtn = document.createElement("button");
       starBtn.type = "button";
@@ -1322,7 +1513,8 @@
         toggleFavorite(grain.id);
       });
 
-      card.append(selectBtn, starBtn);
+      trailingWrap.appendChild(starBtn);
+      card.append(selectBtn, trailingWrap);
       el.grainList.appendChild(card);
     });
   }
@@ -1354,9 +1546,22 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "segment-btn";
-      btn.textContent = std.label;
       btn.title = std.fullLabel;
       btn.setAttribute("aria-pressed", String(state.cupStandardId === std.id));
+
+      const primary = document.createElement("span");
+      primary.className = "seg-primary";
+      primary.textContent = std.pillLabel || std.label;
+
+      const sub = document.createElement("span");
+      sub.className = "seg-sub";
+      sub.textContent = std.sublabel || "";
+
+      btn.append(primary);
+      if (sub.textContent) {
+        btn.append(sub);
+      }
+
       btn.addEventListener("click", () => {
         triggerHaptic("light");
         state.cupStandardId = std.id;
@@ -1486,7 +1691,7 @@
       el.personalNoteInput.value = savedNote;
     }
     el.noteSavedBadge.hidden = savedNote.trim().length === 0;
-    el.personalNoteStatus.textContent = savedNote ? "Saved locally" : "Optional · saved locally";
+    el.personalNoteStatus.textContent = "Saved on this phone";
   }
 
   function renderTimer() {
@@ -1702,15 +1907,19 @@
     const lines = [
       `GrainRatio — ${grain.name}`,
       `Method: ${vesselMeta.fullLabel}`,
-      `Cup standard: ${cupStandard.fullLabel}`,
+      `Cup size: ${cupStandard.fullLabel}`,
       `Dry grain: ${formatNumber(state.cups)} ${formatCupUnit(state.cups)} (≈ ${grainGrams.toLocaleString()} g)`,
       `Water: ${formatNumber(waterCups)} ${formatCupUnit(waterCups)} (${waterMl.toLocaleString()} ml) · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
       `Stages: ${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
     ];
 
+    if (grain.soakNote) {
+      lines.push(`Soak tip: ${grain.soakNote}`);
+    }
+
     const personalNote = (state.notes[grain.id] || "").trim();
     if (personalNote) {
-      lines.push(`My note: ${personalNote}`);
+      lines.push(`My cooking tweak: ${personalNote}`);
     }
 
     triggerHaptic("light");
@@ -1792,13 +2001,29 @@
     el.closeGrainPickerBtn.addEventListener("click", () => closeGrainPicker());
     el.grainPickerBackdrop.addEventListener("click", () => closeGrainPicker());
 
+    if (el.closeInfoModalBtn) {
+      el.closeInfoModalBtn.addEventListener("click", () => closeInfoModal());
+    }
+    if (el.infoModalBackdrop) {
+      el.infoModalBackdrop.addEventListener("click", () => closeInfoModal());
+    }
+    document.querySelectorAll(".info-btn[data-info-topic]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openInfoModal(btn.dataset.infoTopic, btn);
+      });
+    });
+
     el.grainSearchInput.addEventListener("input", () => {
       state.searchQuery = el.grainSearchInput.value;
       renderGrainList();
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && el.grainPickerModal && !el.grainPickerModal.hidden) {
+      if (e.key !== "Escape") return;
+      if (el.infoModal && !el.infoModal.hidden) {
+        closeInfoModal();
+      } else if (el.grainPickerModal && !el.grainPickerModal.hidden) {
         closeGrainPicker();
       }
     });
@@ -1865,9 +2090,7 @@
       window.clearTimeout(noteStatusTimeoutId);
       el.personalNoteStatus.textContent = hasContent ? "Saved" : "Cleared";
       noteStatusTimeoutId = window.setTimeout(() => {
-        el.personalNoteStatus.textContent = hasContent
-          ? "Saved locally"
-          : "Optional · saved locally";
+        el.personalNoteStatus.textContent = "Saved on this phone";
       }, 1200);
     });
 
@@ -1888,11 +2111,20 @@
       if (state.muted) {
         stopAlarmLoop();
         cancelTimerNotification();
+        if (hasLiveTimerPlugin() && state.timer.running && state.timer.endTimeMs !== null) {
+          startLiveTimerNotification(
+            state.timer.endTimeMs,
+            getGrainById(state.timer.grainId || state.grainId),
+            getVesselMeta(state.timer.vessel || state.vessel),
+            state.timer.stageIndex,
+            { enableAlarm: false }
+          );
+        }
       } else if (state.timer.alarmRinging) {
         unlockAudio();
         startAlarmLoop();
       } else if (state.timer.running && state.timer.endTimeMs !== null) {
-        scheduleTimerNotification(
+        scheduleStageAlarm(
           state.timer.endTimeMs,
           getGrainById(state.timer.grainId || state.grainId),
           getVesselMeta(state.timer.vessel || state.vessel),
@@ -1934,7 +2166,8 @@
             state.timer.endTimeMs,
             getGrainById(state.timer.grainId || state.grainId),
             getVesselMeta(state.timer.vessel || state.vessel),
-            state.timer.stageIndex
+            state.timer.stageIndex,
+            { enableAlarm: !state.muted }
           );
         } else {
           tickTimer();
