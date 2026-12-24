@@ -112,8 +112,7 @@
         <div class="results-block">
           <div class="results-header">
             <div class="results-title-group">
-              <span class="field-label">Scaled Recipe</span>
-              <span id="ratioDisplay" class="ratio-pill" aria-label="Water ratio">1 : —</span>
+              <span class="field-label field-label-friendly">Scaled recipe</span>
               <button class="info-btn" type="button" data-info-topic="ratio" aria-label="About water ratio" title="What does this ratio mean?">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="9.5"/>
@@ -211,61 +210,60 @@
             <span><span id="releaseSpecLabel">Release</span> <strong id="releaseTimeValue">—</strong></span>
           </p>
         </div>
-
-        <button id="openCookingModeBtn" class="btn btn-primary start-cooking-cta" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
-          <span id="openCookingModeLabel">Start Cooking</span>
-        </button>
-
-        <details id="tipsAccordion" class="tips-accordion">
-          <summary class="tips-summary">
-            <span>How to cook &amp; notes</span>
-            <span class="tips-summary-right">
-              <span id="noteSavedBadge" class="note-preview-text" hidden></span>
-              <svg class="tips-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="6 9 12 15 18 9"/>
-              </svg>
-            </span>
-          </summary>
-          <div class="tips-content">
-            <p class="note-line"><strong>Soak:</strong> <span id="soakNoteText">—</span></p>
-            <p class="note-line"><strong id="vesselTipLabel">Method tip:</strong> <span id="vesselTipText">—</span></p>
-            <p class="note-line note-texture"><strong>Texture:</strong> <span id="textureNoteText">—</span></p>
-            <p id="selectedGrainSubtitle" class="note-subtitle"></p>
-
-            <div class="personal-note-block">
-              <div class="label-with-meta">
-                <label class="field-label field-label-friendly" for="personalNoteInput">My cooking tweak</label>
-                <span id="personalNoteStatus" class="meta-count" aria-live="polite">Saved on this phone · reminder only (doesn't change timer)</span>
-              </div>
-              <textarea
-                id="personalNoteInput"
-                class="personal-note-input"
-                rows="2"
-                maxlength="300"
-                placeholder="e.g., use 10 ml less water for old rice, or 3 whistles for softer dal"
-              ></textarea>
-            </div>
-          </div>
-        </details>
       </section>
+
+      <button id="openCookingModeBtn" class="btn btn-primary start-cooking-cta" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
+        <span id="openCookingModeLabel">Start Cooking</span>
+      </button>
     </main>
 
-    <footer class="app-footer">
-      <p>GrainRatio works fully offline · preferences &amp; notes stay on this device.</p>
-    </footer>
-  </div>
+    <!-- Bottom-docked pull-up tab (idle) / active timer mini-bar (active) + subtle footer -->
+    <div id="bottomDock" class="bottom-dock">
+      <button id="openNotesSheetBtn" class="notes-dock-tab" type="button" aria-haspopup="dialog" aria-controls="notesSheetModal" aria-expanded="false">
+        <span class="dock-handle" aria-hidden="true"></span>
+        <span class="notes-dock-row">
+          <span class="notes-dock-left">
+            <svg class="notes-dock-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+              <path d="M8 7h8M8 11h5"/>
+            </svg>
+            <span class="notes-dock-title">How to cook &amp; notes</span>
+          </span>
+          <span class="notes-dock-right">
+            <span id="notesCuePill" class="notes-cue-pill" hidden></span>
+            <span id="noteSavedBadge" class="notes-cue-pill notes-saved-pill" hidden></span>
+            <svg class="notes-dock-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="18 15 12 9 6 15"/>
+            </svg>
+          </span>
+        </span>
+      </button>
 
-  <!-- Floating bottom mini-bar (visible only when a stage is active and Cooking Mode is closed) -->
-  <div id="timerMiniBar" class="timer-mini-bar" role="region" aria-label="Active cooking timer" hidden>
-    <div class="timer-mini-info">
-      <span id="timerMiniDot" class="timer-mini-dot" aria-hidden="true"></span>
-      <span id="timerMiniStage" class="timer-mini-stage">Soak</span>
-      <span class="meta-sep" aria-hidden="true">·</span>
-      <span id="timerMiniDigits" class="timer-mini-digits">00:00</span>
+      <!-- Active timer mini-bar (replaces pull-up tab when a stage is active and Cooking Mode is closed) -->
+      <div id="timerMiniBar" class="timer-mini-bar" role="region" aria-label="Active cooking timer" hidden>
+        <div class="timer-mini-info">
+          <span id="timerMiniDot" class="timer-mini-dot" aria-hidden="true"></span>
+          <span id="timerMiniStage" class="timer-mini-stage">Soak</span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span id="timerMiniDigits" class="timer-mini-digits">00:00</span>
+        </div>
+        <div class="timer-mini-actions">
+          <button id="miniBarNotesBtn" class="icon-btn timer-mini-notes-btn" type="button" aria-label="How to cook and notes" title="How to cook &amp; notes" aria-haspopup="dialog" aria-controls="notesSheetModal" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+              <path d="M8 7h8M8 11h5"/>
+            </svg>
+          </button>
+          <button id="timerMiniOpenBtn" class="timer-mini-open-btn" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
+            <span>Open</span>
+          </button>
+        </div>
+      </div>
+
+      <footer class="app-footer">
+        <p>GrainRatio works fully offline · preferences &amp; notes stay on this device.</p>
+      </footer>
     </div>
-    <button id="timerMiniOpenBtn" class="timer-mini-open-btn" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
-      <span>Open</span>
-    </button>
   </div>
 
   <!-- Full-Screen Cooking Mode Overlay -->
@@ -443,6 +441,43 @@
         </button>
       </div>
       <div id="infoModalBody" class="info-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- How to cook & notes Bottom Sheet -->
+  <div id="notesSheetModal" class="picker-modal notes-sheet-modal" role="dialog" aria-modal="true" aria-labelledby="notesSheetTitle" hidden>
+    <div id="notesSheetBackdrop" class="picker-backdrop"></div>
+    <div class="picker-sheet notes-sheet">
+      <div class="picker-handle" aria-hidden="true"></div>
+      <div class="picker-header info-header">
+        <h2 id="notesSheetTitle" class="picker-title info-title">How to cook &amp; notes</h2>
+        <button id="closeNotesSheetBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close cooking notes">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="notes-sheet-body">
+        <p class="note-line"><strong>Soak:</strong> <span id="soakNoteText">—</span></p>
+        <p class="note-line"><strong id="vesselTipLabel">Method tip:</strong> <span id="vesselTipText">—</span></p>
+        <p class="note-line note-texture"><strong>Texture:</strong> <span id="textureNoteText">—</span></p>
+        <p id="selectedGrainSubtitle" class="note-subtitle"></p>
+
+        <div class="personal-note-block">
+          <div class="label-with-meta">
+            <label class="field-label field-label-friendly" for="personalNoteInput">My cooking tweak</label>
+            <span id="personalNoteStatus" class="meta-count" aria-live="polite">Saved on this phone · reminder only (doesn't change timer)</span>
+          </div>
+          <textarea
+            id="personalNoteInput"
+            class="personal-note-input"
+            rows="2"
+            maxlength="300"
+            placeholder="e.g., use 10 ml less water for old rice, or 3 whistles for softer dal"
+          ></textarea>
+        </div>
+      </div>
     </div>
   </div>
 
