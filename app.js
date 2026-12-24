@@ -2900,13 +2900,41 @@
     });
   }
 
+  function computeWaterJarFillRatio(waterCups) {
+    if (
+      typeof window !== "undefined" &&
+      window.GrainRatioMeasurements &&
+      typeof window.GrainRatioMeasurements.computeWaterJarFillRatio === "function"
+    ) {
+      return window.GrainRatioMeasurements.computeWaterJarFillRatio(waterCups);
+    }
+    const safeCups = Number.isFinite(waterCups) ? waterCups : 2;
+    const clamped = Math.max(0.5, Math.min(24, safeCups));
+    const sqrtMin = Math.sqrt(0.5);
+    const sqrtMax = Math.sqrt(24);
+    return 0.15 + 0.81 * ((Math.sqrt(clamped) - sqrtMin) / (sqrtMax - sqrtMin));
+  }
+
+  function computeDryGrainFillRatio(cups) {
+    if (
+      typeof window !== "undefined" &&
+      window.GrainRatioMeasurements &&
+      typeof window.GrainRatioMeasurements.computeDryGrainFillRatio === "function"
+    ) {
+      return window.GrainRatioMeasurements.computeDryGrainFillRatio(cups);
+    }
+    const safeCups = Number.isFinite(cups) ? cups : 1;
+    const clamped = Math.max(0.5, Math.min(8, safeCups));
+    const sqrtMin = Math.sqrt(0.5);
+    const sqrtMax = Math.sqrt(8);
+    return 0.18 + 0.82 * ((Math.sqrt(clamped) - sqrtMin) / (sqrtMax - sqrtMin));
+  }
+
   function updateWaterJarVisual(waterCups) {
     if (!el.waterJarFill) return;
-    // Bind water fill height to total scaled water volume (cups):
-    // 0.5 cups -> 18% fill up to 8+ cups -> 92% fill within the 39-unit cavity (y=10.5..49.5).
-    const amount = Number.isFinite(waterCups) ? waterCups : 2;
-    const normalized = Math.max(0, Math.min(1, (amount - 0.5) / (8 - 0.5)));
-    const fillPct = 0.18 + 0.74 * normalized;
+    // Bind water fill height to total scaled water volume (cups) using a sqrt curve:
+    // 0.5 cups -> 15% fill up to 24+ cups -> 96% fill within the 39-unit cavity (y=10.5..49.5).
+    const fillPct = computeWaterJarFillRatio(waterCups);
     const jarBottomY = 49.5;
     const jarHeight = 39;
     const fillHeight = fillPct * jarHeight;
@@ -2926,37 +2954,12 @@
 
   function updateGrainBowlVisual(cups) {
     if (!el.grainMoundLevel) return;
-    // Scale mound height smoothly from selected dry grain quantity:
-    // 0.5 -> 20%, 1 -> 40%, 1.5 -> 55%, 2 -> 70%, 3+ -> 95% heaped mound.
-    const amount = Number.isFinite(cups) ? cups : 1;
-    const anchors = [
-      { cups: 0.5, fill: 0.2 },
-      { cups: 1, fill: 0.4 },
-      { cups: 1.5, fill: 0.55 },
-      { cups: 2, fill: 0.7 },
-      { cups: 3, fill: 0.95 }
-    ];
-    let fillPct;
-    if (amount <= anchors[0].cups) {
-      fillPct = Math.max(0.1, (amount / anchors[0].cups) * anchors[0].fill);
-    } else if (amount >= anchors[anchors.length - 1].cups) {
-      fillPct = anchors[anchors.length - 1].fill;
-    } else {
-      fillPct = anchors[0].fill;
-      for (let i = 0; i < anchors.length - 1; i += 1) {
-        const a = anchors[i];
-        const b = anchors[i + 1];
-        if (amount >= a.cups && amount <= b.cups) {
-          const t = (amount - a.cups) / (b.cups - a.cups);
-          fillPct = a.fill + (b.fill - a.fill) * t;
-          break;
-        }
-      }
-    }
+    // Scale mound height with a sqrt curve across 0.5..8 dry cups (18%..100%).
+    const fillPct = computeDryGrainFillRatio(cups);
     const scaleX = 0.74 + 0.26 * fillPct;
     el.grainMoundLevel.style.transform = `scale(${scaleX.toFixed(3)}, ${fillPct.toFixed(3)})`;
     if (el.grainMoundSpecks) {
-      const normalized = Math.max(0, Math.min(1, (fillPct - 0.2) / (0.95 - 0.2)));
+      const normalized = Math.max(0, Math.min(1, (fillPct - 0.18) / (1 - 0.18)));
       el.grainMoundSpecks.style.opacity = (0.28 + 0.42 * normalized).toFixed(2);
     }
   }

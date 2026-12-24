@@ -218,6 +218,32 @@
     return `≈ ${Math.round(exactTbsp * 10) / 10} tbsp`;
   }
 
+  /**
+   * Maps dry grain cups (0.5..8) using a smooth square-root curve onto 0.18..1.00
+   * so small batches stay visible and every step up to 8 cups remains distinct.
+   */
+  function computeDryGrainFillRatio(cups) {
+    const safeCups = Number.isFinite(cups) ? cups : 1;
+    const clamped = Math.max(0.5, Math.min(8, safeCups));
+    const sqrtMin = Math.sqrt(0.5);
+    const sqrtMax = Math.sqrt(8);
+    const normalized = (Math.sqrt(clamped) - sqrtMin) / (sqrtMax - sqrtMin);
+    return 0.18 + 0.82 * normalized;
+  }
+
+  /**
+   * Maps water volume in cups (0.5..24) using a smooth square-root curve onto 0.15..0.96
+   * so 8, 12, and 16 cups are clearly distinct while clamping cleanly below the rim above 24 cups.
+   */
+  function computeWaterJarFillRatio(waterCups) {
+    const safeCups = Number.isFinite(waterCups) ? waterCups : 2;
+    const clamped = Math.max(0.5, Math.min(24, safeCups));
+    const sqrtMin = Math.sqrt(0.5);
+    const sqrtMax = Math.sqrt(24);
+    const normalized = (Math.sqrt(clamped) - sqrtMin) / (sqrtMax - sqrtMin);
+    return 0.15 + 0.81 * normalized;
+  }
+
   return {
     CLEAN_FRACTION_TOLERANCE,
     TBSP_ML,
@@ -226,6 +252,8 @@
     formatWaterMeasurement,
     formatCupUnit,
     formatDryGrainCups,
-    formatCupTbspEquivalent
+    formatCupTbspEquivalent,
+    computeDryGrainFillRatio,
+    computeWaterJarFillRatio
   };
 });
