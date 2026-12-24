@@ -192,6 +192,13 @@
       "timerSkipBtn",
       "timerResetBtn",
       "openCookingModeBtn",
+      "openCookingModeLabel",
+      "timerExpandBtn",
+      "timerMiniBar",
+      "timerMiniDot",
+      "timerMiniStage",
+      "timerMiniDigits",
+      "timerMiniOpenBtn",
       "cookingModeOverlay",
       "cmGrainName",
       "cmMethodMeta",
@@ -2267,16 +2274,67 @@
     return Boolean(el.cookingModeOverlay && !el.cookingModeOverlay.hidden);
   }
 
+  function syncCookingLaunchers() {
+    const t = state.timer;
+    const cmOpen = isCookingModeOpen();
+    const engaged = isTimerEngaged();
+
+    if (el.openCookingModeLabel) {
+      el.openCookingModeLabel.textContent = engaged ? "Open Cooking Mode" : "Start Cooking";
+    }
+    [el.openCookingModeBtn, el.timerExpandBtn, el.timerMiniOpenBtn]
+      .filter(Boolean)
+      .forEach((btn) => {
+        btn.setAttribute("aria-expanded", String(cmOpen));
+      });
+
+    const isMiniBarActive = Boolean(
+      !cmOpen &&
+        !t.allDone &&
+        (t.running ||
+          t.awaitingNext ||
+          t.alarmRinging ||
+          (t.durationMs > 0 && t.remainingMs < t.durationMs))
+    );
+
+    if (el.timerMiniBar) {
+      el.timerMiniBar.hidden = !isMiniBarActive;
+    }
+    if (document.body && document.body.classList) {
+      if (isMiniBarActive) {
+        document.body.classList.add("mini-bar-visible");
+      } else {
+        document.body.classList.remove("mini-bar-visible");
+      }
+    }
+
+    if (isMiniBarActive) {
+      const timerGrain = getGrainById(t.grainId || state.grainId);
+      const timerVessel = getVesselMeta(t.vessel || state.vessel);
+      if (el.timerMiniStage && timerVessel && timerVessel.stageLabels) {
+        const rawLabel =
+          t.stageIndex === 0 && timerGrain && timerGrain.soakOptional
+            ? "Optional Soak"
+            : timerVessel.stageLabels[t.stageIndex] || `Stage ${t.stageIndex + 1}`;
+        el.timerMiniStage.textContent = t.awaitingNext ? `${rawLabel} Done` : rawLabel;
+      }
+      if (el.timerMiniDigits) {
+        el.timerMiniDigits.textContent = t.awaitingNext ? "00:00" : formatClock(t.remainingMs);
+      }
+      if (el.timerMiniDot) {
+        el.timerMiniDot.dataset.running = String(Boolean(t.running));
+        el.timerMiniDot.dataset.alarm = String(Boolean(t.alarmRinging));
+      }
+    }
+  }
+
   function openCookingMode(triggerEl = null) {
     if (!el.cookingModeOverlay || isCookingModeOpen()) return;
     lastCookingModeTrigger = triggerEl || el.openCookingModeBtn || document.activeElement;
     triggerHaptic("light");
-    renderTimer();
     el.cookingModeOverlay.hidden = false;
-    if (el.openCookingModeBtn) {
-      el.openCookingModeBtn.setAttribute("aria-expanded", "true");
-    }
     document.body.classList.add("cooking-mode-open");
+    renderTimer();
     if (
       typeof window !== "undefined" &&
       window.history &&
@@ -2297,10 +2355,8 @@
   function closeCookingMode({ fromPopstate = false, restoreFocus = true } = {}) {
     if (!el.cookingModeOverlay || !isCookingModeOpen()) return;
     el.cookingModeOverlay.hidden = true;
-    if (el.openCookingModeBtn) {
-      el.openCookingModeBtn.setAttribute("aria-expanded", "false");
-    }
     document.body.classList.remove("cooking-mode-open");
+    syncCookingLaunchers();
 
     if (!fromPopstate && cookingModeHistoryPushed) {
       cookingModeHistoryPushed = false;
@@ -3324,6 +3380,8 @@
         view.subStatus.textContent = subStatusText;
       }
     });
+
+    syncCookingLaunchers();
   }
 
   function renderAll() {
@@ -3627,6 +3685,22 @@
     if (el.openCookingModeBtn) {
       el.openCookingModeBtn.addEventListener("click", () => {
         openCookingMode(el.openCookingModeBtn);
+      });
+    }
+    if (el.timerExpandBtn) {
+      el.timerExpandBtn.addEventListener("click", () => {
+        openCookingMode(el.timerExpandBtn);
+      });
+    }
+    if (el.timerMiniOpenBtn) {
+      el.timerMiniOpenBtn.addEventListener("click", (event) => {
+        if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+        openCookingMode(el.timerMiniOpenBtn);
+      });
+    }
+    if (el.timerMiniBar) {
+      el.timerMiniBar.addEventListener("click", () => {
+        openCookingMode(el.timerMiniOpenBtn || el.timerMiniBar);
       });
     }
     if (el.closeCookingModeBtn) {

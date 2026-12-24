@@ -29,10 +29,6 @@
       </div>
 
       <div class="top-actions">
-        <span class="offline-pill" title="Works fully offline in your browser with no external APIs or logins">
-          <span class="offline-dot" aria-hidden="true"></span>
-          Local
-        </span>
         <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch color theme" title="Toggle light/dark theme">
           <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"/>
@@ -213,6 +209,16 @@
           </p>
         </div>
 
+        <button id="openCookingModeBtn" class="btn btn-primary start-cooking-cta" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 3 21 3 21 9"/>
+            <polyline points="9 21 3 21 3 15"/>
+            <line x1="21" y1="3" x2="14" y2="10"/>
+            <line x1="3" y1="21" x2="10" y2="14"/>
+          </svg>
+          <span id="openCookingModeLabel">Start Cooking</span>
+        </button>
+
         <details id="tipsAccordion" class="tips-accordion">
           <summary class="tips-summary">
             <span>How to cook &amp; notes</span>
@@ -249,9 +255,19 @@
       <!-- Minimal Stage Countdown Timer Card -->
       <section id="timerSection" class="surface-card timer-section" aria-label="Multi-stage cooking timer">
         <div class="timer-header">
-          <div class="timer-title-wrap">
-            <h2 class="section-heading">Stage Timer</h2>
-            <p id="timerContextText" class="timer-context">Ready to start</p>
+          <div class="timer-header-top">
+            <div class="timer-title-wrap">
+              <h2 class="section-heading">Stage Timer</h2>
+              <p id="timerContextText" class="timer-context">Ready to start</p>
+            </div>
+            <button id="timerExpandBtn" class="icon-btn timer-expand-btn" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false" aria-label="Open full-screen Cooking Mode" title="Open full-screen Cooking Mode">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 3 21 3 21 9"/>
+                <polyline points="9 21 3 21 3 15"/>
+                <line x1="21" y1="3" x2="14" y2="10"/>
+                <line x1="3" y1="21" x2="10" y2="14"/>
+              </svg>
+            </button>
           </div>
           <div class="timer-icon-actions" role="group" aria-label="Timer options">
             <button id="wakeLockToggleBtn" class="timer-toggle-btn" type="button" aria-pressed="false" aria-label="Keep screen on while timer runs" title="Keep screen on while timer runs">
@@ -338,25 +354,32 @@
 
         <div class="timer-actions">
           <button id="timerPrimaryBtn" class="btn btn-primary" type="button">Start Soak</button>
-          <button id="timerSkipBtn" class="btn btn-secondary" type="button">Skip Stage</button>
-          <button id="timerResetBtn" class="btn btn-secondary" type="button" aria-label="Reset timer and start over">Reset</button>
+          <button id="timerSkipBtn" class="btn btn-ghost" type="button">Skip Stage</button>
+          <button id="timerResetBtn" class="btn btn-ghost" type="button" aria-label="Reset timer and start over">Reset</button>
         </div>
-
-        <button id="openCookingModeBtn" class="btn btn-ghost cooking-mode-launch-btn" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="15 3 21 3 21 9"/>
-            <polyline points="9 21 3 21 3 15"/>
-            <line x1="21" y1="3" x2="14" y2="10"/>
-            <line x1="3" y1="21" x2="10" y2="14"/>
-          </svg>
-          <span>Start cooking</span>
-        </button>
       </section>
     </main>
 
     <footer class="app-footer">
       <p>GrainRatio works fully offline · preferences &amp; notes stay on this device.</p>
     </footer>
+  </div>
+
+  <!-- Floating bottom mini-bar (visible only when a stage is active and Cooking Mode is closed) -->
+  <div id="timerMiniBar" class="timer-mini-bar" role="region" aria-label="Active cooking timer" hidden>
+    <div class="timer-mini-info">
+      <span id="timerMiniDot" class="timer-mini-dot" aria-hidden="true"></span>
+      <span id="timerMiniStage" class="timer-mini-stage">Soak</span>
+      <span class="meta-sep" aria-hidden="true">·</span>
+      <span id="timerMiniDigits" class="timer-mini-digits">00:00</span>
+    </div>
+    <button id="timerMiniOpenBtn" class="timer-mini-open-btn" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
+      <span>Open</span>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="7" y1="17" x2="17" y2="7"/>
+        <polyline points="8 7 17 7 17 16"/>
+      </svg>
+    </button>
   </div>
 
   <!-- Full-Screen Cooking Mode Overlay -->
@@ -448,8 +471,8 @@
         <button id="cmPrimaryBtn" class="btn btn-primary cm-primary-btn" type="button">Start Soak</button>
 
         <div class="cm-secondary-actions">
-          <button id="cmSkipBtn" class="btn btn-secondary cm-secondary-btn" type="button">Skip Stage</button>
-          <button id="cmResetBtn" class="btn btn-secondary cm-secondary-btn" type="button" aria-label="Reset timer and start over">Reset</button>
+          <button id="cmSkipBtn" class="btn btn-ghost cm-secondary-btn" type="button">Skip Stage</button>
+          <button id="cmResetBtn" class="btn btn-ghost cm-secondary-btn" type="button" aria-label="Reset timer and start over">Reset</button>
         </div>
       </div>
     </div>
