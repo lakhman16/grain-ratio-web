@@ -157,17 +157,6 @@
       "textureNoteText",
       "personalNoteInput",
       "personalNoteStatus",
-      "timerSection",
-      "timerContextText",
-      "wakeLockToggleBtn",
-      "wakeLockToggleLabel",
-      "muteToggleBtn",
-      "muteToggleLabel",
-      "alarmBanner",
-      "alarmBannerTitle",
-      "alarmBannerSubtitle",
-      "alarmPrimaryBtn",
-      "alarmDismissOnlyBtn",
       "alarmStatusNote",
       "exactAlarmNotice",
       "openExactAlarmSettingsBtn",
@@ -175,25 +164,8 @@
       "timerLockNotice",
       "timerLockText",
       "syncTimerBtn",
-      "stageStepper",
-      "progressRingFill",
-      "activeStageLabel",
-      "timerDigits",
-      "timerSubStatus",
-      "stageHintText",
-      "whistleControlBox",
-      "whistleStatusText",
-      "firstWhistleBtn",
-      "timerConfirmBar",
-      "timerConfirmText",
-      "timerConfirmCancelBtn",
-      "timerConfirmProceedBtn",
-      "timerPrimaryBtn",
-      "timerSkipBtn",
-      "timerResetBtn",
       "openCookingModeBtn",
       "openCookingModeLabel",
-      "timerExpandBtn",
       "timerMiniBar",
       "timerMiniDot",
       "timerMiniStage",
@@ -1236,19 +1208,15 @@
   }
 
   function renderWakeLockButton() {
-    const buttons = [el.wakeLockToggleBtn, el.cmWakeLockBtn].filter(Boolean);
-    const labelNodes = [el.wakeLockToggleLabel, el.cmWakeLockLabel].filter(Boolean);
-    if (buttons.length === 0) return;
+    const btn = el.cmWakeLockBtn;
+    const labelNode = el.cmWakeLockLabel;
+    if (!btn) return;
     if (!isWakeLockSupported()) {
-      buttons.forEach((btn) => {
-        btn.disabled = true;
-        btn.setAttribute("aria-pressed", "false");
-        btn.setAttribute("aria-label", "Screen Wake Lock not supported");
-        btn.title = "Screen Wake Lock is not supported in this browser";
-      });
-      labelNodes.forEach((node) => {
-        node.textContent = "Screen off";
-      });
+      btn.disabled = true;
+      btn.setAttribute("aria-pressed", "false");
+      btn.setAttribute("aria-label", "Screen Wake Lock not supported");
+      btn.title = "Screen Wake Lock is not supported in this browser";
+      if (labelNode) labelNode.textContent = "Screen off";
       return;
     }
     const label = state.keepAwake
@@ -1257,15 +1225,11 @@
         : "Keep screen on while timer runs"
       : "Allow screen to sleep while timer runs";
     const pillText = state.keepAwake ? "Screen on" : "Screen off";
-    buttons.forEach((btn) => {
-      btn.disabled = false;
-      btn.setAttribute("aria-pressed", String(state.keepAwake));
-      btn.setAttribute("aria-label", label);
-      btn.title = label;
-    });
-    labelNodes.forEach((node) => {
-      node.textContent = pillText;
-    });
+    btn.disabled = false;
+    btn.setAttribute("aria-pressed", String(state.keepAwake));
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+    if (labelNode) labelNode.textContent = pillText;
   }
 
   async function copyTextToClipboard(text) {
@@ -1589,31 +1553,12 @@
   }
 
   function renderPendingConfirm() {
-    const pairs = [
-      {
-        bar: el.timerConfirmBar,
-        text: el.timerConfirmText,
-        proceed: el.timerConfirmProceedBtn,
-        skipBtn: el.timerSkipBtn,
-        resetBtn: el.timerResetBtn
-      },
-      {
-        bar: el.cmConfirmBar,
-        text: el.cmConfirmText,
-        proceed: el.cmConfirmProceedBtn,
-        skipBtn: el.cmSkipBtn,
-        resetBtn: el.cmResetBtn
-      }
-    ].filter((p) => p.bar && p.text && p.proceed);
-
-    if (pairs.length === 0) return;
+    if (!el.cmConfirmBar || !el.cmConfirmText || !el.cmConfirmProceedBtn) return;
 
     if (!pendingConfirmAction) {
-      pairs.forEach((p) => {
-        p.bar.hidden = true;
-        if (p.skipBtn) delete p.skipBtn.dataset.confirming;
-        if (p.resetBtn) delete p.resetBtn.dataset.confirming;
-      });
+      el.cmConfirmBar.hidden = true;
+      if (el.cmSkipBtn) delete el.cmSkipBtn.dataset.confirming;
+      if (el.cmResetBtn) delete el.cmResetBtn.dataset.confirming;
       return;
     }
 
@@ -1628,18 +1573,16 @@
         : `${stageLabel} is ${statusWord}. Reset the timer?`;
     const proceedLabel = pendingConfirmAction === "skip" ? "Skip stage" : "Reset timer";
 
-    pairs.forEach((p) => {
-      p.text.textContent = message;
-      p.proceed.textContent = proceedLabel;
-      if (pendingConfirmAction === "skip") {
-        if (p.skipBtn) p.skipBtn.dataset.confirming = "true";
-        if (p.resetBtn) delete p.resetBtn.dataset.confirming;
-      } else {
-        if (p.resetBtn) p.resetBtn.dataset.confirming = "true";
-        if (p.skipBtn) delete p.skipBtn.dataset.confirming;
-      }
-      p.bar.hidden = false;
-    });
+    el.cmConfirmText.textContent = message;
+    el.cmConfirmProceedBtn.textContent = proceedLabel;
+    if (pendingConfirmAction === "skip") {
+      if (el.cmSkipBtn) el.cmSkipBtn.dataset.confirming = "true";
+      if (el.cmResetBtn) delete el.cmResetBtn.dataset.confirming;
+    } else {
+      if (el.cmResetBtn) el.cmResetBtn.dataset.confirming = "true";
+      if (el.cmSkipBtn) delete el.cmSkipBtn.dataset.confirming;
+    }
+    el.cmConfirmBar.hidden = false;
   }
 
   function clearSkipConfirmation() {
@@ -2282,7 +2225,7 @@
     if (el.openCookingModeLabel) {
       el.openCookingModeLabel.textContent = engaged ? "Open Cooking Mode" : "Start Cooking";
     }
-    [el.openCookingModeBtn, el.timerExpandBtn, el.timerMiniOpenBtn]
+    [el.openCookingModeBtn, el.timerMiniOpenBtn]
       .filter(Boolean)
       .forEach((btn) => {
         btn.setAttribute("aria-expanded", String(cmOpen));
@@ -3141,20 +3084,18 @@
     const durations = getStageDurationsMs(timerGrain, timerVesselId);
     const selectedGrain = getGrainById(state.grainId);
 
-    // Header pill toggles (synced between Stage Timer and Cooking Mode)
+    // Cooking Mode pill toggles
     renderWakeLockButton();
-    [el.muteToggleBtn, el.cmMuteBtn].filter(Boolean).forEach((btn) => {
-      btn.setAttribute("aria-pressed", String(state.muted));
-      btn.setAttribute("aria-label", state.muted ? "Turn alarm on" : "Turn alarm off");
-      btn.title = state.muted ? "Alarm off — tap to turn on" : "Alarm on — tap to mute";
-    });
-    const muteLabelText = state.muted ? "Alarm off" : "Alarm on";
-    [el.muteToggleLabel, el.cmMuteLabel].filter(Boolean).forEach((node) => {
-      node.textContent = muteLabelText;
-    });
+    if (el.cmMuteBtn) {
+      el.cmMuteBtn.setAttribute("aria-pressed", String(state.muted));
+      el.cmMuteBtn.setAttribute("aria-label", state.muted ? "Turn alarm on" : "Turn alarm off");
+      el.cmMuteBtn.title = state.muted ? "Alarm off — tap to turn on" : "Alarm on — tap to mute";
+    }
+    if (el.cmMuteLabel) {
+      el.cmMuteLabel.textContent = state.muted ? "Alarm off" : "Alarm on";
+    }
 
-    // Context line & Cooking Mode header
-    el.timerContextText.textContent = `${timerGrain.name} · ${timerVessel.label}`;
+    // Cooking Mode header
     if (el.cmGrainName) el.cmGrainName.textContent = timerGrain.name;
     if (el.cmMethodMeta) el.cmMethodMeta.textContent = timerVessel.label;
 
@@ -3162,56 +3103,50 @@
     const mismatch =
       selectedGrain &&
       (timerGrain.id !== selectedGrain.id || timerVesselId !== state.vessel);
-    if (mismatch && isTimerEngaged()) {
-      const statusWord = t.running ? "running" : "active";
-      const selectedVessel = getVesselMeta(state.vessel);
-      el.timerLockNotice.hidden = false;
-      el.timerLockText.textContent = `Timer ${statusWord} for ${timerGrain.name} (${timerVessel.label}).`;
-      el.syncTimerBtn.textContent =
-        timerGrain.id === selectedGrain.id
-          ? `Load ${selectedVessel.label}`
-          : `Load ${selectedGrain.name}`;
-    } else {
-      el.timerLockNotice.hidden = true;
+    if (el.timerLockNotice) {
+      if (mismatch && isTimerEngaged()) {
+        const statusWord = t.running ? "running" : "active";
+        const selectedVessel = getVesselMeta(state.vessel);
+        el.timerLockNotice.hidden = false;
+        if (el.timerLockText) {
+          el.timerLockText.textContent = `Timer ${statusWord} for ${timerGrain.name} (${timerVessel.label}).`;
+        }
+        if (el.syncTimerBtn) {
+          el.syncTimerBtn.textContent =
+            timerGrain.id === selectedGrain.id
+              ? `Load ${selectedVessel.label}`
+              : `Load ${selectedGrain.name}`;
+        }
+      } else {
+        el.timerLockNotice.hidden = true;
+      }
     }
 
-    // Continuous alarm banner (Stage Timer & Cooking Mode)
+    // Continuous alarm banner inside Cooking Mode
     const currentLabel = timerVessel.stageLabels[t.stageIndex];
     const nextLabel = t.stageIndex < 2 ? timerVessel.stageLabels[t.stageIndex + 1] : null;
     const completionCopy = getStageCompletionCopy(timerGrain, timerVessel, t.stageIndex);
-    const alarmBanners = [
-      {
-        banner: el.alarmBanner,
-        title: el.alarmBannerTitle,
-        subtitle: el.alarmBannerSubtitle,
-        primaryBtn: el.alarmPrimaryBtn,
-        dismissBtn: el.alarmDismissOnlyBtn
-      },
-      {
-        banner: el.cmAlarmBanner,
-        title: el.cmAlarmBannerTitle,
-        subtitle: el.cmAlarmBannerSubtitle,
-        primaryBtn: el.cmAlarmPrimaryBtn,
-        dismissBtn: el.cmAlarmDismissOnlyBtn
-      }
-    ].filter((b) => b.banner);
-
-    alarmBanners.forEach((b) => {
+    if (el.cmAlarmBanner) {
       if (t.alarmRinging) {
-        b.banner.hidden = false;
-        b.title.textContent = completionCopy.headline;
-        b.subtitle.textContent = state.muted
-          ? completionCopy.bannerSubtitleMuted
-          : completionCopy.bannerSubtitleRinging;
-        b.primaryBtn.textContent = completionCopy.alarmPrimaryLabel;
-        b.dismissBtn.hidden = Boolean(t.allDone);
+        el.cmAlarmBanner.hidden = false;
+        if (el.cmAlarmBannerTitle) el.cmAlarmBannerTitle.textContent = completionCopy.headline;
+        if (el.cmAlarmBannerSubtitle) {
+          el.cmAlarmBannerSubtitle.textContent = state.muted
+            ? completionCopy.bannerSubtitleMuted
+            : completionCopy.bannerSubtitleRinging;
+        }
+        if (el.cmAlarmPrimaryBtn) {
+          el.cmAlarmPrimaryBtn.textContent = completionCopy.alarmPrimaryLabel;
+        }
+        if (el.cmAlarmDismissOnlyBtn) {
+          el.cmAlarmDismissOnlyBtn.hidden = Boolean(t.allDone);
+        }
       } else {
-        b.banner.hidden = true;
+        el.cmAlarmBanner.hidden = true;
       }
-    });
+    }
 
-    // 3-stage pipeline progress indicators (read-only)
-    populateStageStepper(el.stageStepper, t, timerGrain, timerVessel, durations);
+    // 3-stage pipeline progress indicator (read-only)
     populateStageStepper(el.cmStageStepper, t, timerGrain, timerVessel, durations);
 
     updateTimerDisplay();
@@ -3223,25 +3158,21 @@
       t.stageIndex === 0 && timerGrain.soakOptional ? "Skip optional soak" : "Skip Stage";
     const whistleCue = getWhistleCueState(t, timerGrain, timerVesselId);
 
-    [
-      { box: el.whistleControlBox, status: el.whistleStatusText, btn: el.firstWhistleBtn },
-      { box: el.cmWhistleControlBox, status: el.cmWhistleStatusText, btn: el.cmFirstWhistleBtn }
-    ].forEach((w) => {
-      if (!w.box || !w.status || !w.btn) return;
+    if (el.cmWhistleControlBox && el.cmWhistleStatusText && el.cmFirstWhistleBtn) {
       if (whistleCue) {
-        w.box.hidden = false;
-        w.status.textContent = whistleCue.statusText;
-        w.btn.textContent = whistleCue.buttonLabel;
+        el.cmWhistleControlBox.hidden = false;
+        el.cmWhistleStatusText.textContent = whistleCue.statusText;
+        el.cmFirstWhistleBtn.textContent = whistleCue.buttonLabel;
         if (whistleCue.anchored) {
-          w.btn.dataset.anchored = "true";
+          el.cmFirstWhistleBtn.dataset.anchored = "true";
         } else {
-          delete w.btn.dataset.anchored;
+          delete el.cmFirstWhistleBtn.dataset.anchored;
         }
       } else {
-        w.box.hidden = true;
-        delete w.btn.dataset.anchored;
+        el.cmWhistleControlBox.hidden = true;
+        delete el.cmFirstWhistleBtn.dataset.anchored;
       }
-    });
+    }
 
     let primaryLabel = "";
     let primaryReadyNext = false;
@@ -3279,26 +3210,26 @@
           : timerVessel.stageHints[t.stageIndex];
     }
 
-    [el.timerPrimaryBtn, el.cmPrimaryBtn].filter(Boolean).forEach((btn) => {
-      btn.textContent = primaryLabel;
+    if (el.cmPrimaryBtn) {
+      el.cmPrimaryBtn.textContent = primaryLabel;
       if (primaryReadyNext) {
-        btn.dataset.state = "ready-next";
+        el.cmPrimaryBtn.dataset.state = "ready-next";
       } else {
-        btn.removeAttribute("data-state");
+        el.cmPrimaryBtn.removeAttribute("data-state");
       }
-    });
-    [el.timerSkipBtn, el.cmSkipBtn].filter(Boolean).forEach((btn) => {
-      btn.disabled = skipDisabled;
-      btn.textContent = skipLabel;
-    });
-    [el.stageHintText, el.cmStageHintText].filter(Boolean).forEach((node) => {
-      node.textContent = hintText;
+    }
+    if (el.cmSkipBtn) {
+      el.cmSkipBtn.disabled = skipDisabled;
+      el.cmSkipBtn.textContent = skipLabel;
+    }
+    if (el.cmStageHintText) {
+      el.cmStageHintText.textContent = hintText;
       if (hintHighlight) {
-        node.dataset.highlight = "true";
+        el.cmStageHintText.dataset.highlight = "true";
       } else {
-        node.removeAttribute("data-highlight");
+        el.cmStageHintText.removeAttribute("data-highlight");
       }
-    });
+    }
 
     renderPendingConfirm();
   }
@@ -3349,37 +3280,22 @@
       }
     }
 
-    [
-      {
-        ring: el.progressRingFill,
-        stageLabel: el.activeStageLabel,
-        digits: el.timerDigits,
-        subStatus: el.timerSubStatus
-      },
-      {
-        ring: el.cmProgressRingFill,
-        stageLabel: el.cmActiveStageLabel,
-        digits: el.cmTimerDigits,
-        subStatus: el.cmTimerSubStatus
-      }
-    ].forEach((view) => {
-      if (view.ring) {
-        view.ring.style.strokeDasharray = String(RING_CIRCUMFERENCE);
-        view.ring.style.strokeDashoffset = String(dashOffset);
-        view.ring.dataset.complete = String(isCompleteState);
-        view.ring.dataset.alarm = String(Boolean(t.alarmRinging));
-      }
-      if (view.stageLabel) {
-        view.stageLabel.dataset.complete = String(isCompleteState);
-        view.stageLabel.textContent = stageLabelText;
-      }
-      if (view.digits) {
-        view.digits.textContent = digitsText;
-      }
-      if (view.subStatus) {
-        view.subStatus.textContent = subStatusText;
-      }
-    });
+    if (el.cmProgressRingFill) {
+      el.cmProgressRingFill.style.strokeDasharray = String(RING_CIRCUMFERENCE);
+      el.cmProgressRingFill.style.strokeDashoffset = String(dashOffset);
+      el.cmProgressRingFill.dataset.complete = String(isCompleteState);
+      el.cmProgressRingFill.dataset.alarm = String(Boolean(t.alarmRinging));
+    }
+    if (el.cmActiveStageLabel) {
+      el.cmActiveStageLabel.dataset.complete = String(isCompleteState);
+      el.cmActiveStageLabel.textContent = stageLabelText;
+    }
+    if (el.cmTimerDigits) {
+      el.cmTimerDigits.textContent = digitsText;
+    }
+    if (el.cmTimerSubStatus) {
+      el.cmTimerSubStatus.textContent = subStatusText;
+    }
 
     syncCookingLaunchers();
   }
@@ -3562,7 +3478,6 @@
       saveState();
       syncWakeLock();
     };
-    el.wakeLockToggleBtn.addEventListener("click", handleWakeLockToggle);
     if (el.cmWakeLockBtn) {
       el.cmWakeLockBtn.addEventListener("click", handleWakeLockToggle);
     }
@@ -3597,7 +3512,6 @@
       }
       renderTimer();
     };
-    el.muteToggleBtn.addEventListener("click", handleMuteToggle);
     if (el.cmMuteBtn) {
       el.cmMuteBtn.addEventListener("click", handleMuteToggle);
     }
@@ -3606,9 +3520,6 @@
       const shouldStartNext = Boolean(state.timer.awaitingNext && !state.timer.allDone);
       dismissAlarm({ startNext: shouldStartNext });
     };
-    if (el.alarmPrimaryBtn) {
-      el.alarmPrimaryBtn.addEventListener("click", handleAlarmPrimaryAction);
-    }
     if (el.cmAlarmPrimaryBtn) {
       el.cmAlarmPrimaryBtn.addEventListener("click", handleAlarmPrimaryAction);
     }
@@ -3616,18 +3527,17 @@
     const handleAlarmDismissOnly = () => {
       dismissAlarm({ startNext: false });
     };
-    if (el.alarmDismissOnlyBtn) {
-      el.alarmDismissOnlyBtn.addEventListener("click", handleAlarmDismissOnly);
-    }
     if (el.cmAlarmDismissOnlyBtn) {
       el.cmAlarmDismissOnlyBtn.addEventListener("click", handleAlarmDismissOnly);
     }
 
-    el.syncTimerBtn.addEventListener("click", () => {
-      triggerHaptic("light");
-      syncTimerToSelection(true);
-      renderTimer();
-    });
+    if (el.syncTimerBtn) {
+      el.syncTimerBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        syncTimerToSelection(true);
+        renderTimer();
+      });
+    }
 
     if (el.openExactAlarmSettingsBtn) {
       el.openExactAlarmSettingsBtn.addEventListener("click", () => {
@@ -3648,9 +3558,6 @@
       triggerHaptic("light");
       clearSkipConfirmation();
     };
-    if (el.timerConfirmCancelBtn) {
-      el.timerConfirmCancelBtn.addEventListener("click", handleConfirmCancel);
-    }
     if (el.cmConfirmCancelBtn) {
       el.cmConfirmCancelBtn.addEventListener("click", handleConfirmCancel);
     }
@@ -3665,31 +3572,17 @@
         clearSkipConfirmation();
       }
     };
-    if (el.timerConfirmProceedBtn) {
-      el.timerConfirmProceedBtn.addEventListener("click", handleConfirmProceed);
-    }
     if (el.cmConfirmProceedBtn) {
       el.cmConfirmProceedBtn.addEventListener("click", handleConfirmProceed);
     }
 
-    if (el.firstWhistleBtn) {
-      el.firstWhistleBtn.addEventListener("click", handleFirstWhistleHeard);
-    }
     if (el.cmFirstWhistleBtn) {
       el.cmFirstWhistleBtn.addEventListener("click", handleFirstWhistleHeard);
     }
-    el.timerPrimaryBtn.addEventListener("click", handleTimerPrimaryAction);
-    el.timerSkipBtn.addEventListener("click", handleSkipStage);
-    el.timerResetBtn.addEventListener("click", handleResetTimer);
 
     if (el.openCookingModeBtn) {
       el.openCookingModeBtn.addEventListener("click", () => {
         openCookingMode(el.openCookingModeBtn);
-      });
-    }
-    if (el.timerExpandBtn) {
-      el.timerExpandBtn.addEventListener("click", () => {
-        openCookingMode(el.timerExpandBtn);
       });
     }
     if (el.timerMiniOpenBtn) {
@@ -3778,8 +3671,8 @@
           if (state.timer.running && state.timer.endTimeMs !== null) {
             tickTimer();
           }
-          if (el.timerSection && typeof el.timerSection.scrollIntoView === "function") {
-            el.timerSection.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (!isCookingModeOpen()) {
+            openCookingMode();
           }
         }
       });
@@ -3838,7 +3731,6 @@
       el.loadError.hidden = false;
       el.selectorCard.hidden = true;
       el.scalerSection.hidden = true;
-      el.timerSection.hidden = true;
       if (window.location.protocol === "file:") {
         el.loadErrorMessage.innerHTML =
           "Browsers block <code>fetch('./data/grains.json')</code> when opened directly via <code>file://</code>. Run a quick local server inside the repo folder, such as <code>python3 -m http.server 8000</code>, then open <code>http://localhost:8000</code>.";

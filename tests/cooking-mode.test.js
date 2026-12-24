@@ -317,7 +317,7 @@ test("Cooking Mode markup and styles keep safe-area fallbacks without viewport-f
   assert.match(stylesSource, /body\.cooking-mode-open/);
 });
 
-test("Start Cooking CTA, inline timer split, top-right expand icon, and floating mini-bar follow intent-based flow", async () => {
+test("Start Cooking CTA and floating mini-bar route all timer controls through Cooking Mode", async () => {
   const startNow = 1_700_000_000_000;
   const grain = grainsData.grains.find((g) => g.id === "sona-masoori-ponni");
   const app = await mountApp({
@@ -330,65 +330,87 @@ test("Start Cooking CTA, inline timer split, top-right expand icon, and floating
   assert.equal(app.getEl("timerMiniBar").hidden, true);
   assert.equal(app.doc.body.classList.contains("mini-bar-visible"), false);
 
-  // Starting inline Stage Timer works in place without opening Cooking Mode
-  app.getEl("timerPrimaryBtn").click();
-  assert.equal(app.getEl("cookingModeOverlay").hidden, true);
+  // Open Cooking Mode from single primary CTA & start timer
+  app.getEl("openCookingModeBtn").click();
+  assert.equal(app.getEl("cookingModeOverlay").hidden, false);
+  app.getEl("cmPrimaryBtn").click();
   assert.equal(app.getSavedTimer().running, true);
   assert.equal(app.getEl("openCookingModeLabel").textContent, "Open Cooking Mode");
+  assert.equal(app.getEl("timerMiniBar").hidden, true);
+  assert.equal(app.doc.body.classList.contains("mini-bar-visible"), false);
+
+  // Minimizing Cooking Mode reveals mini-bar immediately with live countdown
+  app.getEl("closeCookingModeBtn").click();
+  assert.equal(app.getEl("cookingModeOverlay").hidden, true);
   assert.equal(app.getEl("timerMiniBar").hidden, false);
   assert.equal(app.doc.body.classList.contains("mini-bar-visible"), true);
   assert.match(app.getEl("timerMiniDigits").textContent, /^\d{2}:\d{2}$/);
   assert.equal(app.getEl("timerMiniDot").dataset.running, "true");
 
-  // Opening via mini-bar Open button hides mini-bar immediately
+  // Reopening via mini-bar Open button hides mini-bar immediately
   app.getEl("timerMiniOpenBtn").click();
   assert.equal(app.getEl("cookingModeOverlay").hidden, false);
   assert.equal(app.getEl("timerMiniBar").hidden, true);
   assert.equal(app.doc.body.classList.contains("mini-bar-visible"), false);
 
-  // Closing Cooking Mode brings mini-bar back immediately while still running
-  app.getEl("closeCookingModeBtn").click();
-  assert.equal(app.getEl("cookingModeOverlay").hidden, true);
-  assert.equal(app.getEl("timerMiniBar").hidden, false);
-  assert.equal(app.doc.body.classList.contains("mini-bar-visible"), true);
-
-  // Advance 5s and pause inline: mini-bar stays visible with running=false
+  // Advance 5s, pause inside Cooking Mode, minimize -> mini-bar stays visible with running=false
   app.advanceMs(5000);
-  app.getEl("timerPrimaryBtn").click();
+  app.getEl("cmPrimaryBtn").click();
   assert.equal(app.getSavedTimer().running, false);
+  app.getEl("closeCookingModeBtn").click();
   assert.equal(app.getEl("timerMiniBar").hidden, false);
   assert.equal(app.getEl("timerMiniDot").dataset.running, "false");
 
-  // Resetting hides mini-bar and restores "Start Cooking" label
-  app.getEl("timerResetBtn").click();
-  assert.equal(app.getEl("timerConfirmBar").hidden, false);
-  app.getEl("timerConfirmProceedBtn").click();
+  // Reopen via Open Cooking Mode CTA and reset -> hides mini-bar and restores "Start Cooking"
+  app.getEl("openCookingModeBtn").click();
+  app.getEl("cmResetBtn").click();
+  assert.equal(app.getEl("cmConfirmBar").hidden, false);
+  app.getEl("cmConfirmProceedBtn").click();
   assert.equal(app.getEl("timerMiniBar").hidden, true);
   assert.equal(app.doc.body.classList.contains("mini-bar-visible"), false);
   assert.equal(app.getEl("openCookingModeLabel").textContent, "Start Cooking");
-
-  // Top-right expand button in Stage Timer header opens Cooking Mode
-  app.getEl("timerExpandBtn").click();
-  assert.equal(app.getEl("cookingModeOverlay").hidden, false);
 });
 
-test("Layout hierarchy removes Local pill, emphasizes WATER NEEDED, softens active pills, and ghosts Skip/Reset", () => {
+test("Option A removes inline Stage Timer, restores symmetrical 50/50 top-aligned readout, and sharpens active toggle contrast", () => {
+  // No duplicate inline Stage Timer card or expand arrow clutter on home screen
+  assert.doesNotMatch(htmlSource, /id="timerSection"/);
+  assert.doesNotMatch(htmlSource, /id="timerExpandBtn"/);
+  assert.doesNotMatch(htmlSource, /id="timerPrimaryBtn"/);
   assert.doesNotMatch(htmlSource, /offline-pill/);
-  assert.match(htmlSource, /class="btn btn-primary start-cooking-cta"/);
-  assert.match(htmlSource, /id="timerExpandBtn"/);
-  assert.match(htmlSource, /id="timerSkipBtn" class="btn btn-ghost"/);
-  assert.match(htmlSource, /id="timerResetBtn" class="btn btn-ghost"/);
+  assert.match(htmlSource, /id="openCookingModeBtn" class="btn btn-primary start-cooking-cta"/);
+  assert.match(htmlSource, /id="openCookingModeLabel">Start Cooking<\/span>/);
+  const ctaMatch = htmlSource.match(/<button id="openCookingModeBtn"[\s\S]*?<\/button>/);
+  assert.ok(ctaMatch, "expected openCookingModeBtn button element");
+  assert.doesNotMatch(ctaMatch[0], /<svg/, "Start Cooking CTA should not include an expand icon");
   assert.match(htmlSource, /id="cmSkipBtn" class="btn btn-ghost cm-secondary-btn"/);
   assert.match(htmlSource, /id="cmResetBtn" class="btn btn-ghost cm-secondary-btn"/);
   assert.ok(
     htmlSource.indexOf('id="openCookingModeBtn"') < htmlSource.indexOf('id="tipsAccordion"'),
     "Start Cooking CTA should sit above How to cook & notes inside Recipe Card"
   );
+  // Notices live cleanly inside Cooking Mode
+  const cmIdx = htmlSource.indexOf('id="cookingModeOverlay"');
+  assert.ok(htmlSource.indexOf('id="alarmStatusNote"') > cmIdx);
+  assert.ok(htmlSource.indexOf('id="exactAlarmNotice"') > cmIdx);
+  assert.ok(htmlSource.indexOf('id="timerLockNotice"') > cmIdx);
 
-  // Soft active tokens instead of solid --accent on selected pills & toggles
+  // Stacked DRY GRAIN secondary line (no stranded middle dot)
+  assert.match(htmlSource, /class="result-secondary result-secondary-stack"/);
+  assert.doesNotMatch(htmlSource, /id="grainGramsValue">—<\/span> g ·/);
+
+  // Symmetrical 50/50 top-aligned neutral readout
+  assert.match(stylesSource, /\.readout-panel\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/s);
+  assert.match(stylesSource, /\.readout-half\s*\{[^}]*justify-content:\s*flex-start;/s);
+  assert.match(stylesSource, /\.readout-body\s*\{[^}]*align-items:\s*flex-start;/s);
+  assert.doesNotMatch(stylesSource, /--water-card-bg/);
+  assert.doesNotMatch(stylesSource, /\.readout-half-water\s+\.result-value/);
+  assert.doesNotMatch(stylesSource, /\.readout-half-grain\s+\.result-value/);
+
+  // Soft active tokens & sharpened Cooking Mode toggle contrast tokens
   assert.match(stylesSource, /\.vessel-btn\[aria-pressed="true"\]\s*\{[^}]*--active-soft-bg/s);
   assert.match(stylesSource, /\.cup-dial-pill\[aria-selected="true"\]\s*\{[^}]*--active-soft-bg/s);
   assert.match(stylesSource, /\.segment-btn\[aria-pressed="true"\]\s*\{[^}]*--active-soft-bg/s);
-  assert.match(stylesSource, /\.readout-half-water\s*\{[^}]*--water-card-bg/s);
+  assert.match(stylesSource, /#cmWakeLockBtn\[aria-pressed="true"\]:not\(:disabled\),[\s\S]*--toggle-active-bg/);
+  assert.match(stylesSource, /--toggle-active-icon:/);
   assert.match(stylesSource, /body\.mini-bar-visible \.app-shell/);
 });

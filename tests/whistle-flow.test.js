@@ -229,7 +229,7 @@ test("First whistle heard is shown only on Stovetop Cooker Cook stage with real 
   const soakApp = await mountApp({
     savedState: { grainId: grain.id, vessel: "pressure_cooker" }
   });
-  assert.equal(soakApp.getEl("whistleControlBox").hidden, true);
+  assert.equal(soakApp.getEl("cmWhistleControlBox").hidden, true);
 
   // Stage 1 (Cook) on pressure_cooker: visible with real whistles text
   const cookApp = await mountApp({
@@ -252,14 +252,14 @@ test("First whistle heard is shown only on Stovetop Cooker Cook stage with real 
       }
     }
   });
-  assert.equal(cookApp.getEl("whistleControlBox").hidden, false);
-  assert.equal(cookApp.getEl("firstWhistleBtn").textContent, "First whistle heard");
-  assert.match(cookApp.getEl("whistleStatusText").textContent, /Waiting for first whistle/);
+  assert.equal(cookApp.getEl("cmWhistleControlBox").hidden, false);
+  assert.equal(cookApp.getEl("cmFirstWhistleBtn").textContent, "First whistle heard");
+  assert.match(cookApp.getEl("cmWhistleStatusText").textContent, /Waiting for first whistle/);
   assert.match(
-    cookApp.getEl("whistleStatusText").textContent,
+    cookApp.getEl("cmWhistleStatusText").textContent,
     new RegExp(grain.vessels.pressure_cooker.whistles.replace(/[()]/g, "\\$&"))
   );
-  assert.equal(cookApp.getEl("timerSubStatus").textContent, "Waiting for 1st whistle");
+  assert.equal(cookApp.getEl("cmTimerSubStatus").textContent, "Waiting for 1st whistle");
 
   // Stage 2 (Release) on pressure_cooker: hidden
   const releaseMs = grain.vessels.pressure_cooker.naturalReleaseMinutes * 60_000;
@@ -283,7 +283,7 @@ test("First whistle heard is shown only on Stovetop Cooker Cook stage with real 
       }
     }
   });
-  assert.equal(releaseApp.getEl("whistleControlBox").hidden, true);
+  assert.equal(releaseApp.getEl("cmWhistleControlBox").hidden, true);
 
   // Hidden on all other 3 cooking methods during Cook stage
   for (const vesselId of ["rice_cooker", "instant_pot", "open_pot"]) {
@@ -309,9 +309,9 @@ test("First whistle heard is shown only on Stovetop Cooker Cook stage with real 
       }
     });
     assert.equal(
-      otherApp.getEl("whistleControlBox").hidden,
+      otherApp.getEl("cmWhistleControlBox").hidden,
       true,
-      `expected whistleControlBox hidden on ${vesselId}`
+      `expected cmWhistleControlBox hidden on ${vesselId}`
     );
   }
 });
@@ -344,28 +344,28 @@ test("First whistle heard anchors cook countdown, updates LiveTimer wrapper, pre
   });
 
   // Tap First whistle heard -> starts anchored countdown from now
-  app.getEl("firstWhistleBtn").click();
+  app.getEl("cmFirstWhistleBtn").click();
   let t = app.getSavedTimer();
   assert.equal(t.running, true);
   assert.equal(t.whistleConfirmed, true);
   assert.equal(t.endTimeMs, startNow + cookMs);
-  assert.equal(app.getEl("firstWhistleBtn").dataset.anchored, "true");
-  assert.equal(app.getEl("firstWhistleBtn").textContent, "Restart from 1st whistle");
-  assert.match(app.getEl("whistleStatusText").textContent, /First whistle logged/);
+  assert.equal(app.getEl("cmFirstWhistleBtn").dataset.anchored, "true");
+  assert.equal(app.getEl("cmFirstWhistleBtn").textContent, "Restart from 1st whistle");
+  assert.match(app.getEl("cmWhistleStatusText").textContent, /First whistle logged/);
   assert.equal(app.liveTimerStarts.at(-1).endTimeMs, startNow + cookMs);
 
   // Advance 90s then pause -> whistleConfirmed stays true
   app.advanceMs(90_000);
-  app.getEl("timerPrimaryBtn").click();
+  app.getEl("cmPrimaryBtn").click();
   t = app.getSavedTimer();
   assert.equal(t.running, false);
   assert.equal(t.whistleConfirmed, true);
   assert.equal(t.remainingMs, cookMs - 90_000);
-  assert.match(app.getEl("whistleStatusText").textContent, /Paused after first whistle/);
+  assert.match(app.getEl("cmWhistleStatusText").textContent, /Paused after first whistle/);
 
   // Resume -> keeps remaining time & whistleConfirmed
   app.advanceMs(10_000);
-  app.getEl("timerPrimaryBtn").click();
+  app.getEl("cmPrimaryBtn").click();
   t = app.getSavedTimer();
   assert.equal(t.running, true);
   assert.equal(t.whistleConfirmed, true);
@@ -373,7 +373,7 @@ test("First whistle heard anchors cook countdown, updates LiveTimer wrapper, pre
 
   // Re-tap Restart from 1st whistle -> re-anchors full cookMs from current nowMs
   app.advanceMs(5_000);
-  app.getEl("firstWhistleBtn").click();
+  app.getEl("cmFirstWhistleBtn").click();
   t = app.getSavedTimer();
   assert.equal(t.running, true);
   assert.equal(t.whistleConfirmed, true);
@@ -381,11 +381,11 @@ test("First whistle heard anchors cook countdown, updates LiveTimer wrapper, pre
   assert.equal(app.liveTimerStarts.at(-1).endTimeMs, startNow + 105_000 + cookMs);
 
   // Reset (confirm bar flow) -> clears whistleConfirmed and returns to stage 0
-  app.getEl("timerResetBtn").click();
-  app.getEl("timerConfirmProceedBtn").click();
+  app.getEl("cmResetBtn").click();
+  app.getEl("cmConfirmProceedBtn").click();
   t = app.getSavedTimer();
   assert.equal(t.stageIndex, 0);
   assert.equal(t.running, false);
   assert.equal(t.whistleConfirmed, false);
-  assert.equal(app.getEl("whistleControlBox").hidden, true);
+  assert.equal(app.getEl("cmWhistleControlBox").hidden, true);
 });
