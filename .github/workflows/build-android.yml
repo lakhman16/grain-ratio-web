@@ -49,9 +49,6 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Configure Android WebView textZoom and fontScale handling
-        run: node scripts/configure-android-webview.js
-
       # android/ is generated during CI rather than checked in, so configure
       # Gradle caching after `cap sync android` creates the wrapper and project files.
       - name: Set up Gradle
