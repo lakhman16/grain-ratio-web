@@ -38,13 +38,13 @@ public class LiveTimerPlugin extends Plugin {
     static final String LIVE_CHANNEL_ID = "grainratio-live-timer-v2";
     private static final String LIVE_CHANNEL_NAME = "Live Stage Countdown";
     private static final String LIVE_CHANNEL_DESCRIPTION =
-            "Silent live countdown timer shown in the status bar while a GrainRatio stage is running.";
+            "Silent live countdown timer shown in the status bar while a GrainCue stage is running.";
 
     private static final String LEGACY_ALARM_CHANNEL_ID = "grainratio-alarm-v4";
     static final String ALARM_CHANNEL_ID = "grainratio-alarm-v5";
     private static final String ALARM_CHANNEL_NAME = "Stage Complete Alarm";
     private static final String ALARM_CHANNEL_DESCRIPTION =
-            "High-priority repeating alarm that rings when a GrainRatio stage finishes.";
+            "High-priority repeating alarm that rings when a GrainCue stage finishes.";
 
     static final int LIVE_NOTIFICATION_ID = 1001;
     static final int ALARM_NOTIFICATION_ID = 1002;
@@ -100,7 +100,7 @@ public class LiveTimerPlugin extends Plugin {
                 return;
             }
 
-            String title = call.getString("title", "GrainRatio Timer");
+            String title = call.getString("title", "GrainCue Timer");
             String body = call.getString("body", "Tap to return to timer");
             String alarmTitle = call.getString("alarmTitle");
             if (alarmTitle == null || alarmTitle.trim().isEmpty()) {
@@ -508,7 +508,7 @@ public class LiveTimerPlugin extends Plugin {
             JSONObject normalized = new JSONObject();
             try {
                 normalized.put("stageIndex", stageIndex);
-                normalized.put("title", item.optString("title", "GrainRatio Timer"));
+                normalized.put("title", item.optString("title", "GrainCue Timer"));
                 normalized.put("body", item.optString("body", "Tap to return to timer"));
                 normalized.put("durationMs", durationMs);
                 normalized.put("alarmTitle", item.optString("alarmTitle", ""));

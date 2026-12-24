@@ -1,7 +1,7 @@
 {
   "meta": {
     "version": "1.0.0",
-    "description": "Country-specific rice, split dal, and whole legume ratios, soak times, and per-vessel cooking profiles for GrainRatio.",
+    "description": "Country-specific rice, split dal, and whole legume ratios, soak times, and per-vessel cooking profiles for GrainCue.",
     "cupStandards": [
       {
         "id": "standard_240",

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GrainRatio Design Tokens & Themes (Minimal Culinary Green)
+   GrainCue Design Tokens & Themes (Minimal Culinary Green)
    100% local system typography — zero external network requests.
    ========================================================================== */
 
@@ -256,10 +256,16 @@ body.mini-bar-visible .app-shell {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 11px;
-  background: var(--accent);
-  color: var(--brand-mark-stroke);
+  border-radius: 9px;
+  background: #092e1e;
+  overflow: hidden;
   flex-shrink: 0;
+}
+
+.brand-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .brand-text {
@@ -278,6 +284,7 @@ body.mini-bar-visible .app-shell {
 .brand-subtitle {
   font-size: 0.74rem;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .top-actions {

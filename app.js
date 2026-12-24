@@ -1131,7 +1131,7 @@
     try {
       await plugin.createChannel({
         id: NOTIF_CHANNEL_ID,
-        name: "GrainRatio Timer Alarms",
+        name: "GrainCue Timer Alarms",
         description: "Alerts when a soak, cook, or rest stage completes.",
         importance: 5,
         visibility: 1,
@@ -3530,7 +3530,7 @@
     const cupSizeLabel = formatCupStandardLabel(cupStandard);
 
     const lines = [
-      `GrainRatio — ${grain.name}`,
+      `GrainCue — ${grain.name}`,
       `Method: ${vesselMeta.fullLabel}`,
       `Cup size: ${cupStandard.fullLabel}`,
       `Dry grain: ${dryGrainDisplay.text} (≈ ${grainGrams.toLocaleString("en-US")} g · ${cupSizeLabel})`,

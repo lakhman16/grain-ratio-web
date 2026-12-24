@@ -1,13 +1,13 @@
 {
-  "name": "GrainRatio",
-  "short_name": "GrainRatio",
+  "name": "GrainCue",
+  "short_name": "GrainCue",
   "description": "Offline country-specific rice, dal, and legume water-ratio scaler and multi-stage countdown timer.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#F7F9F6",
-  "theme_color": "#2E6F40",
+  "theme_color": "#092e1e",
   "icons": [
     {
       "src": "./icons/icon-192.png",
