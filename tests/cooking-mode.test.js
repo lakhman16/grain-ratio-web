@@ -305,8 +305,8 @@ test("Cooking Mode allows one-tap skip for unstarted optional soak and hides whi
   assert.equal(app.getEl("cmWhistleControlBox").hidden, true);
 });
 
-test("Cooking Mode markup and styles respect safe-area insets and viewport-fit=cover", () => {
-  assert.match(htmlSource, /viewport-fit=cover/);
+test("Cooking Mode markup and styles keep safe-area fallbacks without viewport-fit=cover", () => {
+  assert.doesNotMatch(htmlSource, /viewport-fit=cover/);
   assert.match(htmlSource, /id="cookingModeOverlay"/);
   assert.match(htmlSource, /id="openCookingModeBtn"/);
   assert.match(stylesSource, /env\(safe-area-inset-top\)/);
