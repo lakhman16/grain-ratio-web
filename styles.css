@@ -628,6 +628,28 @@ code {
   gap: 12px;
 }
 
+.stepper-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.stepper-header .field-label {
+  margin-bottom: 0;
+}
+
+.cups-header-readout {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--sage);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.45;
+}
+
 .cup-controls {
   display: flex;
   align-items: center;
@@ -664,6 +686,8 @@ code {
 .cup-dial-wrap {
   --dial-pill-w: 44px;
   --dial-gap: 4px;
+  --dial-pad-x: 4px;
+  --dial-fade-w: 24px;
   position: relative;
   flex: 1;
   min-width: 0;
@@ -679,9 +703,19 @@ code {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 24px;
+  width: var(--dial-fade-w);
   z-index: 2;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.cup-dial-wrap[data-fade-left="true"]::before {
+  opacity: 1;
+}
+
+.cup-dial-wrap[data-fade-right="true"]::after {
+  opacity: 1;
 }
 
 .cup-dial-wrap::before {
@@ -710,10 +744,10 @@ code {
   align-items: center;
   gap: var(--dial-gap);
   height: 100%;
-  padding: 3px 0;
+  padding: 3px var(--dial-pad-x);
   overflow-x: auto;
   overflow-y: hidden;
-  scroll-snap-type: x mandatory;
+  scroll-snap-type: none;
   overscroll-behavior-x: contain;
   touch-action: pan-x pan-y;
   scrollbar-width: none;
@@ -723,14 +757,6 @@ code {
 
 .cup-dial::-webkit-scrollbar {
   display: none;
-}
-
-/* Flex spacers ensure 0.5 and 8 can snap dead-center reliably across WebViews */
-.cup-dial::before,
-.cup-dial::after {
-  content: "";
-  flex: 0 0 max(0px, calc(50% - (var(--dial-pill-w) / 2) - var(--dial-gap)));
-  height: 1px;
 }
 
 .cup-dial-pill {
@@ -746,8 +772,7 @@ code {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  scroll-snap-align: center;
-  scroll-snap-stop: normal;
+  scroll-margin-inline: calc(var(--dial-fade-w) + var(--dial-pad-x));
   white-space: nowrap;
   flex-shrink: 0;
   transition: background-color var(--transition-fast), color var(--transition-fast);
