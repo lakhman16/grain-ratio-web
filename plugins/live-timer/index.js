@@ -28,6 +28,12 @@ module.exports = {
     },
     async openExactAlarmSettings() {
       return;
+    },
+    async checkFullScreenIntentPermission() {
+      return { granted: true };
+    },
+    async openFullScreenIntentSettings() {
+      return;
     }
   }
 };

@@ -215,18 +215,24 @@ code {
 .app-shell {
   width: 100%;
   max-width: 640px;
+  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: 12px 14px 32px;
+  padding: 12px 14px 0;
+  display: flex;
+  flex-direction: column;
 }
 
 body.mini-bar-visible .app-shell {
-  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  padding-bottom: 0;
 }
 
 .app-main {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
+  padding-bottom: 20px;
 }
 
 /* Header */
@@ -909,21 +915,11 @@ body.mini-bar-visible .app-shell {
 .results-title-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .results-title-group .field-label {
   margin-bottom: 0;
-}
-
-.ratio-pill {
-  font-size: 0.74rem;
-  font-weight: 750;
-  color: var(--text-muted);
-  background: var(--surface-inset);
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  font-variant-numeric: tabular-nums;
 }
 
 .icon-pill-btn {
@@ -1167,39 +1163,88 @@ body.mini-bar-visible .app-shell {
   box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-/* Collapsed Tips & Personal Note accordion */
-.tips-accordion {
-  border-top: 1px solid var(--border);
-  padding-top: 2px;
-}
-
-.tips-summary {
+/* Bottom-docked pull-up tab & footer container */
+.bottom-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 90;
+  margin-top: auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.notes-dock-tab {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
-  padding: 10px 2px 4px;
-  font-size: 0.83rem;
-  font-weight: 700;
-  color: var(--text-muted);
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-}
-
-.tips-summary::-webkit-details-marker {
-  display: none;
-}
-
-.tips-summary:hover {
+  padding: 9px 16px 12px;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
   color: var(--text);
+  box-shadow: 0 -4px 18px rgba(24, 34, 28, 0.06);
+  text-align: left;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.tips-summary > span:first-child {
+:root[data-theme="dark"] .notes-dock-tab {
+  box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.34);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .notes-dock-tab {
+    box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.34);
+  }
+}
+
+.notes-dock-tab:hover {
+  background: var(--surface-inset);
+  border-color: var(--border-strong);
+}
+
+.dock-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--border-strong);
+  margin: 0 auto;
   flex-shrink: 0;
 }
 
-.tips-summary-right {
+.notes-dock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.notes-dock-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.notes-dock-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.notes-dock-title {
+  font-size: 0.86rem;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.notes-dock-right {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
@@ -1208,34 +1253,31 @@ body.mini-bar-visible .app-shell {
   flex: 1;
 }
 
-.note-preview-text {
-  font-size: 0.74rem;
-  font-weight: 500;
-  color: var(--text-soft);
+.notes-cue-pill {
   max-width: 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
-.tips-accordion[open] .note-preview-text {
-  display: none;
+.notes-saved-pill {
+  background: var(--active-soft-bg);
+  border-color: var(--active-soft-border);
+  color: var(--active-soft-text);
+  font-weight: 650;
 }
 
-.tips-chevron {
-  transition: transform var(--transition-fast);
-}
-
-.tips-accordion[open] .tips-chevron {
-  transform: rotate(180deg);
-}
-
-.tips-content {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 10px;
+.notes-dock-chevron {
+  color: var(--text-soft);
+  flex-shrink: 0;
 }
 
 .note-line {
@@ -1836,35 +1878,65 @@ body.mini-bar-visible .app-shell {
   margin: 0;
 }
 
-/* Slim floating bottom mini-bar (active stage while Cooking Mode is closed) */
+/* Active timer mini-bar (docks cleanly inside bottom-dock while Cooking Mode is closed) */
 .timer-mini-bar {
-  position: fixed;
-  left: 50%;
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 90;
-  width: min(calc(100% - 24px), 616px);
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 9px 10px 9px 16px;
-  border-radius: var(--radius-pill);
+  gap: 10px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 20px 20px 0 0;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-float);
+  border-bottom: none;
+  box-shadow: 0 -4px 18px rgba(24, 34, 28, 0.08);
+  cursor: pointer;
   animation: mini-bar-in 180ms cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+:root[data-theme="dark"] .timer-mini-bar {
+  box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.4);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .timer-mini-bar {
+    box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.4);
+  }
 }
 
 @keyframes mini-bar-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 10px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
+}
+
+.timer-mini-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.timer-mini-notes-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.timer-mini-notes-btn:hover {
+  color: var(--accent);
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
 }
 
 .timer-mini-info {
@@ -2474,12 +2546,34 @@ body.mini-bar-visible .app-shell {
   margin: 0 0 12px;
 }
 
-/* Footer */
+/* How to cook & notes bottom sheet */
+.notes-sheet-modal {
+  z-index: 120;
+}
+
+.notes-sheet {
+  max-width: 560px;
+}
+
+.notes-sheet-body {
+  padding: 14px 18px calc(22px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Footer (tucked cleanly beneath the bottom-dock tab / mini-bar) */
 .app-footer {
-  padding: 16px 6px 0;
+  padding: 7px 10px calc(9px + env(safe-area-inset-bottom));
   text-align: center;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--text-soft);
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-top: 1px dashed color-mix(in srgb, var(--border) 75%, transparent);
 }
 
 .app-footer p {
@@ -2494,11 +2588,15 @@ body.mini-bar-visible .app-shell {
 /* Tablet & Desktop enhancements */
 @media (min-width: 600px) {
   .app-shell {
-    padding: 22px 24px 44px;
+    padding: 22px 24px 0;
   }
 
   body.mini-bar-visible .app-shell {
-    padding-bottom: calc(100px + env(safe-area-inset-bottom));
+    padding-bottom: 0;
+  }
+
+  .app-main {
+    padding-bottom: 24px;
   }
 
   .surface-card {

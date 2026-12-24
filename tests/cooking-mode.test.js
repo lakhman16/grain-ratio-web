@@ -40,7 +40,11 @@ class FakeElement {
     this.value = "";
     this.title = "";
     this.type = "";
-    this.hidden = id === "cookingModeOverlay" || id === "infoModal" || id === "grainPickerModal";
+    this.hidden =
+      id === "cookingModeOverlay" ||
+      id === "infoModal" ||
+      id === "grainPickerModal" ||
+      id === "notesSheetModal";
     this.disabled = false;
     this.tabIndex = 0;
     this.children = [];
@@ -385,13 +389,20 @@ test("Option A removes inline Stage Timer, restores symmetrical 50/50 top-aligne
   assert.match(htmlSource, /id="cmSkipBtn" class="btn btn-ghost cm-secondary-btn"/);
   assert.match(htmlSource, /id="cmResetBtn" class="btn btn-ghost cm-secondary-btn"/);
   assert.ok(
-    htmlSource.indexOf('id="openCookingModeBtn"') < htmlSource.indexOf('id="tipsAccordion"'),
-    "Start Cooking CTA should sit above How to cook & notes inside Recipe Card"
+    htmlSource.indexOf('id="scalerSection"') < htmlSource.indexOf('id="openCookingModeBtn"'),
+    "Start Cooking CTA should sit right below the Recipe Card"
   );
+  assert.ok(
+    htmlSource.indexOf('id="openCookingModeBtn"') < htmlSource.indexOf('id="bottomDock"'),
+    "Start Cooking CTA should sit above the bottom-docked How to cook & notes tab"
+  );
+  assert.doesNotMatch(htmlSource, /id="tipsAccordion"/, "inline tips accordion should be removed");
+  assert.doesNotMatch(htmlSource, /id="ratioDisplay"/, "1:2 ratio pill should be removed from header");
   // Notices live cleanly inside Cooking Mode
   const cmIdx = htmlSource.indexOf('id="cookingModeOverlay"');
   assert.ok(htmlSource.indexOf('id="alarmStatusNote"') > cmIdx);
   assert.ok(htmlSource.indexOf('id="exactAlarmNotice"') > cmIdx);
+  assert.ok(htmlSource.indexOf('id="fullScreenIntentNotice"') > cmIdx);
   assert.ok(htmlSource.indexOf('id="timerLockNotice"') > cmIdx);
 
   // Stacked DRY GRAIN secondary line (no stranded middle dot)

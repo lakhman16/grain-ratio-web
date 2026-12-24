@@ -70,13 +70,17 @@
   let notifPermissionDenied = false;
   let exactAlarmDenied = false;
   let exactAlarmNoticeDismissed = false;
+  let fullScreenIntentDenied = false;
+  let fullScreenIntentNoticeDismissed = false;
   let nativeSyncInFlight = null;
   let alarmStatusTimeoutId = null;
   let copyFeedbackTimeoutId = null;
   let noteStatusTimeoutId = null;
   let lastInfoTrigger = null;
+  let lastNotesSheetTrigger = null;
   let lastCookingModeTrigger = null;
   let cookingModeHistoryPushed = false;
+  let notesSheetHistoryPushed = false;
   let dialInitialized = false;
   let dialDragPointerId = null;
   let dialDragStartX = 0;
@@ -121,7 +125,6 @@
       "closeInfoModalBtn",
       "scalerSection",
       "selectedGrainSubtitle",
-      "ratioDisplay",
       "cupsReadout",
       "cupMinusBtn",
       "cupPlusBtn",
@@ -149,8 +152,14 @@
       "cookEstimateValue",
       "releaseSpecLabel",
       "releaseTimeValue",
-      "tipsAccordion",
+      "bottomDock",
+      "openNotesSheetBtn",
+      "notesCuePill",
       "noteSavedBadge",
+      "miniBarNotesBtn",
+      "notesSheetModal",
+      "notesSheetBackdrop",
+      "closeNotesSheetBtn",
       "soakNoteText",
       "vesselTipLabel",
       "vesselTipText",
@@ -161,6 +170,9 @@
       "exactAlarmNotice",
       "openExactAlarmSettingsBtn",
       "dismissExactAlarmNoticeBtn",
+      "fullScreenIntentNotice",
+      "openFullScreenIntentSettingsBtn",
+      "dismissFullScreenIntentNoticeBtn",
       "timerLockNotice",
       "timerLockText",
       "syncTimerBtn",
@@ -798,6 +810,50 @@
       });
     } catch (err) {
       console.warn("openExactAlarmSettings failed:", err);
+    }
+  }
+
+  function renderFullScreenIntentNotice() {
+    if (!el.fullScreenIntentNotice) return;
+    const show =
+      hasLiveTimerPlugin() &&
+      !state.muted &&
+      fullScreenIntentDenied &&
+      !fullScreenIntentNoticeDismissed;
+    el.fullScreenIntentNotice.hidden = !show;
+  }
+
+  async function refreshFullScreenIntentPermission() {
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.checkFullScreenIntentPermission !== "function") {
+      fullScreenIntentDenied = false;
+      renderFullScreenIntentNotice();
+      return true;
+    }
+    try {
+      const res = await plugin.checkFullScreenIntentPermission();
+      const granted = !res || res.granted !== false;
+      fullScreenIntentDenied = !granted;
+      if (granted) {
+        fullScreenIntentNoticeDismissed = false;
+      }
+      renderFullScreenIntentNotice();
+      return granted;
+    } catch (err) {
+      console.warn("checkFullScreenIntentPermission failed:", err);
+      return true;
+    }
+  }
+
+  function openFullScreenIntentSettings() {
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.openFullScreenIntentSettings !== "function") return;
+    try {
+      Promise.resolve(plugin.openFullScreenIntentSettings()).catch((err) => {
+        console.warn("openFullScreenIntentSettings failed:", err);
+      });
+    } catch (err) {
+      console.warn("openFullScreenIntentSettings failed:", err);
     }
   }
 
@@ -1700,9 +1756,7 @@
           anchored: true,
           buttonLabel: "Restart from 1st whistle",
           statusText: `First whistle logged · lower heat slightly${targetSuffix}`,
-          hintText: whistlesText
-            ? `Cooking from first whistle. Lower heat slightly (${whistlesText}).`
-            : "Cooking from first whistle. Lower heat slightly.",
+          hintText: whistlesText ? `Lower heat slightly (${whistlesText}).` : "Lower heat slightly.",
           subStatusText: "Cooking · lower heat"
         };
       }
@@ -1711,7 +1765,7 @@
         anchored: true,
         buttonLabel: "Restart from 1st whistle",
         statusText: `Paused after first whistle${targetSuffix}`,
-        hintText: "Tap Resume to continue, or Restart from 1st whistle to re-anchor.",
+        hintText: "Timer paused after first whistle.",
         subStatusText: "Paused"
       };
     }
@@ -1722,7 +1776,7 @@
         anchored: false,
         buttonLabel: "First whistle heard",
         statusText: `Hear the first whistle? Tap to restart ${cookMins} min${targetSuffix}`,
-        hintText: `Countdown running. Tap First whistle heard if pressure just built to restart the ${cookMins} min cook timer.`,
+        hintText: "Pressure cooking",
         subStatusText: "Counting down…"
       };
     }
@@ -1733,9 +1787,7 @@
         anchored: false,
         buttonLabel: "First whistle heard",
         statusText: `Waiting for first whistle${targetSuffix}`,
-        hintText: whistlesText
-          ? `Heat until the first whistle, then tap First whistle heard to start ${cookMins} min (${whistlesText}).`
-          : `Heat until the first whistle, then tap First whistle heard to start the ${cookMins} min countdown.`,
+        hintText: "Heat until the first whistle.",
         subStatusText: "Waiting for 1st whistle"
       };
     }
@@ -1745,7 +1797,7 @@
       anchored: false,
       buttonLabel: "First whistle heard",
       statusText: `Paused · tap to start ${cookMins} min from first whistle${targetSuffix}`,
-      hintText: `Tap Resume to continue, or First whistle heard to start the full ${cookMins} min countdown now.`,
+      hintText: "Timer paused",
       subStatusText: "Paused"
     };
   }
@@ -2035,13 +2087,95 @@
     }
   }
 
+  function isNotesSheetOpen() {
+    return Boolean(el.notesSheetModal && !el.notesSheetModal.hidden);
+  }
+
+  function syncDrawerOpenClass() {
+    const anyOpen = Boolean(
+      (el.grainPickerModal && !el.grainPickerModal.hidden) ||
+        (el.infoModal && !el.infoModal.hidden) ||
+        isNotesSheetOpen()
+    );
+    if (document.body && document.body.classList) {
+      if (anyOpen) {
+        document.body.classList.add("drawer-open");
+      } else {
+        document.body.classList.remove("drawer-open");
+      }
+    }
+  }
+
   function closeGrainPicker({ restoreFocus = true } = {}) {
     if (!el.grainPickerModal || el.grainPickerModal.hidden) return;
     el.grainPickerModal.hidden = true;
     el.openGrainPickerBtn.setAttribute("aria-expanded", "false");
-    document.body.classList.remove("drawer-open");
+    syncDrawerOpenClass();
     if (restoreFocus && el.openGrainPickerBtn) {
       el.openGrainPickerBtn.focus();
+    }
+  }
+
+  function syncNotesSheetExpanded(expanded) {
+    const val = String(Boolean(expanded));
+    if (el.openNotesSheetBtn) el.openNotesSheetBtn.setAttribute("aria-expanded", val);
+    if (el.miniBarNotesBtn) el.miniBarNotesBtn.setAttribute("aria-expanded", val);
+  }
+
+  function openNotesSheet(triggerEl = null) {
+    if (!el.notesSheetModal || isNotesSheetOpen()) return;
+    lastNotesSheetTrigger = triggerEl || document.activeElement;
+    triggerHaptic("light");
+    el.notesSheetModal.hidden = false;
+    syncNotesSheetExpanded(true);
+    syncDrawerOpenClass();
+    if (
+      typeof window !== "undefined" &&
+      window.history &&
+      typeof window.history.pushState === "function"
+    ) {
+      try {
+        window.history.pushState({ notesSheet: true }, "");
+        notesSheetHistoryPushed = true;
+      } catch {
+        notesSheetHistoryPushed = false;
+      }
+    }
+    if (el.closeNotesSheetBtn && typeof el.closeNotesSheetBtn.focus === "function") {
+      el.closeNotesSheetBtn.focus();
+    }
+  }
+
+  function closeNotesSheet({ fromPopstate = false, restoreFocus = true } = {}) {
+    if (!isNotesSheetOpen()) return;
+    el.notesSheetModal.hidden = true;
+    syncNotesSheetExpanded(false);
+    syncDrawerOpenClass();
+
+    if (!fromPopstate && notesSheetHistoryPushed) {
+      notesSheetHistoryPushed = false;
+      if (
+        typeof window !== "undefined" &&
+        window.history &&
+        typeof window.history.back === "function"
+      ) {
+        try {
+          window.history.back();
+        } catch {
+          // Ignore history errors in restricted WebViews
+        }
+      }
+    } else if (fromPopstate) {
+      notesSheetHistoryPushed = false;
+    }
+
+    if (
+      restoreFocus &&
+      lastNotesSheetTrigger &&
+      typeof lastNotesSheetTrigger.focus === "function"
+    ) {
+      lastNotesSheetTrigger.focus();
+      lastNotesSheetTrigger = null;
     }
   }
 
@@ -2193,7 +2327,7 @@
     triggerHaptic("light");
     el.infoModalTitle.textContent = title;
     el.infoModal.hidden = false;
-    document.body.classList.add("drawer-open");
+    syncDrawerOpenClass();
     if (el.closeInfoModalBtn) {
       el.closeInfoModalBtn.focus();
     }
@@ -2202,9 +2336,7 @@
   function closeInfoModal({ restoreFocus = true } = {}) {
     if (!el.infoModal || el.infoModal.hidden) return;
     el.infoModal.hidden = true;
-    if (!el.grainPickerModal || el.grainPickerModal.hidden) {
-      document.body.classList.remove("drawer-open");
-    }
+    syncDrawerOpenClass();
     if (restoreFocus && lastInfoTrigger && typeof lastInfoTrigger.focus === "function") {
       lastInfoTrigger.focus();
       lastInfoTrigger = null;
@@ -2242,6 +2374,9 @@
 
     if (el.timerMiniBar) {
       el.timerMiniBar.hidden = !isMiniBarActive;
+    }
+    if (el.openNotesSheetBtn) {
+      el.openNotesSheetBtn.hidden = isMiniBarActive;
     }
     if (document.body && document.body.classList) {
       if (isMiniBarActive) {
@@ -2963,6 +3098,46 @@
     }
   }
 
+  function getNotesDockCueText(grain, vesselMeta, vesselData) {
+    if (vesselData && typeof vesselData.whistles === "string" && vesselData.whistles.trim()) {
+      return vesselData.whistles.trim();
+    }
+    if (vesselMeta && vesselData && Array.isArray(vesselMeta.stageLabels) && vesselMeta.stageLabels[1]) {
+      return `${vesselMeta.stageLabels[1]} ${formatCookEstimate(vesselData.cookMinutes)}`;
+    }
+    if (grain && grain.soakOptional) {
+      return "Optional soak";
+    }
+    return "";
+  }
+
+  function syncNotesDockCue(grain, vesselMeta, vesselData, savedNote) {
+    const trimmedNote = (savedNote || "").trim();
+    const hasNote = trimmedNote.length > 0;
+    if (el.noteSavedBadge) {
+      if (hasNote) {
+        const oneLine = trimmedNote.replace(/\s+/g, " ");
+        el.noteSavedBadge.textContent = "Note saved";
+        el.noteSavedBadge.title = oneLine;
+        el.noteSavedBadge.hidden = false;
+      } else {
+        el.noteSavedBadge.textContent = "";
+        el.noteSavedBadge.removeAttribute("title");
+        el.noteSavedBadge.hidden = true;
+      }
+    }
+    if (el.notesCuePill) {
+      if (hasNote) {
+        el.notesCuePill.textContent = "";
+        el.notesCuePill.hidden = true;
+      } else {
+        const cueText = getNotesDockCueText(grain, vesselMeta, vesselData);
+        el.notesCuePill.textContent = cueText;
+        el.notesCuePill.hidden = !cueText;
+      }
+    }
+  }
+
   function renderScaler() {
     const grain = getGrainById(state.grainId);
     if (!grain) return;
@@ -2981,7 +3156,6 @@
     );
     el.selectedFavBtn.title = starred ? "Remove from favorites" : "Add to favorites";
     el.selectedGrainSubtitle.textContent = grain.subtitle;
-    el.ratioDisplay.textContent = `1 : ${formatNumber(vesselData.waterRatio)}`;
 
     const waterCups = state.cups * vesselData.waterRatio;
     const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
@@ -3029,17 +3203,7 @@
     if (el.personalNoteInput.value !== savedNote) {
       el.personalNoteInput.value = savedNote;
     }
-    const trimmedNote = savedNote.trim();
-    if (trimmedNote.length > 0) {
-      const oneLine = trimmedNote.replace(/\s+/g, " ");
-      el.noteSavedBadge.textContent = oneLine;
-      el.noteSavedBadge.title = oneLine;
-      el.noteSavedBadge.hidden = false;
-    } else {
-      el.noteSavedBadge.textContent = "";
-      el.noteSavedBadge.removeAttribute("title");
-      el.noteSavedBadge.hidden = true;
-    }
+    syncNotesDockCue(grain, vesselMeta, vesselData, savedNote);
     el.personalNoteStatus.textContent = NOTE_HELPER_TEXT;
   }
 
@@ -3386,6 +3550,22 @@
       });
     });
 
+    if (el.openNotesSheetBtn) {
+      el.openNotesSheetBtn.addEventListener("click", () => openNotesSheet(el.openNotesSheetBtn));
+    }
+    if (el.miniBarNotesBtn) {
+      el.miniBarNotesBtn.addEventListener("click", (event) => {
+        if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+        openNotesSheet(el.miniBarNotesBtn);
+      });
+    }
+    if (el.closeNotesSheetBtn) {
+      el.closeNotesSheetBtn.addEventListener("click", () => closeNotesSheet());
+    }
+    if (el.notesSheetBackdrop) {
+      el.notesSheetBackdrop.addEventListener("click", () => closeNotesSheet());
+    }
+
     el.grainSearchInput.addEventListener("input", () => {
       state.searchQuery = el.grainSearchInput.value;
       renderGrainList();
@@ -3395,6 +3575,8 @@
       if (e.key !== "Escape") return;
       if (el.infoModal && !el.infoModal.hidden) {
         closeInfoModal();
+      } else if (isNotesSheetOpen()) {
+        closeNotesSheet();
       } else if (el.grainPickerModal && !el.grainPickerModal.hidden) {
         closeGrainPicker();
       } else if (pendingConfirmAction) {
@@ -3406,7 +3588,9 @@
 
     if (typeof window.addEventListener === "function") {
       window.addEventListener("popstate", () => {
-        if (isCookingModeOpen()) {
+        if (isNotesSheetOpen()) {
+          closeNotesSheet({ fromPopstate: true });
+        } else if (isCookingModeOpen()) {
           closeCookingMode({ fromPopstate: true });
         }
       });
@@ -3454,6 +3638,8 @@
     el.personalNoteInput.addEventListener("input", () => {
       const grain = getGrainById(state.grainId);
       if (!grain) return;
+      const vesselMeta = getVesselMeta(state.vessel);
+      const vesselData = grain.vessels[state.vessel];
       const value = el.personalNoteInput.value.slice(0, 300);
       const hasContent = value.trim().length > 0;
       if (hasContent) {
@@ -3461,13 +3647,13 @@
       } else {
         delete state.notes[grain.id];
       }
-      el.noteSavedBadge.hidden = !hasContent;
+      syncNotesDockCue(grain, vesselMeta, vesselData, hasContent ? value : "");
       saveState();
       persistNotesToDurableStorage(state.notes);
       window.clearTimeout(noteStatusTimeoutId);
       el.personalNoteStatus.textContent = hasContent ? "Saved" : "Cleared";
       noteStatusTimeoutId = window.setTimeout(() => {
-        el.personalNoteStatus.textContent = "Saved on this phone";
+        el.personalNoteStatus.textContent = NOTE_HELPER_TEXT;
       }, 1200);
     });
 
@@ -3510,6 +3696,7 @@
           { allowPrompt: !notifPermissionDenied }
         );
       }
+      renderFullScreenIntentNotice();
       renderTimer();
     };
     if (el.cmMuteBtn) {
@@ -3551,6 +3738,21 @@
         triggerHaptic("light");
         exactAlarmNoticeDismissed = true;
         renderExactAlarmNotice();
+      });
+    }
+
+    if (el.openFullScreenIntentSettingsBtn) {
+      el.openFullScreenIntentSettingsBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        openFullScreenIntentSettings();
+      });
+    }
+
+    if (el.dismissFullScreenIntentNoticeBtn) {
+      el.dismissFullScreenIntentNoticeBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        fullScreenIntentNoticeDismissed = true;
+        renderFullScreenIntentNotice();
       });
     }
 
@@ -3644,6 +3846,7 @@
       }
     }
     refreshExactAlarmPermission();
+    refreshFullScreenIntentPermission();
     syncWakeLock();
   }
 
@@ -3697,6 +3900,7 @@
     registerNotificationListeners();
     registerAppStateListener();
     refreshExactAlarmPermission();
+    refreshFullScreenIntentPermission();
 
     try {
       const response = await fetch("./data/grains.json", { cache: "no-store" });

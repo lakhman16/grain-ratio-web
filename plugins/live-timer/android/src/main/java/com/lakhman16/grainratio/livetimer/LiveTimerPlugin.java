@@ -2,6 +2,7 @@ package com.lakhman16.grainratio.livetimer;
 
 import android.Manifest;
 import android.app.AlarmManager;
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -39,7 +40,8 @@ public class LiveTimerPlugin extends Plugin {
     private static final String LIVE_CHANNEL_DESCRIPTION =
             "Silent live countdown timer shown in the status bar while a GrainRatio stage is running.";
 
-    static final String ALARM_CHANNEL_ID = "grainratio-alarm-v4";
+    private static final String LEGACY_ALARM_CHANNEL_ID = "grainratio-alarm-v4";
+    static final String ALARM_CHANNEL_ID = "grainratio-alarm-v5";
     private static final String ALARM_CHANNEL_NAME = "Stage Complete Alarm";
     private static final String ALARM_CHANNEL_DESCRIPTION =
             "High-priority repeating alarm that rings when a GrainRatio stage finishes.";
@@ -54,6 +56,7 @@ public class LiveTimerPlugin extends Plugin {
     static final int REQ_ALARM_SHOW = 1005;
     static final int REQ_ALARM_FIRE = 1006;
     static final int REQ_ALARM_START_NEXT = 1007;
+    static final int REQ_ALARM_FULL_SCREEN = 1008;
 
     static final String ACTION_FIRE_ALARM = "com.lakhman16.grainratio.livetimer.ACTION_FIRE_ALARM";
     static final String ACTION_STOP_ALARM = "STOP_ALARM";
@@ -140,6 +143,7 @@ public class LiveTimerPlugin extends Plugin {
             if (endTimeMs <= now) {
                 cancelLiveNotification(context);
                 cancelAlarm(context);
+                LiveTimerAlarmActivity.finishIfOpen();
                 saveIdleState(context, false);
                 JSObject result = new JSObject();
                 result.put("started", false);
@@ -154,6 +158,7 @@ public class LiveTimerPlugin extends Plugin {
 
             // Any stale completion notification from an earlier stage should be cleared when starting.
             cancelAlarmNotification(context);
+            LiveTimerAlarmActivity.finishIfOpen();
 
             if (!hasNotificationPermission(context)) {
                 Log.w(TAG, "Notification permission not granted; skipping live timer notification and alarm.");
@@ -212,6 +217,7 @@ public class LiveTimerPlugin extends Plugin {
             cancelAlarm(context);
             if (clearAlarm) {
                 cancelAlarmNotification(context);
+                LiveTimerAlarmActivity.finishIfOpen();
                 saveIdleState(context, false);
             } else {
                 markRingingWithoutClobberingQueue(context);
@@ -274,6 +280,42 @@ public class LiveTimerPlugin extends Plugin {
         }
     }
 
+    @PluginMethod
+    public void checkFullScreenIntentPermission(PluginCall call) {
+        try {
+            Context context = getContext();
+            JSObject result = new JSObject();
+            result.put("granted", canUseFullScreenIntent(context));
+            call.resolve(result);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to check full-screen intent permission", e);
+            call.reject("LiveTimer error: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void openFullScreenIntentSettings(PluginCall call) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                Context context = getActivity() != null ? getActivity() : getContext();
+                if (context == null) {
+                    call.reject("LiveTimer error: Android context is unavailable.");
+                    return;
+                }
+                Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+                intent.setData(Uri.parse("package:" + context.getPackageName()));
+                if (getActivity() == null) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                }
+                context.startActivity(intent);
+            }
+            call.resolve();
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to open full-screen intent settings", e);
+            call.reject("LiveTimer error: " + e.getMessage(), e);
+        }
+    }
+
     static final class AlarmScheduleResult {
         final boolean scheduled;
         final boolean exact;
@@ -293,6 +335,18 @@ public class LiveTimerPlugin extends Plugin {
         }
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         return alarmManager != null && alarmManager.canScheduleExactAlarms();
+    }
+
+    static boolean canUseFullScreenIntent(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return true;
+        }
+        if (context == null) {
+            return false;
+        }
+        NotificationManager manager =
+                (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        return manager != null && manager.canUseFullScreenIntent();
     }
 
     static AlarmScheduleResult scheduleAlarm(
@@ -617,6 +671,7 @@ public class LiveTimerPlugin extends Plugin {
         if (manager == null) {
             return;
         }
+        manager.deleteNotificationChannel(LEGACY_ALARM_CHANNEL_ID);
         NotificationChannel channel = new NotificationChannel(
                 ALARM_CHANNEL_ID,
                 ALARM_CHANNEL_NAME,
@@ -634,7 +689,8 @@ public class LiveTimerPlugin extends Plugin {
         channel.enableVibration(true);
         channel.setVibrationPattern(ALARM_VIBRATION_PATTERN);
         channel.enableLights(true);
-        channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        channel.setBypassDnd(true);
         manager.createNotificationChannel(channel);
     }
 
@@ -677,6 +733,36 @@ public class LiveTimerPlugin extends Plugin {
                 context,
                 requestCode,
                 launchIntent,
+                getImmutableUpdateFlags()
+        );
+    }
+
+    static PendingIntent createFullScreenAlarmPendingIntent(
+            Context context,
+            String alarmTitle,
+            String alarmBody,
+            String nextActionLabel
+    ) {
+        Intent fullScreenIntent = new Intent(context, LiveTimerAlarmActivity.class);
+        fullScreenIntent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_NO_USER_ACTION
+        );
+        if (alarmTitle != null) {
+            fullScreenIntent.putExtra(EXTRA_ALARM_TITLE, alarmTitle);
+        }
+        if (alarmBody != null) {
+            fullScreenIntent.putExtra(EXTRA_ALARM_BODY, alarmBody);
+        }
+        if (nextActionLabel != null) {
+            fullScreenIntent.putExtra(EXTRA_NEXT_ACTION_LABEL, nextActionLabel);
+        }
+        return PendingIntent.getActivity(
+                context,
+                REQ_ALARM_FULL_SCREEN,
+                fullScreenIntent,
                 getImmutableUpdateFlags()
         );
     }
