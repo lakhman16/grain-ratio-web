@@ -65,6 +65,9 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Configure Android WebView textZoom and fontScale handling
+        run: node scripts/configure-android-webview.js
+
       - name: Configure Android release signing and verify app metadata
         env:
           APP_VERSION_NAME: ${{ github.ref_name }}

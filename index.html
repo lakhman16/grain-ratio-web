@@ -58,24 +58,24 @@
           <div class="active-grain-main">
             <div id="selectedGrainThumb" class="grain-thumb grain-thumb-sm" aria-hidden="true"></div>
             <div class="active-grain-info">
-              <div class="selected-grain-title-row">
-                <h2 id="selectedGrainName" class="active-grain-name">Loading…</h2>
-                <button id="selectedFavBtn" class="fav-star-btn fav-star-btn-inline" type="button" aria-pressed="false" aria-label="Toggle favorite" title="Add to favorites">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
-                    <polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/>
-                  </svg>
-                </button>
-              </div>
+              <h2 id="selectedGrainName" class="active-grain-name">Loading…</h2>
               <p id="selectedGrainMeta" class="active-grain-meta">—</p>
             </div>
           </div>
 
-          <button id="openGrainPickerBtn" class="btn-change" type="button" aria-haspopup="dialog" aria-controls="grainPickerModal" aria-expanded="false">
-            <span>Change</span>
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="6 9 12 15 18 9"/>
-            </svg>
-          </button>
+          <div class="active-grain-actions">
+            <button id="selectedFavBtn" class="fav-star-btn fav-star-btn-inline" type="button" aria-pressed="false" aria-label="Toggle favorite" title="Add to favorites">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/>
+              </svg>
+            </button>
+            <button id="openGrainPickerBtn" class="btn-change" type="button" aria-haspopup="dialog" aria-controls="grainPickerModal" aria-expanded="false">
+              <span>Change</span>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div id="vesselFilters" class="vessel-strip" role="group" aria-label="Cooking Vessel"></div>
