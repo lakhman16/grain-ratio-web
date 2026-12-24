@@ -52,7 +52,7 @@ jobs:
       # android/ is generated during CI rather than checked in, so configure
       # Gradle caching after `cap sync android` creates the wrapper and project files.
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
         with:
           gradle-home-cache-includes: |
             caches
