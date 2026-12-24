@@ -70,6 +70,8 @@
   let notifPermissionDenied = false;
   let exactAlarmDenied = false;
   let exactAlarmNoticeDismissed = false;
+  let fullScreenIntentDenied = false;
+  let fullScreenIntentNoticeDismissed = false;
   let nativeSyncInFlight = null;
   let alarmStatusTimeoutId = null;
   let copyFeedbackTimeoutId = null;
@@ -168,6 +170,9 @@
       "exactAlarmNotice",
       "openExactAlarmSettingsBtn",
       "dismissExactAlarmNoticeBtn",
+      "fullScreenIntentNotice",
+      "openFullScreenIntentSettingsBtn",
+      "dismissFullScreenIntentNoticeBtn",
       "timerLockNotice",
       "timerLockText",
       "syncTimerBtn",
@@ -805,6 +810,50 @@
       });
     } catch (err) {
       console.warn("openExactAlarmSettings failed:", err);
+    }
+  }
+
+  function renderFullScreenIntentNotice() {
+    if (!el.fullScreenIntentNotice) return;
+    const show =
+      hasLiveTimerPlugin() &&
+      !state.muted &&
+      fullScreenIntentDenied &&
+      !fullScreenIntentNoticeDismissed;
+    el.fullScreenIntentNotice.hidden = !show;
+  }
+
+  async function refreshFullScreenIntentPermission() {
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.checkFullScreenIntentPermission !== "function") {
+      fullScreenIntentDenied = false;
+      renderFullScreenIntentNotice();
+      return true;
+    }
+    try {
+      const res = await plugin.checkFullScreenIntentPermission();
+      const granted = !res || res.granted !== false;
+      fullScreenIntentDenied = !granted;
+      if (granted) {
+        fullScreenIntentNoticeDismissed = false;
+      }
+      renderFullScreenIntentNotice();
+      return granted;
+    } catch (err) {
+      console.warn("checkFullScreenIntentPermission failed:", err);
+      return true;
+    }
+  }
+
+  function openFullScreenIntentSettings() {
+    const plugin = getLiveTimerPlugin();
+    if (!plugin || typeof plugin.openFullScreenIntentSettings !== "function") return;
+    try {
+      Promise.resolve(plugin.openFullScreenIntentSettings()).catch((err) => {
+        console.warn("openFullScreenIntentSettings failed:", err);
+      });
+    } catch (err) {
+      console.warn("openFullScreenIntentSettings failed:", err);
     }
   }
 
@@ -3647,6 +3696,7 @@
           { allowPrompt: !notifPermissionDenied }
         );
       }
+      renderFullScreenIntentNotice();
       renderTimer();
     };
     if (el.cmMuteBtn) {
@@ -3688,6 +3738,21 @@
         triggerHaptic("light");
         exactAlarmNoticeDismissed = true;
         renderExactAlarmNotice();
+      });
+    }
+
+    if (el.openFullScreenIntentSettingsBtn) {
+      el.openFullScreenIntentSettingsBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        openFullScreenIntentSettings();
+      });
+    }
+
+    if (el.dismissFullScreenIntentNoticeBtn) {
+      el.dismissFullScreenIntentNoticeBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        fullScreenIntentNoticeDismissed = true;
+        renderFullScreenIntentNotice();
       });
     }
 
@@ -3781,6 +3846,7 @@
       }
     }
     refreshExactAlarmPermission();
+    refreshFullScreenIntentPermission();
     syncWakeLock();
   }
 
@@ -3834,6 +3900,7 @@
     registerNotificationListeners();
     registerAppStateListener();
     refreshExactAlarmPermission();
+    refreshFullScreenIntentPermission();
 
     try {
       const response = await fetch("./data/grains.json", { cache: "no-store" });

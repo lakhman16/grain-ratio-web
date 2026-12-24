@@ -330,6 +330,14 @@
         </div>
       </div>
 
+      <div id="fullScreenIntentNotice" class="exact-alarm-notice cm-notice" hidden role="status" aria-live="polite">
+        <span class="exact-alarm-text">Lock-screen popup is off.</span>
+        <div class="exact-alarm-actions">
+          <button id="openFullScreenIntentSettingsBtn" class="btn-link" type="button">Allow lock-screen alarm popup</button>
+          <button id="dismissFullScreenIntentNoticeBtn" class="exact-alarm-dismiss-btn" type="button" aria-label="Dismiss lock-screen alarm popup prompt" title="Dismiss">×</button>
+        </div>
+      </div>
+
       <div id="timerLockNotice" class="timer-lock-notice" hidden>
         <span id="timerLockText" class="timer-lock-text">Timer is active for another grain.</span>
         <button id="syncTimerBtn" class="btn-link" type="button">Load current grain</button>
