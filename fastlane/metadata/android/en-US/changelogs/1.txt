@@ -1,0 +1,8 @@
+Initial release of GrainCue (v1.0.0).
+
+• Offline water-ratio scaler and kitchen reference for 16 rice, split dal, and whole legume varieties.
+• Support for Stovetop Pressure Cooker, Electric Rice Cooker, Instant Pot, and Open Pot cooking profiles.
+• Cup-standard switcher (240 ml, 200 ml Tea, and 180 ml Japanese Gō) with cups, tbsp, ml, and gram conversions.
+• Guided 3-stage cooking timer with Cooking Mode overlay, stovetop "First whistle heard" flow, live status-bar countdown notifications, and lock-screen alarms.
+• Per-batch servings and nutrition estimates, favorites, personal notes drawer, and light/dark themes.
+• 100% offline with local-only storage and zero trackers or proprietary services.

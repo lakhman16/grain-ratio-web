@@ -1,0 +1,261 @@
+const fs = require("fs");
+const path = require("path");
+
+const rootDir = path.resolve(__dirname, "..");
+const defaultAndroidDir = path.join(rootDir, "android");
+const EXPECTED_APP_NAME = "GrainCue";
+
+function findMatchingBrace(source, openIndex) {
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+
+  for (let i = openIndex; i < source.length; i++) {
+    const ch = source[i];
+    const next = source[i + 1];
+
+    if (inLineComment) {
+      if (ch === "\n") inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") {
+        inBlockComment = false;
+        i++;
+      }
+      continue;
+    }
+    if (inSingle) {
+      if (ch === "\\") i++;
+      else if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === "\\") i++;
+      else if (ch === '"') inDouble = false;
+      continue;
+    }
+
+    if (ch === "/" && next === "/") {
+      inLineComment = true;
+      i++;
+    } else if (ch === "/" && next === "*") {
+      inBlockComment = true;
+      i++;
+    } else if (ch === "'") {
+      inSingle = true;
+    } else if (ch === '"') {
+      inDouble = true;
+    } else if (ch === "{") {
+      depth++;
+    } else if (ch === "}") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function findBlock(source, name, searchFrom = 0) {
+  const pattern = new RegExp(`\\b${name}\\s*\\{`, "g");
+  pattern.lastIndex = searchFrom;
+  const match = pattern.exec(source);
+  if (!match) return null;
+  const openIndex = match.index + match[0].length - 1;
+  const closeIndex = findMatchingBrace(source, openIndex);
+  if (closeIndex === -1) return null;
+  return { openIndex, closeIndex };
+}
+
+function patchAppBuildGradle(source, options = {}) {
+  let updated = source;
+
+  const signingBlock = [
+    "    signingConfigs {",
+    "        release {",
+    "            def keystorePath = System.getenv('KEYSTORE_PATH')",
+    "            def keystorePassword = System.getenv('KEYSTORE_PASSWORD')",
+    "            def keyAliasEnv = System.getenv('KEY_ALIAS')",
+    "            def keyPasswordEnv = System.getenv('KEY_PASSWORD')",
+    "            if (keystorePath && keystorePassword && keyAliasEnv && keyPasswordEnv) {",
+    "                storeFile file(keystorePath)",
+    "                storePassword keystorePassword",
+    "                keyAlias keyAliasEnv",
+    "                keyPassword keyPasswordEnv",
+    "            }",
+    "        }",
+    "    }",
+  ].join("\n");
+
+  const hasReleaseSigningConfig =
+    /signingConfigs\s*\{[\s\S]*?release\s*\{[\s\S]*?KEYSTORE_PATH[\s\S]*?\}/.test(
+      updated
+    );
+
+  if (!hasReleaseSigningConfig) {
+    const buildTypesPattern = /^([ \t]*)buildTypes\s*\{/m;
+    if (!buildTypesPattern.test(updated)) {
+      throw new Error(
+        "Could not locate `buildTypes {` block in android/app/build.gradle."
+      );
+    }
+    updated = updated.replace(
+      buildTypesPattern,
+      `${signingBlock}\n$1buildTypes {`
+    );
+  }
+
+  // Ensure release buildType attaches signingConfig only when keystore env vars are provided
+  // and keeps minification/resource shrinking disabled for Capacitor WebView safety.
+  const buildTypesBlock = findBlock(updated, "buildTypes");
+  if (!buildTypesBlock) {
+    throw new Error(
+      "Could not locate `buildTypes { ... }` block in android/app/build.gradle."
+    );
+  }
+  const releaseBlock = findBlock(updated, "release", buildTypesBlock.openIndex + 1);
+  if (!releaseBlock || releaseBlock.closeIndex > buildTypesBlock.closeIndex) {
+    throw new Error(
+      "Could not locate `buildTypes { release { ... } }` block in android/app/build.gradle."
+    );
+  }
+
+  const beforeBody = updated.slice(0, releaseBlock.openIndex + 1);
+  let nextBody = updated.slice(releaseBlock.openIndex + 1, releaseBlock.closeIndex);
+  const afterBody = updated.slice(releaseBlock.closeIndex);
+
+  if (!/signingConfig\s+signingConfigs\.release/.test(nextBody)) {
+    nextBody =
+      `\n            if (signingConfigs.release.storeFile != null) {\n` +
+      `                signingConfig signingConfigs.release\n` +
+      `            }` +
+      nextBody;
+  }
+
+  if (/minifyEnabled\s+true/.test(nextBody)) {
+    nextBody = nextBody.replace(/minifyEnabled\s+true/, "minifyEnabled false");
+  } else if (!/minifyEnabled\s+false/.test(nextBody)) {
+    nextBody += "    minifyEnabled false\n        ";
+  }
+
+  if (/shrinkResources\s+true/.test(nextBody)) {
+    nextBody = nextBody.replace(
+      /shrinkResources\s+true/,
+      "shrinkResources false"
+    );
+  } else if (!/shrinkResources\s+false/.test(nextBody)) {
+    nextBody = nextBody.replace(
+      /(minifyEnabled\s+false)/,
+      "$1\n            shrinkResources false"
+    );
+  }
+
+  updated = beforeBody + nextBody + afterBody;
+
+  if (options.versionName) {
+    const cleanVersionName = String(options.versionName)
+      .trim()
+      .replace(/^v(?=\d)/, "");
+    if (!cleanVersionName) {
+      throw new Error("APP_VERSION_NAME must not be empty when set.");
+    }
+    if (!/versionName\s+["'][^"']*["']/.test(updated)) {
+      throw new Error(
+        "Could not locate `versionName` in android/app/build.gradle."
+      );
+    }
+    updated = updated.replace(
+      /versionName\s+["'][^"']*["']/,
+      `versionName "${cleanVersionName}"`
+    );
+  }
+
+  if (options.versionCode !== undefined && options.versionCode !== "") {
+    const code = Number.parseInt(String(options.versionCode), 10);
+    if (!Number.isInteger(code) || code <= 0) {
+      throw new Error(
+        `APP_VERSION_CODE must be a positive integer, got: ${options.versionCode}`
+      );
+    }
+    if (!/versionCode\s+\d+/.test(updated)) {
+      throw new Error(
+        "Could not locate `versionCode` in android/app/build.gradle."
+      );
+    }
+    updated = updated.replace(/versionCode\s+\d+/, `versionCode ${code}`);
+  }
+
+  return updated;
+}
+
+function verifyAppStringsXml(xml, expectedName = EXPECTED_APP_NAME) {
+  const appNameMatch = xml.match(
+    /<string\s+name=["']app_name["']\s*>([^<]*)<\/string>/
+  );
+  if (!appNameMatch) {
+    throw new Error("Missing `<string name=\"app_name\">` in strings.xml.");
+  }
+  if (appNameMatch[1].trim() !== expectedName) {
+    throw new Error(
+      `Expected app_name to be "${expectedName}", found "${appNameMatch[1].trim()}".`
+    );
+  }
+
+  const titleMatch = xml.match(
+    /<string\s+name=["']title_activity_main["']\s*>([^<]*)<\/string>/
+  );
+  if (titleMatch && titleMatch[1].trim() !== expectedName) {
+    throw new Error(
+      `Expected title_activity_main to be "${expectedName}", found "${titleMatch[1].trim()}".`
+    );
+  }
+}
+
+function configureAndroidRelease(androidDir = defaultAndroidDir, options = {}) {
+  const appDir = path.join(androidDir, "app");
+  const gradlePath = path.join(appDir, "build.gradle");
+  const stringsPath = path.join(appDir, "src/main/res/values/strings.xml");
+  const googleServicesPath = path.join(appDir, "google-services.json");
+
+  if (!fs.existsSync(gradlePath)) {
+    throw new Error(
+      `Missing ${gradlePath}. Run \`npx cap add android && npx cap sync android\` first.`
+    );
+  }
+
+  if (fs.existsSync(googleServicesPath)) {
+    throw new Error(
+      "Unexpected android/app/google-services.json found; refusing to build with Google Play Services."
+    );
+  }
+
+  if (fs.existsSync(stringsPath)) {
+    verifyAppStringsXml(fs.readFileSync(stringsPath, "utf8"));
+  }
+
+  const currentGradle = fs.readFileSync(gradlePath, "utf8");
+  const updatedGradle = patchAppBuildGradle(currentGradle, options);
+
+  if (updatedGradle !== currentGradle) {
+    fs.writeFileSync(gradlePath, updatedGradle, "utf8");
+    console.log("Configured release signing and build settings in android/app/build.gradle.");
+  } else {
+    console.log("android/app/build.gradle is already configured for release signing.");
+  }
+}
+
+if (require.main === module) {
+  configureAndroidRelease(defaultAndroidDir, {
+    versionName: process.env.APP_VERSION_NAME,
+    versionCode: process.env.APP_VERSION_CODE,
+  });
+}
+
+module.exports = {
+  EXPECTED_APP_NAME,
+  patchAppBuildGradle,
+  verifyAppStringsXml,
+  configureAndroidRelease,
+};
