@@ -19,7 +19,8 @@
     }
     return values;
   })();
-  const DIAL_SETTLE_DEBOUNCE_MS = 110;
+  const DIAL_DRAG_THRESHOLD_PX = 8;
+  const DIAL_SCROLL_DRAG_PX = 4;
   const RING_RADIUS = 80;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
   const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
@@ -74,9 +75,13 @@
   let noteStatusTimeoutId = null;
   let lastInfoTrigger = null;
   let dialInitialized = false;
-  let dialSettleTimerId = null;
-  let dialProgrammaticTarget = null;
-  let dialProgrammaticTimerId = null;
+  let dialDragPointerId = null;
+  let dialDragStartX = 0;
+  let dialDragStartY = 0;
+  let dialDragStartScrollLeft = 0;
+  let dialDragMoved = false;
+  let dialSuppressClick = false;
+  let dialSuppressClickTimerId = null;
   let dialResizeObserver = null;
 
   const el = {};
@@ -114,8 +119,10 @@
       "scalerSection",
       "selectedGrainSubtitle",
       "ratioDisplay",
+      "cupsReadout",
       "cupMinusBtn",
       "cupPlusBtn",
+      "cupDialWrap",
       "cupDial",
       "cupStandardSwitcher",
       "copyRatioBtn",
@@ -2281,69 +2288,78 @@
     return null;
   }
 
-  function getDialTargetScrollLeft(value) {
-    if (!el.cupDial) return null;
-    const pill = getDialPillByValue(value);
-    if (!pill) return null;
-    const target = pill.offsetLeft + pill.offsetWidth / 2 - el.cupDial.clientWidth / 2;
+  function updateCupDialFades() {
+    if (!el.cupDial || !el.cupDialWrap) return;
     const maxScroll = Math.max(0, el.cupDial.scrollWidth - el.cupDial.clientWidth);
-    return Math.max(0, Math.min(maxScroll, target));
+    const hasOverflow = maxScroll > 1;
+    const showLeft = hasOverflow && el.cupDial.scrollLeft > 1;
+    const showRight = hasOverflow && el.cupDial.scrollLeft < maxScroll - 1;
+    const leftStr = String(showLeft);
+    const rightStr = String(showRight);
+    if (el.cupDialWrap.dataset.fadeLeft !== leftStr) {
+      el.cupDialWrap.dataset.fadeLeft = leftStr;
+    }
+    if (el.cupDialWrap.dataset.fadeRight !== rightStr) {
+      el.cupDialWrap.dataset.fadeRight = rightStr;
+    }
+  }
+
+  function getDialFadeClearancePx() {
+    if (!el.cupDialWrap || typeof window.getComputedStyle !== "function") {
+      return 28;
+    }
+    const styles = window.getComputedStyle(el.cupDialWrap);
+    const fadeW = parseFloat(styles.getPropertyValue("--dial-fade-w")) || 24;
+    const padX = parseFloat(styles.getPropertyValue("--dial-pad-x")) || 4;
+    return fadeW + padX;
   }
 
   function scrollCupDialTo(value, { smooth = true } = {}) {
     if (!el.cupDial || el.cupDial.clientWidth === 0) return false;
-    const targetLeft = getDialTargetScrollLeft(value);
-    if (targetLeft === null) return false;
+    const pill = getDialPillByValue(value);
+    if (!pill) return false;
 
     const prefersReduced =
       window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const useSmooth = smooth && !prefersReduced;
 
-    window.clearTimeout(dialProgrammaticTimerId);
-    window.clearTimeout(dialSettleTimerId);
-    dialSettleTimerId = null;
-
-    if (!useSmooth) {
-      dialProgrammaticTarget = null;
-      el.cupDial.scrollLeft = targetLeft;
+    if (useSmooth && typeof pill.scrollIntoView === "function") {
+      pill.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "nearest"
+      });
+      updateCupDialFades();
       return true;
     }
 
-    if (Math.abs(el.cupDial.scrollLeft - targetLeft) < 1) {
-      dialProgrammaticTarget = null;
-      return true;
-    }
+    // Direct scrollLeft assignment guarantees zero animation on initial load/relaunch
+    // and avoids vertically scrolling the page on short viewports.
+    const clearance = getDialFadeClearancePx();
+    const viewWidth = el.cupDial.clientWidth;
+    const viewLeft = el.cupDial.scrollLeft;
+    const viewRight = viewLeft + viewWidth;
+    const maxScroll = Math.max(0, el.cupDial.scrollWidth - viewWidth);
+    const pillLeft = pill.offsetLeft - clearance;
+    const pillRight = pill.offsetLeft + pill.offsetWidth + clearance;
 
-    dialProgrammaticTarget = value;
-    el.cupDial.scrollTo({ left: targetLeft, behavior: "smooth" });
-    // Safety timer in case scrollend is unavailable or interrupted
-    dialProgrammaticTimerId = window.setTimeout(() => {
-      dialProgrammaticTarget = null;
-    }, 450);
+    let nextLeft = viewLeft;
+    if (pillLeft < viewLeft) {
+      nextLeft = pillLeft;
+    } else if (pillRight > viewRight) {
+      nextLeft = pillRight - viewWidth;
+    }
+    el.cupDial.scrollLeft = Math.max(0, Math.min(maxScroll, nextLeft));
+    updateCupDialFades();
     return true;
-  }
-
-  function getNearestDialCupValue() {
-    if (!el.cupDial) return state.cups;
-    const centerX = el.cupDial.scrollLeft + el.cupDial.clientWidth / 2;
-    let bestValue = state.cups;
-    let bestDist = Infinity;
-    const pills = el.cupDial.querySelectorAll(".cup-dial-pill");
-    for (let i = 0; i < pills.length; i += 1) {
-      const pill = pills[i];
-      const pillCenter = pill.offsetLeft + pill.offsetWidth / 2;
-      const dist = Math.abs(pillCenter - centerX);
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestValue = Number(pill.dataset.cups);
-      }
-    }
-    return bestValue;
   }
 
   function updateCupDialSelection() {
     el.cupMinusBtn.disabled = state.cups <= MIN_CUPS + 1e-6;
     el.cupPlusBtn.disabled = state.cups >= MAX_CUPS - 1e-6;
+    if (el.cupsReadout) {
+      el.cupsReadout.textContent = formatDryGrainCups(state.cups).text;
+    }
     if (!el.cupDial) return;
     const pills = el.cupDial.querySelectorAll(".cup-dial-pill");
     pills.forEach((btn) => {
@@ -2380,33 +2396,18 @@
     }
   }
 
-  function settleDialScroll() {
-    window.clearTimeout(dialSettleTimerId);
-    dialSettleTimerId = null;
-    if (!el.cupDial) return;
-
-    if (dialProgrammaticTarget !== null) {
-      const targetLeft = getDialTargetScrollLeft(dialProgrammaticTarget);
-      const settledOnTarget =
-        targetLeft !== null && Math.abs(el.cupDial.scrollLeft - targetLeft) < 2;
-      if (settledOnTarget) {
-        dialProgrammaticTarget = null;
-        window.clearTimeout(dialProgrammaticTimerId);
-        return;
-      }
-      dialProgrammaticTarget = null;
-      window.clearTimeout(dialProgrammaticTimerId);
-    }
-
-    const nearest = getNearestDialCupValue();
-    commitCupValue(nearest, { persist: true, haptic: true, scroll: false });
+  function scheduleSuppressClickReset() {
+    window.clearTimeout(dialSuppressClickTimerId);
+    dialSuppressClickTimerId = window.setTimeout(() => {
+      dialSuppressClick = false;
+      dialSuppressClickTimerId = null;
+    }, 120);
   }
 
-  function cancelProgrammaticDialScroll() {
-    if (dialProgrammaticTarget !== null) {
-      dialProgrammaticTarget = null;
-      window.clearTimeout(dialProgrammaticTimerId);
-    }
+  function clearSuppressClick() {
+    dialSuppressClick = false;
+    window.clearTimeout(dialSuppressClickTimerId);
+    dialSuppressClickTimerId = null;
   }
 
   function buildCupDial() {
@@ -2423,6 +2424,10 @@
       btn.setAttribute("aria-selected", "false");
       btn.tabIndex = -1;
       btn.addEventListener("click", () => {
+        if (dialSuppressClick) {
+          clearSuppressClick();
+          return;
+        }
         const alreadySelected = Math.abs(state.cups - amount) < 1e-6;
         if (alreadySelected) {
           scrollCupDialTo(amount, { smooth: true });
@@ -2435,39 +2440,83 @@
 
     el.cupDial.addEventListener(
       "pointerdown",
-      () => {
-        cancelProgrammaticDialScroll();
-      },
-      { passive: true }
-    );
-    el.cupDial.addEventListener(
-      "touchstart",
-      () => {
-        cancelProgrammaticDialScroll();
-      },
-      { passive: true }
-    );
-    el.cupDial.addEventListener(
-      "wheel",
-      () => {
-        cancelProgrammaticDialScroll();
+      (e) => {
+        clearSuppressClick();
+        dialDragPointerId = e.pointerId;
+        dialDragStartX = e.clientX;
+        dialDragStartY = e.clientY;
+        dialDragStartScrollLeft = el.cupDial.scrollLeft;
+        dialDragMoved = false;
       },
       { passive: true }
     );
 
+    el.cupDial.addEventListener(
+      "pointermove",
+      (e) => {
+        if (dialDragPointerId === null || e.pointerId !== dialDragPointerId) return;
+        const dx = Math.abs(e.clientX - dialDragStartX);
+        const dy = Math.abs(e.clientY - dialDragStartY);
+        const ds = Math.abs(el.cupDial.scrollLeft - dialDragStartScrollLeft);
+        if (dx > DIAL_DRAG_THRESHOLD_PX || dy > DIAL_DRAG_THRESHOLD_PX || ds > DIAL_SCROLL_DRAG_PX) {
+          dialDragMoved = true;
+        }
+      },
+      { passive: true }
+    );
+
+    el.cupDial.addEventListener(
+      "pointerup",
+      (e) => {
+        if (dialDragPointerId === null || e.pointerId !== dialDragPointerId) return;
+        const ds = Math.abs(el.cupDial.scrollLeft - dialDragStartScrollLeft);
+        if (dialDragMoved || ds > DIAL_SCROLL_DRAG_PX) {
+          dialSuppressClick = true;
+          scheduleSuppressClickReset();
+        }
+        dialDragPointerId = null;
+        dialDragMoved = false;
+      },
+      { passive: true }
+    );
+
+    el.cupDial.addEventListener(
+      "pointercancel",
+      (e) => {
+        if (dialDragPointerId === null || e.pointerId !== dialDragPointerId) return;
+        dialSuppressClick = true;
+        scheduleSuppressClickReset();
+        dialDragPointerId = null;
+        dialDragMoved = false;
+      },
+      { passive: true }
+    );
+
+    el.cupDial.addEventListener(
+      "click",
+      (e) => {
+        if (!dialSuppressClick) return;
+        e.preventDefault();
+        e.stopPropagation();
+        clearSuppressClick();
+      },
+      true
+    );
+
+    // Pure browse scroll: never changes selected cup, math, visuals, or persisted storage.
     el.cupDial.addEventListener(
       "scroll",
       () => {
-        window.clearTimeout(dialSettleTimerId);
-        if (dialProgrammaticTarget !== null) return;
-        dialSettleTimerId = window.setTimeout(settleDialScroll, DIAL_SETTLE_DEBOUNCE_MS);
+        if (
+          dialDragPointerId !== null &&
+          Math.abs(el.cupDial.scrollLeft - dialDragStartScrollLeft) > DIAL_SCROLL_DRAG_PX
+        ) {
+          dialDragMoved = true;
+        }
+        updateCupDialFades();
       },
       { passive: true }
     );
-
-    if ("onscrollend" in window) {
-      el.cupDial.addEventListener("scrollend", settleDialScroll, { passive: true });
-    }
 
     el.cupDial.addEventListener("keydown", (e) => {
       let next = null;
@@ -2489,9 +2538,13 @@
 
     if (typeof ResizeObserver === "function") {
       dialResizeObserver = new ResizeObserver(() => {
-        if (dialInitialized && dialProgrammaticTarget === null && dialSettleTimerId === null) {
-          scrollCupDialTo(state.cups, { smooth: false });
+        if (!dialInitialized) {
+          if (scrollCupDialTo(state.cups, { smooth: false })) {
+            dialInitialized = true;
+          }
+          return;
         }
+        updateCupDialFades();
       });
       dialResizeObserver.observe(el.cupDial);
     }
@@ -2507,12 +2560,13 @@
         dialInitialized = true;
       } else if (typeof window.requestAnimationFrame === "function") {
         window.requestAnimationFrame(() => {
-          if (scrollCupDialTo(state.cups, { smooth: false })) {
+          if (!dialInitialized && scrollCupDialTo(state.cups, { smooth: false })) {
             dialInitialized = true;
           }
         });
       }
     }
+    updateCupDialFades();
 
     el.cupStandardSwitcher.innerHTML = "";
     state.data.meta.cupStandards.forEach((std) => {

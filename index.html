@@ -85,10 +85,13 @@
       <section id="scalerSection" class="surface-card scaler-section" aria-label="Water ratio and quantity scaler">
         <div class="controls-bar">
           <div class="stepper-block">
-            <span class="field-label field-label-friendly" id="cupsLabel">How many cups?</span>
+            <div class="stepper-header">
+              <span class="field-label field-label-friendly" id="cupsLabel">How many cups?</span>
+              <span id="cupsReadout" class="cups-header-readout" aria-live="polite">1 cup</span>
+            </div>
             <div class="cup-controls" role="group" aria-labelledby="cupsLabel">
               <button id="cupMinusBtn" class="step-btn" type="button" aria-label="Decrease cups">−</button>
-              <div class="cup-dial-wrap">
+              <div id="cupDialWrap" class="cup-dial-wrap">
                 <div id="cupDial" class="cup-dial" role="listbox" aria-orientation="horizontal" aria-labelledby="cupsLabel"></div>
               </div>
               <button id="cupPlusBtn" class="step-btn" type="button" aria-label="Increase cups">+</button>
