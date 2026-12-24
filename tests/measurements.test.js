@@ -8,7 +8,9 @@ const {
   formatWaterMeasurement,
   formatCupUnit,
   formatDryGrainCups,
-  formatCupTbspEquivalent
+  formatCupTbspEquivalent,
+  computeDryGrainFillRatio,
+  computeWaterJarFillRatio
 } = require("../measurements.js");
 
 test("matchCleanFraction accepts whole numbers and standard kitchen fractions within 0.005 cups", () => {
@@ -200,4 +202,47 @@ test("200 ml and 180 ml non-clean ratios produce accurate cup + tbsp readings", 
   assert.equal(go12.mode, "ml");
   assert.equal(go12.heroValue, "216");
   assert.equal(go12.secondaryText, "1 cup + 2 tbsp");
+});
+
+test("computeDryGrainFillRatio increases monotonically from 0.5 to 8 cups and clamps bounds", () => {
+  const steps = [0.5, 1, 2, 4, 6, 8];
+  const values = steps.map((c) => computeDryGrainFillRatio(c));
+
+  assert.ok(Math.abs(values[0] - 0.18) < 1e-6);
+  assert.ok(Math.abs(values[values.length - 1] - 1) < 1e-6);
+  for (let i = 1; i < values.length; i += 1) {
+    assert.ok(
+      values[i] - values[i - 1] > 0.08,
+      `expected visible step between ${steps[i - 1]} (${values[i - 1]}) and ${steps[i]} (${values[i]})`
+    );
+  }
+  assert.equal(computeDryGrainFillRatio(0.1), values[0]);
+  assert.equal(computeDryGrainFillRatio(12), values[values.length - 1]);
+  assert.ok(Math.abs(computeDryGrainFillRatio(NaN) - computeDryGrainFillRatio(1)) < 1e-6);
+});
+
+test("computeWaterJarFillRatio increases monotonically across 0.5..24 cups and clamps below rim", () => {
+  const grainSteps = [0.5, 1, 2, 4, 6, 8];
+  const grainWaterValues = grainSteps.map((c) => computeWaterJarFillRatio(c * 2));
+  for (let i = 1; i < grainWaterValues.length; i += 1) {
+    assert.ok(
+      grainWaterValues[i] > grainWaterValues[i - 1],
+      `expected monotonic rise for ${grainSteps[i - 1] * 2} -> ${grainSteps[i] * 2} cups water`
+    );
+  }
+
+  const jarSteps = [0.5, 1, 2, 4, 6, 8, 12, 16, 20, 24];
+  const values = jarSteps.map((c) => computeWaterJarFillRatio(c));
+  assert.ok(Math.abs(values[0] - 0.15) < 1e-6);
+  assert.ok(Math.abs(values[values.length - 1] - 0.96) < 1e-6);
+  for (let i = 1; i < values.length; i += 1) {
+    assert.ok(values[i] > values[i - 1], `expected ${jarSteps[i]} > ${jarSteps[i - 1]}`);
+  }
+  // 8, 12, and 16 cups of water must be clearly distinct
+  assert.ok(computeWaterJarFillRatio(12) - computeWaterJarFillRatio(8) > 0.1);
+  assert.ok(computeWaterJarFillRatio(16) - computeWaterJarFillRatio(12) > 0.08);
+  // Clamping below rim for > 24 cups and lower bound for < 0.5
+  assert.equal(computeWaterJarFillRatio(0.1), values[0]);
+  assert.equal(computeWaterJarFillRatio(32), values[values.length - 1]);
+  assert.ok(Math.abs(computeWaterJarFillRatio(NaN) - computeWaterJarFillRatio(2)) < 1e-6);
 });

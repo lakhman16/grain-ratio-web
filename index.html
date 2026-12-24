@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Offline country-specific rice, dal, and legume water-ratio scaler and multi-stage countdown timer.">
   <meta name="theme-color" content="#F7F9F6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#111613" media="(prefers-color-scheme: dark)">
@@ -29,10 +29,6 @@
       </div>
 
       <div class="top-actions">
-        <span class="offline-pill" title="Works fully offline in your browser with no external APIs or logins">
-          <span class="offline-dot" aria-hidden="true"></span>
-          Local
-        </span>
         <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch color theme" title="Toggle light/dark theme">
           <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"/>
@@ -174,7 +170,10 @@
                     <strong id="grainCupsValue" class="result-value">—</strong>
                     <span id="grainUnitLabel" class="result-unit">cups</span>
                   </div>
-                  <div class="result-secondary">≈ <span id="grainGramsValue">—</span> g · <span id="cupStandardNote">240 ml cup</span></div>
+                  <div class="result-secondary result-secondary-stack">
+                    <span class="result-secondary-line">≈ <span id="grainGramsValue">—</span> g</span>
+                    <span id="cupStandardNote" class="result-secondary-sub">240 ml cup</span>
+                  </div>
                 </div>
                 <svg class="ratio-visual-svg ratio-bowl-svg" viewBox="0 0 48 56" width="42" height="48" aria-hidden="true" focusable="false">
                   <defs>
@@ -213,6 +212,10 @@
           </p>
         </div>
 
+        <button id="openCookingModeBtn" class="btn btn-primary start-cooking-cta" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
+          <span id="openCookingModeLabel">Start Cooking</span>
+        </button>
+
         <details id="tipsAccordion" class="tips-accordion">
           <summary class="tips-summary">
             <span>How to cook &amp; notes</span>
@@ -245,118 +248,24 @@
           </div>
         </details>
       </section>
-
-      <!-- Minimal Stage Countdown Timer Card -->
-      <section id="timerSection" class="surface-card timer-section" aria-label="Multi-stage cooking timer">
-        <div class="timer-header">
-          <div class="timer-title-wrap">
-            <h2 class="section-heading">Stage Timer</h2>
-            <p id="timerContextText" class="timer-context">Ready to start</p>
-          </div>
-          <div class="timer-icon-actions" role="group" aria-label="Timer options">
-            <button id="wakeLockToggleBtn" class="timer-toggle-btn" type="button" aria-pressed="false" aria-label="Keep screen on while timer runs" title="Keep screen on while timer runs">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="4"/>
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
-              </svg>
-              <span id="wakeLockToggleLabel">Screen off</span>
-            </button>
-            <button id="muteToggleBtn" class="timer-toggle-btn" type="button" aria-pressed="false" aria-label="Turn alarm off" title="Alarm on — tap to mute">
-              <svg class="icon-sound-on" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-              </svg>
-              <svg class="icon-sound-off" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                <line x1="23" y1="9" x2="17" y2="15"/>
-                <line x1="17" y1="9" x2="23" y2="15"/>
-              </svg>
-              <span id="muteToggleLabel">Alarm on</span>
-            </button>
-          </div>
-        </div>
-
-        <div id="alarmBanner" class="alarm-banner" role="alert" aria-live="assertive" hidden>
-          <div class="alarm-banner-text">
-            <strong id="alarmBannerTitle" class="alarm-banner-title">Stage complete!</strong>
-            <span id="alarmBannerSubtitle" class="alarm-banner-subtitle">Alarm ringing — tap below to silence and continue.</span>
-          </div>
-          <div class="alarm-banner-actions">
-            <button id="alarmPrimaryBtn" class="btn btn-primary alarm-banner-btn" type="button">Dismiss Alarm / Start Next Stage</button>
-            <button id="alarmDismissOnlyBtn" class="btn btn-secondary alarm-banner-dismiss-btn" type="button">Dismiss Only</button>
-          </div>
-        </div>
-
-        <p id="alarmStatusNote" class="alarm-status-note" hidden aria-live="polite"></p>
-
-        <div id="exactAlarmNotice" class="exact-alarm-notice" hidden role="status" aria-live="polite">
-          <span class="exact-alarm-text">Allow exact alarms so alerts fire right on time when locked.</span>
-          <div class="exact-alarm-actions">
-            <button id="openExactAlarmSettingsBtn" class="btn-link" type="button">Settings</button>
-            <button id="dismissExactAlarmNoticeBtn" class="exact-alarm-dismiss-btn" type="button" aria-label="Dismiss exact alarm prompt" title="Dismiss">×</button>
-          </div>
-        </div>
-
-        <div id="timerLockNotice" class="timer-lock-notice" hidden>
-          <span id="timerLockText" class="timer-lock-text">Timer is active for another grain.</span>
-          <button id="syncTimerBtn" class="btn-link" type="button">Load current grain</button>
-        </div>
-
-        <div id="stageStepper" class="stage-stepper" role="list" aria-label="Cooking stages progress"></div>
-
-        <div class="timer-visual">
-          <div class="progress-ring-wrap">
-            <svg class="progress-ring" viewBox="0 0 180 180" aria-hidden="true">
-              <circle class="progress-ring-track" cx="90" cy="90" r="80"/>
-              <circle id="progressRingFill" class="progress-ring-fill" cx="90" cy="90" r="80"/>
-            </svg>
-            <div class="timer-readout">
-              <span id="activeStageLabel" class="timer-stage-pill">Stage 1 · Soak</span>
-              <div id="timerDigits" class="timer-digits" aria-live="off">00:00</div>
-              <span id="timerSubStatus" class="timer-sub-status">Paused between stages</span>
-            </div>
-          </div>
-        </div>
-
-        <p id="stageHintText" class="stage-hint" aria-live="polite"></p>
-
-        <div id="whistleControlBox" class="whistle-control-box" hidden>
-          <p id="whistleStatusText" class="whistle-status-text"></p>
-          <button id="firstWhistleBtn" class="btn whistle-btn" type="button">
-            First whistle heard
-          </button>
-        </div>
-
-        <div id="timerConfirmBar" class="timer-confirm-bar" role="alertdialog" aria-labelledby="timerConfirmText" hidden>
-          <span id="timerConfirmText" class="timer-confirm-text">Are you sure?</span>
-          <div class="timer-confirm-actions">
-            <button id="timerConfirmCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
-            <button id="timerConfirmProceedBtn" class="btn btn-danger btn-sm" type="button">Confirm</button>
-          </div>
-        </div>
-
-        <div class="timer-actions">
-          <button id="timerPrimaryBtn" class="btn btn-primary" type="button">Start Soak</button>
-          <button id="timerSkipBtn" class="btn btn-secondary" type="button">Skip Stage</button>
-          <button id="timerResetBtn" class="btn btn-secondary" type="button" aria-label="Reset timer and start over">Reset</button>
-        </div>
-
-        <button id="openCookingModeBtn" class="btn btn-ghost cooking-mode-launch-btn" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="15 3 21 3 21 9"/>
-            <polyline points="9 21 3 21 3 15"/>
-            <line x1="21" y1="3" x2="14" y2="10"/>
-            <line x1="3" y1="21" x2="10" y2="14"/>
-          </svg>
-          <span>Start cooking</span>
-        </button>
-      </section>
     </main>
 
     <footer class="app-footer">
       <p>GrainRatio works fully offline · preferences &amp; notes stay on this device.</p>
     </footer>
+  </div>
+
+  <!-- Floating bottom mini-bar (visible only when a stage is active and Cooking Mode is closed) -->
+  <div id="timerMiniBar" class="timer-mini-bar" role="region" aria-label="Active cooking timer" hidden>
+    <div class="timer-mini-info">
+      <span id="timerMiniDot" class="timer-mini-dot" aria-hidden="true"></span>
+      <span id="timerMiniStage" class="timer-mini-stage">Soak</span>
+      <span class="meta-sep" aria-hidden="true">·</span>
+      <span id="timerMiniDigits" class="timer-mini-digits">00:00</span>
+    </div>
+    <button id="timerMiniOpenBtn" class="timer-mini-open-btn" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
+      <span>Open</span>
+    </button>
   </div>
 
   <!-- Full-Screen Cooking Mode Overlay -->
@@ -413,6 +322,21 @@
         </div>
       </div>
 
+      <p id="alarmStatusNote" class="alarm-status-note cm-status-note" hidden aria-live="polite"></p>
+
+      <div id="exactAlarmNotice" class="exact-alarm-notice cm-notice" hidden role="status" aria-live="polite">
+        <span class="exact-alarm-text">Allow exact alarms so alerts fire right on time when locked.</span>
+        <div class="exact-alarm-actions">
+          <button id="openExactAlarmSettingsBtn" class="btn-link" type="button">Settings</button>
+          <button id="dismissExactAlarmNoticeBtn" class="exact-alarm-dismiss-btn" type="button" aria-label="Dismiss exact alarm prompt" title="Dismiss">×</button>
+        </div>
+      </div>
+
+      <div id="timerLockNotice" class="timer-lock-notice" hidden>
+        <span id="timerLockText" class="timer-lock-text">Timer is active for another grain.</span>
+        <button id="syncTimerBtn" class="btn-link" type="button">Load current grain</button>
+      </div>
+
       <div class="cm-timer-center">
         <div class="progress-ring-wrap cm-ring-wrap">
           <svg class="progress-ring" viewBox="0 0 180 180" aria-hidden="true">
@@ -448,8 +372,8 @@
         <button id="cmPrimaryBtn" class="btn btn-primary cm-primary-btn" type="button">Start Soak</button>
 
         <div class="cm-secondary-actions">
-          <button id="cmSkipBtn" class="btn btn-secondary cm-secondary-btn" type="button">Skip Stage</button>
-          <button id="cmResetBtn" class="btn btn-secondary cm-secondary-btn" type="button" aria-label="Reset timer and start over">Reset</button>
+          <button id="cmSkipBtn" class="btn btn-ghost cm-secondary-btn" type="button">Skip Stage</button>
+          <button id="cmResetBtn" class="btn btn-ghost cm-secondary-btn" type="button" aria-label="Reset timer and start over">Reset</button>
         </div>
       </div>
     </div>

@@ -10,8 +10,7 @@ const appSource = fs.readFileSync(path.join(rootDir, "app.js"), "utf8");
 const stylesSource = fs.readFileSync(path.join(rootDir, "styles.css"), "utf8");
 const htmlSource = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
 
-test("toggle pills clearly show Screen off when inactive on both Stage Timer and Cooking Mode", () => {
-  assert.match(htmlSource, /id="wakeLockToggleLabel">Screen off<\/span>/);
+test("toggle pill clearly shows Screen off when inactive in Cooking Mode", () => {
   assert.match(htmlSource, /id="cmWakeLockLabel">Screen off<\/span>/);
   assert.match(appSource, /const pillText = state\.keepAwake \? "Screen on" : "Screen off";/);
 });
