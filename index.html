@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Offline country-specific rice, dal, and legume water-ratio scaler and multi-stage countdown timer.">
   <meta name="theme-color" content="#F7F9F6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#111613" media="(prefers-color-scheme: dark)">
@@ -259,7 +259,7 @@
                 <circle cx="12" cy="12" r="4"/>
                 <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
               </svg>
-              <span>Screen on</span>
+              <span id="wakeLockToggleLabel">Screen off</span>
             </button>
             <button id="muteToggleBtn" class="timer-toggle-btn" type="button" aria-pressed="false" aria-label="Turn alarm off" title="Alarm on — tap to mute">
               <svg class="icon-sound-on" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -321,6 +321,13 @@
 
         <p id="stageHintText" class="stage-hint" aria-live="polite"></p>
 
+        <div id="whistleControlBox" class="whistle-control-box" hidden>
+          <p id="whistleStatusText" class="whistle-status-text"></p>
+          <button id="firstWhistleBtn" class="btn whistle-btn" type="button">
+            First whistle heard
+          </button>
+        </div>
+
         <div id="timerConfirmBar" class="timer-confirm-bar" role="alertdialog" aria-labelledby="timerConfirmText" hidden>
           <span id="timerConfirmText" class="timer-confirm-text">Are you sure?</span>
           <div class="timer-confirm-actions">
@@ -334,12 +341,118 @@
           <button id="timerSkipBtn" class="btn btn-secondary" type="button">Skip Stage</button>
           <button id="timerResetBtn" class="btn btn-secondary" type="button" aria-label="Reset timer and start over">Reset</button>
         </div>
+
+        <button id="openCookingModeBtn" class="btn btn-ghost cooking-mode-launch-btn" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 3 21 3 21 9"/>
+            <polyline points="9 21 3 21 3 15"/>
+            <line x1="21" y1="3" x2="14" y2="10"/>
+            <line x1="3" y1="21" x2="10" y2="14"/>
+          </svg>
+          <span>Start cooking</span>
+        </button>
       </section>
     </main>
 
     <footer class="app-footer">
       <p>GrainRatio works fully offline · preferences &amp; notes stay on this device.</p>
     </footer>
+  </div>
+
+  <!-- Full-Screen Cooking Mode Overlay -->
+  <div id="cookingModeOverlay" class="cooking-mode-overlay" role="dialog" aria-modal="true" aria-labelledby="cmGrainName" hidden>
+    <div class="cm-shell">
+      <header class="cm-header">
+        <div class="cm-title-wrap">
+          <h2 id="cmGrainName" class="cm-grain-name">—</h2>
+          <p id="cmMethodMeta" class="cm-method-meta">—</p>
+        </div>
+        <button id="closeCookingModeBtn" class="icon-btn cm-close-btn" type="button" aria-label="Close Cooking Mode" title="Return to calculator">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 14 10 14 10 20"/>
+            <polyline points="20 10 14 10 14 4"/>
+            <line x1="14" y1="10" x2="21" y2="3"/>
+            <line x1="3" y1="21" x2="10" y2="14"/>
+          </svg>
+        </button>
+      </header>
+
+      <div class="cm-toggles" role="group" aria-label="Cooking Mode timer options">
+        <button id="cmWakeLockBtn" class="timer-toggle-btn cm-toggle-btn" type="button" aria-pressed="false" aria-label="Keep screen on while timer runs">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+          <span id="cmWakeLockLabel">Screen off</span>
+        </button>
+        <button id="cmMuteBtn" class="timer-toggle-btn cm-toggle-btn" type="button" aria-pressed="false" aria-label="Turn alarm off">
+          <svg class="icon-sound-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg class="icon-sound-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+          <span id="cmMuteLabel">Alarm on</span>
+        </button>
+      </div>
+
+      <div id="cmStageStepper" class="stage-stepper cm-stage-stepper" role="list" aria-label="Cooking stages progress"></div>
+
+      <div id="cmAlarmBanner" class="alarm-banner cm-alarm-banner" role="alert" aria-live="assertive" hidden>
+        <div class="alarm-banner-text">
+          <strong id="cmAlarmBannerTitle" class="alarm-banner-title">Stage complete!</strong>
+          <span id="cmAlarmBannerSubtitle" class="alarm-banner-subtitle">Alarm ringing — tap below to silence and continue.</span>
+        </div>
+        <div class="alarm-banner-actions">
+          <button id="cmAlarmPrimaryBtn" class="btn btn-primary alarm-banner-btn" type="button">Dismiss Alarm</button>
+          <button id="cmAlarmDismissOnlyBtn" class="btn btn-secondary alarm-banner-dismiss-btn" type="button">Dismiss Only</button>
+        </div>
+      </div>
+
+      <div class="cm-timer-center">
+        <div class="progress-ring-wrap cm-ring-wrap">
+          <svg class="progress-ring" viewBox="0 0 180 180" aria-hidden="true">
+            <circle class="progress-ring-track" cx="90" cy="90" r="80"/>
+            <circle id="cmProgressRingFill" class="progress-ring-fill" cx="90" cy="90" r="80"/>
+          </svg>
+          <div class="timer-readout cm-readout">
+            <span id="cmActiveStageLabel" class="timer-stage-pill cm-stage-pill">Stage 1 · Soak</span>
+            <div id="cmTimerDigits" class="timer-digits cm-digits" aria-live="off">00:00</div>
+            <span id="cmTimerSubStatus" class="timer-sub-status cm-sub-status">Pauses between stages</span>
+          </div>
+        </div>
+
+        <p id="cmStageHintText" class="stage-hint cm-stage-hint" aria-live="polite"></p>
+      </div>
+
+      <div class="cm-bottom-controls">
+        <div id="cmWhistleControlBox" class="whistle-control-box cm-whistle-box" hidden>
+          <p id="cmWhistleStatusText" class="whistle-status-text"></p>
+          <button id="cmFirstWhistleBtn" class="btn whistle-btn cm-whistle-btn" type="button">
+            First whistle heard
+          </button>
+        </div>
+
+        <div id="cmConfirmBar" class="timer-confirm-bar" role="alertdialog" aria-labelledby="cmConfirmText" hidden>
+          <span id="cmConfirmText" class="timer-confirm-text">Are you sure?</span>
+          <div class="timer-confirm-actions">
+            <button id="cmConfirmCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+            <button id="cmConfirmProceedBtn" class="btn btn-danger btn-sm" type="button">Confirm</button>
+          </div>
+        </div>
+
+        <button id="cmPrimaryBtn" class="btn btn-primary cm-primary-btn" type="button">Start Soak</button>
+
+        <div class="cm-secondary-actions">
+          <button id="cmSkipBtn" class="btn btn-secondary cm-secondary-btn" type="button">Skip Stage</button>
+          <button id="cmResetBtn" class="btn btn-secondary cm-secondary-btn" type="button" aria-label="Reset timer and start over">Reset</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Grain Picker Drawer / Modal -->

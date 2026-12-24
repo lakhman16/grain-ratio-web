@@ -54,7 +54,8 @@
       completedStages: [false, false, false],
       awaitingNext: false, // True when a stage ended and waits for user tap
       allDone: false,
-      alarmRinging: false // True while continuous repeating alarm is active
+      alarmRinging: false, // True while continuous repeating alarm is active
+      whistleConfirmed: false // True once user anchors Stovetop Cooker cook stage at first whistle
     }
   };
 
@@ -74,6 +75,8 @@
   let copyFeedbackTimeoutId = null;
   let noteStatusTimeoutId = null;
   let lastInfoTrigger = null;
+  let lastCookingModeTrigger = null;
+  let cookingModeHistoryPushed = false;
   let dialInitialized = false;
   let dialDragPointerId = null;
   let dialDragStartX = 0;
@@ -157,6 +160,7 @@
       "timerSection",
       "timerContextText",
       "wakeLockToggleBtn",
+      "wakeLockToggleLabel",
       "muteToggleBtn",
       "muteToggleLabel",
       "alarmBanner",
@@ -177,13 +181,46 @@
       "timerDigits",
       "timerSubStatus",
       "stageHintText",
+      "whistleControlBox",
+      "whistleStatusText",
+      "firstWhistleBtn",
       "timerConfirmBar",
       "timerConfirmText",
       "timerConfirmCancelBtn",
       "timerConfirmProceedBtn",
       "timerPrimaryBtn",
       "timerSkipBtn",
-      "timerResetBtn"
+      "timerResetBtn",
+      "openCookingModeBtn",
+      "cookingModeOverlay",
+      "cmGrainName",
+      "cmMethodMeta",
+      "closeCookingModeBtn",
+      "cmWakeLockBtn",
+      "cmWakeLockLabel",
+      "cmMuteBtn",
+      "cmMuteLabel",
+      "cmStageStepper",
+      "cmAlarmBanner",
+      "cmAlarmBannerTitle",
+      "cmAlarmBannerSubtitle",
+      "cmAlarmPrimaryBtn",
+      "cmAlarmDismissOnlyBtn",
+      "cmProgressRingFill",
+      "cmActiveStageLabel",
+      "cmTimerDigits",
+      "cmTimerSubStatus",
+      "cmStageHintText",
+      "cmWhistleControlBox",
+      "cmWhistleStatusText",
+      "cmFirstWhistleBtn",
+      "cmConfirmBar",
+      "cmConfirmText",
+      "cmConfirmCancelBtn",
+      "cmConfirmProceedBtn",
+      "cmPrimaryBtn",
+      "cmSkipBtn",
+      "cmResetBtn"
     ];
     ids.forEach((id) => {
       el[id] = document.getElementById(id);
@@ -249,7 +286,8 @@
           completedStages: Array.isArray(saved.timer.completedStages)
             ? saved.timer.completedStages.slice(0, 3)
             : [false, false, false],
-          alarmRinging: Boolean(saved.timer.alarmRinging)
+          alarmRinging: Boolean(saved.timer.alarmRinging),
+          whistleConfirmed: Boolean(saved.timer.whistleConfirmed)
         };
       }
     } catch {
@@ -585,6 +623,9 @@
           t.completedStages = [rawStageIndex > 0, rawStageIndex > 1, false];
           t.allDone = false;
           t.alarmRinging = false;
+          if (rawStageIndex !== 1 || vesselId !== "pressure_cooker") {
+            t.whistleConfirmed = false;
+          }
 
           const remaining = nativeEndTimeMs - Date.now();
           if (remaining > 0) {
@@ -604,6 +645,7 @@
             t.awaitingNext = rawStageIndex < 2;
             t.allDone = rawStageIndex >= 2;
             t.alarmRinging = true;
+            t.whistleConfirmed = false;
             if (!document.hidden && !state.muted) {
               startAlarmLoop();
             }
@@ -643,6 +685,7 @@
           t.awaitingNext = rawStageIndex < 2;
           t.allDone = rawStageIndex >= 2;
           t.alarmRinging = true;
+          t.whistleConfirmed = false;
           if (!document.hidden && !state.muted) {
             startAlarmLoop();
           }
@@ -686,6 +729,7 @@
           t.awaitingNext = expectedAwaitingNext;
           t.allDone = !expectedAwaitingNext;
           t.alarmRinging = false;
+          t.whistleConfirmed = false;
 
           saveState();
           syncWakeLock();
@@ -709,6 +753,7 @@
           t.alarmRinging = false;
           t.running = false;
           t.endTimeMs = null;
+          t.whistleConfirmed = false;
           if (t.stageIndex >= 2 || t.allDone) {
             t.completedStages = [true, true, true];
             t.allDone = true;
@@ -1184,23 +1229,36 @@
   }
 
   function renderWakeLockButton() {
-    if (!el.wakeLockToggleBtn) return;
+    const buttons = [el.wakeLockToggleBtn, el.cmWakeLockBtn].filter(Boolean);
+    const labelNodes = [el.wakeLockToggleLabel, el.cmWakeLockLabel].filter(Boolean);
+    if (buttons.length === 0) return;
     if (!isWakeLockSupported()) {
-      el.wakeLockToggleBtn.disabled = true;
-      el.wakeLockToggleBtn.setAttribute("aria-pressed", "false");
-      el.wakeLockToggleBtn.setAttribute("aria-label", "Screen Wake Lock not supported");
-      el.wakeLockToggleBtn.title = "Screen Wake Lock is not supported in this browser";
+      buttons.forEach((btn) => {
+        btn.disabled = true;
+        btn.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-label", "Screen Wake Lock not supported");
+        btn.title = "Screen Wake Lock is not supported in this browser";
+      });
+      labelNodes.forEach((node) => {
+        node.textContent = "Screen off";
+      });
       return;
     }
-    el.wakeLockToggleBtn.disabled = false;
-    el.wakeLockToggleBtn.setAttribute("aria-pressed", String(state.keepAwake));
     const label = state.keepAwake
       ? wakeLockSentinel
         ? "Screen is staying on while the timer runs"
         : "Keep screen on while timer runs"
       : "Allow screen to sleep while timer runs";
-    el.wakeLockToggleBtn.setAttribute("aria-label", label);
-    el.wakeLockToggleBtn.title = label;
+    const pillText = state.keepAwake ? "Screen on" : "Screen off";
+    buttons.forEach((btn) => {
+      btn.disabled = false;
+      btn.setAttribute("aria-pressed", String(state.keepAwake));
+      btn.setAttribute("aria-label", label);
+      btn.title = label;
+    });
+    labelNodes.forEach((node) => {
+      node.textContent = pillText;
+    });
   }
 
   async function copyTextToClipboard(text) {
@@ -1240,8 +1298,30 @@
     "#D4E3D7"
   ];
 
+  const GRAIN_THUMB_LIGHT_BG = {
+    "1121-sella": "#F2E2BD",
+    "aged-basmati": "#EDE3CF",
+    "chana-dal": "#F3E0B8",
+    "genmai-brown-rice": "#E6DAC6",
+    "idli-rice": "#ECE6DA",
+    "jasmine-rice": "#E6E9E6",
+    "kerala-palakkadan-matta": "#ECD8CE",
+    "rajma-kidney-beans": "#EBD9D4",
+    "red-masoor-dal": "#F6DDD2",
+    "seeraga-samba": "#ECE4D6",
+    "short-grain-japonica": "#E3E6E3",
+    "sona-masoori-ponni": "#E8DFD1",
+    "toor-dal": "#F6E8BE",
+    "whole-black-urad": "#DFDDD8",
+    "whole-green-moong": "#DCE6D5",
+    "yellow-moong-dal": "#F9F0C7"
+  };
+
   function getThumbFallbackColor(grain) {
-    const key = grain.id || grain.name || "";
+    if (grain && grain.id && GRAIN_THUMB_LIGHT_BG[grain.id]) {
+      return GRAIN_THUMB_LIGHT_BG[grain.id];
+    }
+    const key = (grain && (grain.id || grain.name)) || "";
     let hash = 0;
     for (let i = 0; i < key.length; i += 1) {
       hash = (hash * 31 + key.charCodeAt(i)) | 0;
@@ -1252,7 +1332,7 @@
   function populateGrainThumb(container, grain, { lazy = false } = {}) {
     container.innerHTML = "";
     const initial = (grain.name || "?").trim().charAt(0).toUpperCase();
-    container.style.backgroundColor = getThumbFallbackColor(grain);
+    container.style.setProperty("--thumb-light-bg", getThumbFallbackColor(grain));
 
     const showFallback = () => {
       container.innerHTML = "";
@@ -1502,11 +1582,31 @@
   }
 
   function renderPendingConfirm() {
-    if (!el.timerConfirmBar || !el.timerConfirmText || !el.timerConfirmProceedBtn) return;
+    const pairs = [
+      {
+        bar: el.timerConfirmBar,
+        text: el.timerConfirmText,
+        proceed: el.timerConfirmProceedBtn,
+        skipBtn: el.timerSkipBtn,
+        resetBtn: el.timerResetBtn
+      },
+      {
+        bar: el.cmConfirmBar,
+        text: el.cmConfirmText,
+        proceed: el.cmConfirmProceedBtn,
+        skipBtn: el.cmSkipBtn,
+        resetBtn: el.cmResetBtn
+      }
+    ].filter((p) => p.bar && p.text && p.proceed);
+
+    if (pairs.length === 0) return;
+
     if (!pendingConfirmAction) {
-      el.timerConfirmBar.hidden = true;
-      if (el.timerSkipBtn) delete el.timerSkipBtn.dataset.confirming;
-      if (el.timerResetBtn) delete el.timerResetBtn.dataset.confirming;
+      pairs.forEach((p) => {
+        p.bar.hidden = true;
+        if (p.skipBtn) delete p.skipBtn.dataset.confirming;
+        if (p.resetBtn) delete p.resetBtn.dataset.confirming;
+      });
       return;
     }
 
@@ -1515,18 +1615,24 @@
     const stageLabel = timerVessel ? timerVessel.stageLabels[t.stageIndex] : "current stage";
     const statusWord = t.running ? "running" : "paused";
 
-    if (pendingConfirmAction === "skip") {
-      el.timerConfirmText.textContent = `${stageLabel} is ${statusWord}. Skip to next stage?`;
-      el.timerConfirmProceedBtn.textContent = "Skip stage";
-      if (el.timerSkipBtn) el.timerSkipBtn.dataset.confirming = "true";
-      if (el.timerResetBtn) delete el.timerResetBtn.dataset.confirming;
-    } else {
-      el.timerConfirmText.textContent = `${stageLabel} is ${statusWord}. Reset the timer?`;
-      el.timerConfirmProceedBtn.textContent = "Reset timer";
-      if (el.timerResetBtn) el.timerResetBtn.dataset.confirming = "true";
-      if (el.timerSkipBtn) delete el.timerSkipBtn.dataset.confirming;
-    }
-    el.timerConfirmBar.hidden = false;
+    const message =
+      pendingConfirmAction === "skip"
+        ? `${stageLabel} is ${statusWord}. Skip to next stage?`
+        : `${stageLabel} is ${statusWord}. Reset the timer?`;
+    const proceedLabel = pendingConfirmAction === "skip" ? "Skip stage" : "Reset timer";
+
+    pairs.forEach((p) => {
+      p.text.textContent = message;
+      p.proceed.textContent = proceedLabel;
+      if (pendingConfirmAction === "skip") {
+        if (p.skipBtn) p.skipBtn.dataset.confirming = "true";
+        if (p.resetBtn) delete p.resetBtn.dataset.confirming;
+      } else {
+        if (p.resetBtn) p.resetBtn.dataset.confirming = "true";
+        if (p.skipBtn) delete p.skipBtn.dataset.confirming;
+      }
+      p.bar.hidden = false;
+    });
   }
 
   function clearSkipConfirmation() {
@@ -1557,6 +1663,7 @@
       t.durationMs = durations[nextIndex];
       t.remainingMs = durations[nextIndex];
       t.awaitingNext = false;
+      t.whistleConfirmed = false;
       t.running = true;
       t.endTimeMs = Date.now() + t.remainingMs;
       saveState();
@@ -1600,10 +1707,132 @@
       completedStages: [false, false, false],
       awaitingNext: false,
       allDone: false,
-      alarmRinging: false
+      alarmRinging: false,
+      whistleConfirmed: false
     };
     saveState();
     syncWakeLock();
+  }
+
+  function shouldShowFirstWhistleControl(timer, grain, vesselId) {
+    if (!timer || !grain) return false;
+    return Boolean(
+      vesselId === "pressure_cooker" &&
+        timer.stageIndex === 1 &&
+        !timer.awaitingNext &&
+        !timer.allDone &&
+        !timer.alarmRinging
+    );
+  }
+
+  function getWhistleCueState(timer, grain, vesselId) {
+    if (!shouldShowFirstWhistleControl(timer, grain, vesselId)) return null;
+    const vesselData = grain.vessels && grain.vessels.pressure_cooker;
+    const cookMins =
+      vesselData && Number.isFinite(vesselData.cookMinutes)
+        ? vesselData.cookMinutes
+        : Math.max(1, Math.round((timer.durationMs || 0) / 60000));
+    const whistlesText =
+      vesselData && typeof vesselData.whistles === "string" && vesselData.whistles.trim()
+        ? vesselData.whistles.trim()
+        : "";
+    const targetSuffix = whistlesText ? ` · Target: ${whistlesText}` : "";
+    const isFresh =
+      !timer.running &&
+      !timer.whistleConfirmed &&
+      timer.durationMs > 0 &&
+      timer.remainingMs >= timer.durationMs;
+
+    if (timer.whistleConfirmed) {
+      if (timer.running) {
+        return {
+          phase: "anchored_running",
+          anchored: true,
+          buttonLabel: "Restart from 1st whistle",
+          statusText: `First whistle logged · lower heat slightly${targetSuffix}`,
+          hintText: whistlesText
+            ? `Cooking from first whistle. Lower heat slightly (${whistlesText}).`
+            : "Cooking from first whistle. Lower heat slightly.",
+          subStatusText: "Cooking · lower heat"
+        };
+      }
+      return {
+        phase: "anchored_paused",
+        anchored: true,
+        buttonLabel: "Restart from 1st whistle",
+        statusText: `Paused after first whistle${targetSuffix}`,
+        hintText: "Tap Resume to continue, or Restart from 1st whistle to re-anchor.",
+        subStatusText: "Paused"
+      };
+    }
+
+    if (timer.running) {
+      return {
+        phase: "running_unanchored",
+        anchored: false,
+        buttonLabel: "First whistle heard",
+        statusText: `Hear the first whistle? Tap to restart ${cookMins} min${targetSuffix}`,
+        hintText: `Countdown running. Tap First whistle heard if pressure just built to restart the ${cookMins} min cook timer.`,
+        subStatusText: "Counting down…"
+      };
+    }
+
+    if (isFresh) {
+      return {
+        phase: "waiting",
+        anchored: false,
+        buttonLabel: "First whistle heard",
+        statusText: `Waiting for first whistle${targetSuffix}`,
+        hintText: whistlesText
+          ? `Heat until the first whistle, then tap First whistle heard to start ${cookMins} min (${whistlesText}).`
+          : `Heat until the first whistle, then tap First whistle heard to start the ${cookMins} min countdown.`,
+        subStatusText: "Waiting for 1st whistle"
+      };
+    }
+
+    return {
+      phase: "paused_unanchored",
+      anchored: false,
+      buttonLabel: "First whistle heard",
+      statusText: `Paused · tap to start ${cookMins} min from first whistle${targetSuffix}`,
+      hintText: `Tap Resume to continue, or First whistle heard to start the full ${cookMins} min countdown now.`,
+      subStatusText: "Paused"
+    };
+  }
+
+  function handleFirstWhistleHeard() {
+    const t = state.timer;
+    const grain = getGrainById(t.grainId || state.grainId);
+    const vesselId = t.vessel || state.vessel;
+    if (!shouldShowFirstWhistleControl(t, grain, vesselId)) return;
+
+    const vessel = getVesselMeta(vesselId);
+    const durations = getStageDurationsMs(grain, vesselId);
+    const cookDurationMs = durations[1];
+
+    unlockAudio();
+    triggerHaptic("light");
+    clearSkipConfirmation();
+    stopAlarmLoop();
+    cancelTimerNotification();
+
+    t.grainId = grain.id;
+    t.vessel = vesselId;
+    t.stageIndex = 1;
+    t.durationMs = cookDurationMs;
+    t.remainingMs = cookDurationMs;
+    t.running = true;
+    t.awaitingNext = false;
+    t.allDone = false;
+    t.alarmRinging = false;
+    t.whistleConfirmed = true;
+    t.endTimeMs = Date.now() + cookDurationMs;
+
+    startTimerLoop();
+    syncWakeLock();
+    scheduleStageAlarm(t.endTimeMs, grain, vessel, 1, { allowPrompt: true });
+    saveState();
+    renderTimer();
   }
 
   function startTimerLoop() {
@@ -1644,6 +1873,7 @@
     t.running = false;
     t.endTimeMs = null;
     t.remainingMs = 0;
+    t.whistleConfirmed = false;
     t.completedStages[t.stageIndex] = true;
 
     if (t.stageIndex < 2) {
@@ -1740,6 +1970,7 @@
     t.awaitingNext = false;
     t.allDone = false;
     t.alarmRinging = false;
+    t.whistleConfirmed = false;
     t.stageIndex = index;
     t.durationMs = durations[index];
     t.remainingMs = durations[index];
@@ -2027,6 +2258,74 @@
     if (restoreFocus && lastInfoTrigger && typeof lastInfoTrigger.focus === "function") {
       lastInfoTrigger.focus();
       lastInfoTrigger = null;
+    }
+  }
+
+  /* -------------------- Full-Screen Cooking Mode -------------------- */
+
+  function isCookingModeOpen() {
+    return Boolean(el.cookingModeOverlay && !el.cookingModeOverlay.hidden);
+  }
+
+  function openCookingMode(triggerEl = null) {
+    if (!el.cookingModeOverlay || isCookingModeOpen()) return;
+    lastCookingModeTrigger = triggerEl || el.openCookingModeBtn || document.activeElement;
+    triggerHaptic("light");
+    renderTimer();
+    el.cookingModeOverlay.hidden = false;
+    if (el.openCookingModeBtn) {
+      el.openCookingModeBtn.setAttribute("aria-expanded", "true");
+    }
+    document.body.classList.add("cooking-mode-open");
+    if (
+      typeof window !== "undefined" &&
+      window.history &&
+      typeof window.history.pushState === "function"
+    ) {
+      try {
+        window.history.pushState({ cookingMode: true }, "");
+        cookingModeHistoryPushed = true;
+      } catch {
+        cookingModeHistoryPushed = false;
+      }
+    }
+    if (el.closeCookingModeBtn && typeof el.closeCookingModeBtn.focus === "function") {
+      el.closeCookingModeBtn.focus();
+    }
+  }
+
+  function closeCookingMode({ fromPopstate = false, restoreFocus = true } = {}) {
+    if (!el.cookingModeOverlay || !isCookingModeOpen()) return;
+    el.cookingModeOverlay.hidden = true;
+    if (el.openCookingModeBtn) {
+      el.openCookingModeBtn.setAttribute("aria-expanded", "false");
+    }
+    document.body.classList.remove("cooking-mode-open");
+
+    if (!fromPopstate && cookingModeHistoryPushed) {
+      cookingModeHistoryPushed = false;
+      if (
+        typeof window !== "undefined" &&
+        window.history &&
+        typeof window.history.back === "function"
+      ) {
+        try {
+          window.history.back();
+        } catch {
+          // Ignore history errors in restricted WebViews
+        }
+      }
+    } else if (fromPopstate) {
+      cookingModeHistoryPushed = false;
+    }
+
+    if (
+      restoreFocus &&
+      lastCookingModeTrigger &&
+      typeof lastCookingModeTrigger.focus === "function"
+    ) {
+      lastCookingModeTrigger.focus();
+      lastCookingModeTrigger = null;
     }
   }
 
@@ -2742,6 +3041,38 @@
     el.personalNoteStatus.textContent = NOTE_HELPER_TEXT;
   }
 
+  function populateStageStepper(container, t, timerGrain, timerVessel, durations) {
+    if (!container) return;
+    container.innerHTML = "";
+    timerVessel.stageLabels.forEach((label, idx) => {
+      const card = document.createElement("div");
+      card.className = "stage-tab";
+      card.setAttribute("role", "listitem");
+      if (t.completedStages[idx]) {
+        card.dataset.status = "completed";
+      } else if (!t.allDone && idx === t.stageIndex) {
+        card.dataset.status = "active";
+        card.setAttribute("aria-current", "step");
+      }
+
+      const stepEl = document.createElement("span");
+      stepEl.className = "stage-tab-step";
+      stepEl.textContent = t.completedStages[idx] ? `Stage ${idx + 1} · Done` : `Stage ${idx + 1}`;
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "stage-tab-name";
+      nameEl.textContent = idx === 0 && timerGrain.soakOptional ? "Optional Soak" : label;
+
+      const timeEl = document.createElement("span");
+      timeEl.className = "stage-tab-time";
+      const mins = Math.round(durations[idx] / 60000);
+      timeEl.textContent = idx === 1 ? formatCookEstimate(mins) : formatShortMinutes(mins);
+
+      card.append(stepEl, nameEl, timeEl);
+      container.appendChild(card);
+    });
+  }
+
   function renderTimer() {
     const t = state.timer;
     const timerGrain = getGrainById(t.grainId || state.grainId);
@@ -2751,20 +3082,22 @@
     const durations = getStageDurationsMs(timerGrain, timerVesselId);
     const selectedGrain = getGrainById(state.grainId);
 
-    // Header pill toggles
+    // Header pill toggles (synced between Stage Timer and Cooking Mode)
     renderWakeLockButton();
-    el.muteToggleBtn.setAttribute("aria-pressed", String(state.muted));
-    el.muteToggleBtn.setAttribute(
-      "aria-label",
-      state.muted ? "Turn alarm on" : "Turn alarm off"
-    );
-    el.muteToggleBtn.title = state.muted ? "Alarm off — tap to turn on" : "Alarm on — tap to mute";
-    if (el.muteToggleLabel) {
-      el.muteToggleLabel.textContent = state.muted ? "Alarm off" : "Alarm on";
-    }
+    [el.muteToggleBtn, el.cmMuteBtn].filter(Boolean).forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(state.muted));
+      btn.setAttribute("aria-label", state.muted ? "Turn alarm on" : "Turn alarm off");
+      btn.title = state.muted ? "Alarm off — tap to turn on" : "Alarm on — tap to mute";
+    });
+    const muteLabelText = state.muted ? "Alarm off" : "Alarm on";
+    [el.muteToggleLabel, el.cmMuteLabel].filter(Boolean).forEach((node) => {
+      node.textContent = muteLabelText;
+    });
 
-    // Context line
+    // Context line & Cooking Mode header
     el.timerContextText.textContent = `${timerGrain.name} · ${timerVessel.label}`;
+    if (el.cmGrainName) el.cmGrainName.textContent = timerGrain.name;
+    if (el.cmMethodMeta) el.cmMethodMeta.textContent = timerVessel.label;
 
     // Lock banner when browsing a different grain/vessel while timer is active
     const mismatch =
@@ -2783,103 +3116,130 @@
       el.timerLockNotice.hidden = true;
     }
 
-    // Continuous alarm banner
+    // Continuous alarm banner (Stage Timer & Cooking Mode)
     const currentLabel = timerVessel.stageLabels[t.stageIndex];
     const nextLabel = t.stageIndex < 2 ? timerVessel.stageLabels[t.stageIndex + 1] : null;
     const completionCopy = getStageCompletionCopy(timerGrain, timerVessel, t.stageIndex);
-    if (el.alarmBanner) {
-      if (t.alarmRinging) {
-        el.alarmBanner.hidden = false;
-        if (t.allDone) {
-          el.alarmBannerTitle.textContent = completionCopy.headline;
-          el.alarmBannerSubtitle.textContent = state.muted
-            ? completionCopy.bannerSubtitleMuted
-            : completionCopy.bannerSubtitleRinging;
-          el.alarmPrimaryBtn.textContent = completionCopy.alarmPrimaryLabel;
-          el.alarmDismissOnlyBtn.hidden = true;
-        } else {
-          el.alarmBannerTitle.textContent = completionCopy.headline;
-          el.alarmBannerSubtitle.textContent = state.muted
-            ? completionCopy.bannerSubtitleMuted
-            : completionCopy.bannerSubtitleRinging;
-          el.alarmPrimaryBtn.textContent = completionCopy.alarmPrimaryLabel;
-          el.alarmDismissOnlyBtn.hidden = false;
-        }
-      } else {
-        el.alarmBanner.hidden = true;
+    const alarmBanners = [
+      {
+        banner: el.alarmBanner,
+        title: el.alarmBannerTitle,
+        subtitle: el.alarmBannerSubtitle,
+        primaryBtn: el.alarmPrimaryBtn,
+        dismissBtn: el.alarmDismissOnlyBtn
+      },
+      {
+        banner: el.cmAlarmBanner,
+        title: el.cmAlarmBannerTitle,
+        subtitle: el.cmAlarmBannerSubtitle,
+        primaryBtn: el.cmAlarmPrimaryBtn,
+        dismissBtn: el.cmAlarmDismissOnlyBtn
       }
-    }
+    ].filter((b) => b.banner);
+
+    alarmBanners.forEach((b) => {
+      if (t.alarmRinging) {
+        b.banner.hidden = false;
+        b.title.textContent = completionCopy.headline;
+        b.subtitle.textContent = state.muted
+          ? completionCopy.bannerSubtitleMuted
+          : completionCopy.bannerSubtitleRinging;
+        b.primaryBtn.textContent = completionCopy.alarmPrimaryLabel;
+        b.dismissBtn.hidden = Boolean(t.allDone);
+      } else {
+        b.banner.hidden = true;
+      }
+    });
 
     // 3-stage pipeline progress indicators (read-only)
-    el.stageStepper.innerHTML = "";
-    timerVessel.stageLabels.forEach((label, idx) => {
-      const card = document.createElement("div");
-      card.className = "stage-tab";
-      card.setAttribute("role", "listitem");
-      if (t.completedStages[idx]) {
-        card.dataset.status = "completed";
-      } else if (!t.allDone && idx === t.stageIndex) {
-        card.dataset.status = "active";
-        card.setAttribute("aria-current", "step");
-      }
-
-      const stepEl = document.createElement("span");
-      stepEl.className = "stage-tab-step";
-      stepEl.textContent = t.completedStages[idx] ? `Step ${idx + 1} · Done` : `Step ${idx + 1}`;
-
-      const nameEl = document.createElement("span");
-      nameEl.className = "stage-tab-name";
-      nameEl.textContent = idx === 0 && timerGrain.soakOptional ? "Optional Soak" : label;
-
-      const timeEl = document.createElement("span");
-      timeEl.className = "stage-tab-time";
-      const mins = Math.round(durations[idx] / 60000);
-      timeEl.textContent = idx === 1 ? formatCookEstimate(mins) : formatShortMinutes(mins);
-
-      card.append(stepEl, nameEl, timeEl);
-      el.stageStepper.appendChild(card);
-    });
+    populateStageStepper(el.stageStepper, t, timerGrain, timerVessel, durations);
+    populateStageStepper(el.cmStageStepper, t, timerGrain, timerVessel, durations);
 
     updateTimerDisplay();
 
-    // Primary button, skip button & hint message
+    // Primary button, skip button, whistle controls & hint message
     const actionStageLabel =
       t.stageIndex === 0 && timerGrain.soakOptional ? "Optional Soak" : currentLabel;
-    el.timerPrimaryBtn.removeAttribute("data-state");
-    el.stageHintText.removeAttribute("data-highlight");
-    el.timerSkipBtn.disabled = false;
-    el.timerSkipBtn.textContent =
+    const skipLabel =
       t.stageIndex === 0 && timerGrain.soakOptional ? "Skip optional soak" : "Skip Stage";
+    const whistleCue = getWhistleCueState(t, timerGrain, timerVesselId);
+
+    [
+      { box: el.whistleControlBox, status: el.whistleStatusText, btn: el.firstWhistleBtn },
+      { box: el.cmWhistleControlBox, status: el.cmWhistleStatusText, btn: el.cmFirstWhistleBtn }
+    ].forEach((w) => {
+      if (!w.box || !w.status || !w.btn) return;
+      if (whistleCue) {
+        w.box.hidden = false;
+        w.status.textContent = whistleCue.statusText;
+        w.btn.textContent = whistleCue.buttonLabel;
+        if (whistleCue.anchored) {
+          w.btn.dataset.anchored = "true";
+        } else {
+          delete w.btn.dataset.anchored;
+        }
+      } else {
+        w.box.hidden = true;
+        delete w.btn.dataset.anchored;
+      }
+    });
+
+    let primaryLabel = "";
+    let primaryReadyNext = false;
+    let skipDisabled = false;
+    let hintText = "";
+    let hintHighlight = false;
 
     if (t.allDone) {
-      el.timerPrimaryBtn.textContent = t.alarmRinging ? "Dismiss Alarm" : "Start Over";
-      el.timerPrimaryBtn.dataset.state = "ready-next";
-      el.timerSkipBtn.disabled = true;
-      el.stageHintText.textContent = completionCopy.hintText;
-      el.stageHintText.dataset.highlight = "true";
+      primaryLabel = t.alarmRinging ? "Dismiss Alarm" : "Start Over";
+      primaryReadyNext = true;
+      skipDisabled = true;
+      hintText = completionCopy.hintText;
+      hintHighlight = true;
       if (pendingConfirmAction) pendingConfirmAction = null;
     } else if (t.awaitingNext && nextLabel) {
-      el.timerPrimaryBtn.textContent = completionCopy.primaryActionLabel;
-      el.timerPrimaryBtn.dataset.state = "ready-next";
-      el.stageHintText.textContent = completionCopy.hintText;
-      el.stageHintText.dataset.highlight = "true";
+      primaryLabel = completionCopy.primaryActionLabel;
+      primaryReadyNext = true;
+      hintText = completionCopy.hintText;
+      hintHighlight = true;
       if (pendingConfirmAction) pendingConfirmAction = null;
     } else if (t.running) {
-      el.timerPrimaryBtn.textContent = "Pause";
-      el.stageHintText.textContent =
-        t.stageIndex === 0 && timerGrain.soakOptional
+      primaryLabel = "Pause";
+      hintText = whistleCue
+        ? whistleCue.hintText
+        : t.stageIndex === 0 && timerGrain.soakOptional
           ? `Optional ${formatShortMinutes(timerGrain.soakMinutes)} soak. Drain when done or skip anytime.`
           : timerVessel.stageHints[t.stageIndex];
     } else {
       const isFresh = t.remainingMs === t.durationMs || t.remainingMs === 0;
-      el.timerPrimaryBtn.textContent = isFresh
-        ? `Start ${actionStageLabel}`
-        : `Resume ${actionStageLabel}`;
-      el.stageHintText.textContent =
-        t.stageIndex === 0 && timerGrain.soakOptional
+      primaryLabel = isFresh ? `Start ${actionStageLabel}` : `Resume ${actionStageLabel}`;
+      hintText = whistleCue
+        ? whistleCue.hintText
+        : t.stageIndex === 0 && timerGrain.soakOptional
           ? `Optional ${formatShortMinutes(timerGrain.soakMinutes)} soak — a quick rinse is enough, safe to skip in one tap.`
           : timerVessel.stageHints[t.stageIndex];
     }
+
+    [el.timerPrimaryBtn, el.cmPrimaryBtn].filter(Boolean).forEach((btn) => {
+      btn.textContent = primaryLabel;
+      if (primaryReadyNext) {
+        btn.dataset.state = "ready-next";
+      } else {
+        btn.removeAttribute("data-state");
+      }
+    });
+    [el.timerSkipBtn, el.cmSkipBtn].filter(Boolean).forEach((btn) => {
+      btn.disabled = skipDisabled;
+      btn.textContent = skipLabel;
+    });
+    [el.stageHintText, el.cmStageHintText].filter(Boolean).forEach((node) => {
+      node.textContent = hintText;
+      if (hintHighlight) {
+        node.dataset.highlight = "true";
+      } else {
+        node.removeAttribute("data-highlight");
+      }
+    });
 
     renderPendingConfirm();
   }
@@ -2888,47 +3248,79 @@
     const t = state.timer;
     const timerGrain = getGrainById(t.grainId || state.grainId);
     if (!timerGrain) return;
-    const timerVessel = getVesselMeta(t.vessel || state.vessel);
+    const timerVesselId = t.vessel || state.vessel;
+    const timerVessel = getVesselMeta(timerVesselId);
     const completionCopy = getStageCompletionCopy(timerGrain, timerVessel, t.stageIndex);
+    const whistleCue = getWhistleCueState(t, timerGrain, timerVesselId);
 
-    el.progressRingFill.style.strokeDasharray = String(RING_CIRCUMFERENCE);
     const ratio =
       t.durationMs > 0 ? Math.min(1, Math.max(0, t.remainingMs / t.durationMs)) : 0;
     const dashOffset = t.allDone || t.awaitingNext ? 0 : RING_CIRCUMFERENCE * (1 - ratio);
-    el.progressRingFill.style.strokeDashoffset = String(dashOffset);
-
     const isCompleteState = t.allDone || t.awaitingNext;
-    el.progressRingFill.dataset.complete = String(isCompleteState);
-    el.progressRingFill.dataset.alarm = String(Boolean(t.alarmRinging));
-    el.activeStageLabel.dataset.complete = String(isCompleteState);
+
+    let stageLabelText = "";
+    let digitsText = "00:00";
+    let subStatusText = "";
 
     if (t.allDone) {
-      el.activeStageLabel.textContent = "Complete";
-      el.timerDigits.textContent = "00:00";
-      el.timerSubStatus.textContent = t.alarmRinging
-        ? "Alarm ringing · ready to serve"
-        : "Ready to serve";
+      stageLabelText = "Complete";
+      digitsText = "00:00";
+      subStatusText = t.alarmRinging ? "Alarm ringing · ready to serve" : "Ready to serve";
     } else if (t.awaitingNext) {
-      el.activeStageLabel.textContent = `${timerVessel.stageLabels[t.stageIndex]} Done`;
-      el.timerDigits.textContent = "00:00";
-      el.timerSubStatus.textContent = t.alarmRinging
+      stageLabelText = `${timerVessel.stageLabels[t.stageIndex]} Done`;
+      digitsText = "00:00";
+      subStatusText = t.alarmRinging
         ? completionCopy.headline
         : `Paused · ${completionCopy.primaryActionLabel}`;
     } else {
-      el.activeStageLabel.textContent = `Stage ${t.stageIndex + 1} · ${
+      stageLabelText = `Stage ${t.stageIndex + 1} · ${
         t.stageIndex === 0 && timerGrain.soakOptional
           ? "Optional Soak"
           : timerVessel.stageLabels[t.stageIndex]
       }`;
-      el.timerDigits.textContent = formatClock(t.remainingMs);
-      if (t.running) {
-        el.timerSubStatus.textContent = "Counting down…";
+      digitsText = formatClock(t.remainingMs);
+      if (whistleCue) {
+        subStatusText = whistleCue.subStatusText;
+      } else if (t.running) {
+        subStatusText = "Counting down…";
       } else if (t.remainingMs < t.durationMs) {
-        el.timerSubStatus.textContent = "Paused";
+        subStatusText = "Paused";
       } else {
-        el.timerSubStatus.textContent = "Pauses between stages";
+        subStatusText = "Pauses between stages";
       }
     }
+
+    [
+      {
+        ring: el.progressRingFill,
+        stageLabel: el.activeStageLabel,
+        digits: el.timerDigits,
+        subStatus: el.timerSubStatus
+      },
+      {
+        ring: el.cmProgressRingFill,
+        stageLabel: el.cmActiveStageLabel,
+        digits: el.cmTimerDigits,
+        subStatus: el.cmTimerSubStatus
+      }
+    ].forEach((view) => {
+      if (view.ring) {
+        view.ring.style.strokeDasharray = String(RING_CIRCUMFERENCE);
+        view.ring.style.strokeDashoffset = String(dashOffset);
+        view.ring.dataset.complete = String(isCompleteState);
+        view.ring.dataset.alarm = String(Boolean(t.alarmRinging));
+      }
+      if (view.stageLabel) {
+        view.stageLabel.dataset.complete = String(isCompleteState);
+        view.stageLabel.textContent = stageLabelText;
+      }
+      if (view.digits) {
+        view.digits.textContent = digitsText;
+      }
+      if (view.subStatus) {
+        view.subStatus.textContent = subStatusText;
+      }
+    });
   }
 
   function renderAll() {
@@ -3030,8 +3422,18 @@
         closeGrainPicker();
       } else if (pendingConfirmAction) {
         clearSkipConfirmation();
+      } else if (isCookingModeOpen()) {
+        closeCookingMode();
       }
     });
+
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("popstate", () => {
+        if (isCookingModeOpen()) {
+          closeCookingMode({ fromPopstate: true });
+        }
+      });
+    }
 
     el.favoritesFilterBtn.addEventListener("click", () => {
       triggerHaptic("light");
@@ -3092,15 +3494,19 @@
       }, 1200);
     });
 
-    el.wakeLockToggleBtn.addEventListener("click", () => {
+    const handleWakeLockToggle = () => {
       if (!isWakeLockSupported()) return;
       triggerHaptic("light");
       state.keepAwake = !state.keepAwake;
       saveState();
       syncWakeLock();
-    });
+    };
+    el.wakeLockToggleBtn.addEventListener("click", handleWakeLockToggle);
+    if (el.cmWakeLockBtn) {
+      el.cmWakeLockBtn.addEventListener("click", handleWakeLockToggle);
+    }
 
-    el.muteToggleBtn.addEventListener("click", () => {
+    const handleMuteToggle = () => {
       triggerHaptic("light");
       state.muted = !state.muted;
       saveState();
@@ -3129,19 +3535,31 @@
         );
       }
       renderTimer();
-    });
-
-    if (el.alarmPrimaryBtn) {
-      el.alarmPrimaryBtn.addEventListener("click", () => {
-        const shouldStartNext = Boolean(state.timer.awaitingNext && !state.timer.allDone);
-        dismissAlarm({ startNext: shouldStartNext });
-      });
+    };
+    el.muteToggleBtn.addEventListener("click", handleMuteToggle);
+    if (el.cmMuteBtn) {
+      el.cmMuteBtn.addEventListener("click", handleMuteToggle);
     }
 
+    const handleAlarmPrimaryAction = () => {
+      const shouldStartNext = Boolean(state.timer.awaitingNext && !state.timer.allDone);
+      dismissAlarm({ startNext: shouldStartNext });
+    };
+    if (el.alarmPrimaryBtn) {
+      el.alarmPrimaryBtn.addEventListener("click", handleAlarmPrimaryAction);
+    }
+    if (el.cmAlarmPrimaryBtn) {
+      el.cmAlarmPrimaryBtn.addEventListener("click", handleAlarmPrimaryAction);
+    }
+
+    const handleAlarmDismissOnly = () => {
+      dismissAlarm({ startNext: false });
+    };
     if (el.alarmDismissOnlyBtn) {
-      el.alarmDismissOnlyBtn.addEventListener("click", () => {
-        dismissAlarm({ startNext: false });
-      });
+      el.alarmDismissOnlyBtn.addEventListener("click", handleAlarmDismissOnly);
+    }
+    if (el.cmAlarmDismissOnlyBtn) {
+      el.cmAlarmDismissOnlyBtn.addEventListener("click", handleAlarmDismissOnly);
     }
 
     el.syncTimerBtn.addEventListener("click", () => {
@@ -3165,29 +3583,63 @@
       });
     }
 
+    const handleConfirmCancel = () => {
+      triggerHaptic("light");
+      clearSkipConfirmation();
+    };
     if (el.timerConfirmCancelBtn) {
-      el.timerConfirmCancelBtn.addEventListener("click", () => {
-        triggerHaptic("light");
+      el.timerConfirmCancelBtn.addEventListener("click", handleConfirmCancel);
+    }
+    if (el.cmConfirmCancelBtn) {
+      el.cmConfirmCancelBtn.addEventListener("click", handleConfirmCancel);
+    }
+
+    const handleConfirmProceed = () => {
+      const action = pendingConfirmAction;
+      if (action === "skip") {
+        executeSkipStage();
+      } else if (action === "reset") {
+        executeResetTimer();
+      } else {
         clearSkipConfirmation();
-      });
-    }
-
+      }
+    };
     if (el.timerConfirmProceedBtn) {
-      el.timerConfirmProceedBtn.addEventListener("click", () => {
-        const action = pendingConfirmAction;
-        if (action === "skip") {
-          executeSkipStage();
-        } else if (action === "reset") {
-          executeResetTimer();
-        } else {
-          clearSkipConfirmation();
-        }
-      });
+      el.timerConfirmProceedBtn.addEventListener("click", handleConfirmProceed);
+    }
+    if (el.cmConfirmProceedBtn) {
+      el.cmConfirmProceedBtn.addEventListener("click", handleConfirmProceed);
     }
 
+    if (el.firstWhistleBtn) {
+      el.firstWhistleBtn.addEventListener("click", handleFirstWhistleHeard);
+    }
+    if (el.cmFirstWhistleBtn) {
+      el.cmFirstWhistleBtn.addEventListener("click", handleFirstWhistleHeard);
+    }
     el.timerPrimaryBtn.addEventListener("click", handleTimerPrimaryAction);
     el.timerSkipBtn.addEventListener("click", handleSkipStage);
     el.timerResetBtn.addEventListener("click", handleResetTimer);
+
+    if (el.openCookingModeBtn) {
+      el.openCookingModeBtn.addEventListener("click", () => {
+        openCookingMode(el.openCookingModeBtn);
+      });
+    }
+    if (el.closeCookingModeBtn) {
+      el.closeCookingModeBtn.addEventListener("click", () => {
+        closeCookingMode();
+      });
+    }
+    if (el.cmPrimaryBtn) {
+      el.cmPrimaryBtn.addEventListener("click", handleTimerPrimaryAction);
+    }
+    if (el.cmSkipBtn) {
+      el.cmSkipBtn.addEventListener("click", handleSkipStage);
+    }
+    if (el.cmResetBtn) {
+      el.cmResetBtn.addEventListener("click", handleResetTimer);
+    }
 
     // Ensure accurate sync, live countdown notification on background, & wake-lock re-acquisition.
     // Never call LiveTimer.stop() on visibilitychange/pagehide/beforeunload/unload so swiping away preserves alarm 1002 & countdown 1001.
