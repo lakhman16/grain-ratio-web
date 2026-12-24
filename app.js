@@ -26,6 +26,16 @@
   const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
   const TIMER_NOTIF_ID = 1001;
   const ALARM_REPEAT_MS = 2000;
+  const MINDFUL_QUOTES = [
+    { text: "To those who are hungry, bread is the face of God.", author: "Mahatma Gandhi" },
+    { text: "If you cannot feed a hundred people, then feed just one.", author: "Mother Teresa" },
+    { text: "Respect the grain, cook with care. What we spare, millions cherish." },
+    { text: "Cook mindfully, eat gratefully, waste nothing." },
+    { text: "Every grain tells a story of sun, soil, and toil. Honor it." },
+    { text: "Take only what you need; leave none to waste." },
+    { text: "The most valuable recipe is one that wastes nothing." },
+    { text: "Food is a blessing to be shared, not an excess to be discarded." }
+  ];
 
   const state = {
     data: null,
@@ -156,6 +166,9 @@
       "cookEstimateValue",
       "releaseSpecLabel",
       "releaseTimeValue",
+      "mindfulQuoteBanner",
+      "mindfulQuoteText",
+      "mindfulQuoteAuthor",
       "bottomDock",
       "openNotesSheetBtn",
       "notesCuePill",
@@ -3905,6 +3918,22 @@
     }
   }
 
+  function renderMindfulQuote() {
+    if (!el.mindfulQuoteText || MINDFUL_QUOTES.length === 0) return;
+    const index = Math.floor(Math.random() * MINDFUL_QUOTES.length);
+    const quote = MINDFUL_QUOTES[index] || MINDFUL_QUOTES[0];
+    el.mindfulQuoteText.textContent = `“${quote.text}”`;
+    if (el.mindfulQuoteAuthor) {
+      if (quote.author) {
+        el.mindfulQuoteAuthor.textContent = ` — ${quote.author}`;
+        el.mindfulQuoteAuthor.hidden = false;
+      } else {
+        el.mindfulQuoteAuthor.textContent = "";
+        el.mindfulQuoteAuthor.hidden = true;
+      }
+    }
+  }
+
   /* -------------------- Boot -------------------- */
 
   async function init() {
@@ -3915,6 +3944,7 @@
     await loadCupsFromDurableStorage();
     await loadRecentGrainsFromDurableStorage();
     applyTheme();
+    renderMindfulQuote();
     bindEvents();
     renderWakeLockButton();
     ensureNotificationChannel();

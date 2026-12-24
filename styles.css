@@ -1208,6 +1208,40 @@ body.mini-bar-visible .app-shell {
   box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
+/* Subtle mindful cooking & hunger awareness quote banner */
+.mindful-quote-banner {
+  margin: auto 0;
+  padding: 12px 18px 8px;
+  text-align: center;
+  font-size: 0.74rem;
+  line-height: 1.42;
+  color: color-mix(in srgb, var(--sage) 56%, var(--text-soft));
+  max-width: 44ch;
+  align-self: center;
+  text-wrap: balance;
+}
+
+:root[data-theme="dark"] .mindful-quote-banner {
+  color: color-mix(in srgb, var(--sage) 50%, var(--text-muted));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mindful-quote-banner {
+    color: color-mix(in srgb, var(--sage) 50%, var(--text-muted));
+  }
+}
+
+.mindful-quote-text {
+  font-style: italic;
+}
+
+.mindful-quote-author {
+  font-style: normal;
+  font-size: 0.69rem;
+  opacity: 0.88;
+  white-space: nowrap;
+}
+
 /* Bottom-docked pull-up tab & footer container */
 .bottom-dock {
   position: sticky;
