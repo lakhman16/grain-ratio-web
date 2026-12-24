@@ -1129,6 +1129,51 @@ body.mini-bar-visible .app-shell {
   transition: opacity 250ms ease;
 }
 
+/* Neutral non-interactive servings & quick nutrition snapshot bar */
+.nutrition-snapshot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.nutrition-pills {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.nutrition-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.nutrition-caption {
+  margin: 0;
+  text-align: center;
+  font-size: 0.66rem;
+  font-weight: 500;
+  color: var(--text-soft);
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
 /* Flat inline stage durations metadata */
 .timing-meta {
   display: flex;
@@ -2726,6 +2771,15 @@ body.mini-bar-visible .app-shell {
   .ratio-bowl-svg {
     width: 31px;
     height: 36px;
+  }
+
+  .nutrition-pills {
+    gap: 4px;
+  }
+
+  .nutrition-pill {
+    font-size: 0.68rem;
+    padding: 3px 7px;
   }
 
   .timing-meta {

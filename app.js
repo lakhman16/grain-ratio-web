@@ -146,6 +146,10 @@
       "grainUnitLabel",
       "grainGramsValue",
       "cupStandardNote",
+      "nutritionSnapshot",
+      "servingsPill",
+      "kcalPill",
+      "proteinPill",
       "soakTimeValue",
       "soakInfoBtn",
       "cookSpecLabel",
@@ -3178,6 +3182,23 @@
     el.grainUnitLabel.textContent = dryGrainDisplay.unit;
     el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
     el.cupStandardNote.textContent = formatCupStandardLabel(cupStandard);
+
+    if (el.nutritionSnapshot) {
+      const batchNutrition =
+        typeof window !== "undefined" &&
+        window.GrainRatioMeasurements &&
+        typeof window.GrainRatioMeasurements.calculateBatchNutrition === "function"
+          ? window.GrainRatioMeasurements.calculateBatchNutrition(grainGrams, grain.nutrition)
+          : null;
+      if (batchNutrition) {
+        if (el.servingsPill) el.servingsPill.textContent = batchNutrition.servingsText;
+        if (el.kcalPill) el.kcalPill.textContent = batchNutrition.kcalText;
+        if (el.proteinPill) el.proteinPill.textContent = batchNutrition.proteinText;
+        el.nutritionSnapshot.hidden = false;
+      } else {
+        el.nutritionSnapshot.hidden = true;
+      }
+    }
 
     el.soakTimeValue.textContent = grain.soakOptional
       ? `${formatShortMinutes(grain.soakMinutes)} (optional)`

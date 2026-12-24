@@ -244,6 +244,69 @@
     return 0.15 + 0.81 * normalized;
   }
 
+  /**
+   * Formats an approximate servings count or narrow integer range (e.g., "~3 servings", "~3–4 servings").
+   */
+  function formatServingsEstimate(rawServings) {
+    if (!Number.isFinite(rawServings) || rawServings <= 0) {
+      return "~— servings";
+    }
+    if (rawServings < 1.25) {
+      return "~1 serving";
+    }
+    const nearest = Math.round(rawServings);
+    if (Math.abs(rawServings - nearest) < 0.25) {
+      return `~${nearest} ${nearest === 1 ? "serving" : "servings"}`;
+    }
+    const low = Math.max(1, Math.floor(rawServings));
+    return `~${low}–${low + 1} servings`;
+  }
+
+  /**
+   * Calculates approximate per-batch servings, kcal, and protein from dry grain weight in grams
+   * and a grain's per-100g dry nutrition object.
+   */
+  function calculateBatchNutrition(grainGrams, nutrition) {
+    if (
+      !Number.isFinite(grainGrams) ||
+      grainGrams <= 0 ||
+      !nutrition ||
+      typeof nutrition !== "object"
+    ) {
+      return null;
+    }
+    const kcalPer100g = Number(nutrition.kcalPer100g);
+    const proteinPer100g = Number(nutrition.proteinPer100g);
+    const servingGramsDry = Number(nutrition.servingGramsDry);
+    if (
+      !Number.isFinite(kcalPer100g) ||
+      kcalPer100g <= 0 ||
+      !Number.isFinite(proteinPer100g) ||
+      proteinPer100g < 0 ||
+      !Number.isFinite(servingGramsDry) ||
+      servingGramsDry <= 0
+    ) {
+      return null;
+    }
+
+    const servingsRaw = grainGrams / servingGramsDry;
+    const kcal = Math.round((grainGrams * kcalPer100g) / 100);
+    const proteinGrams = Math.round((grainGrams * proteinPer100g) / 100);
+    const yieldMult = Number(nutrition.cookedYieldMultiplier);
+    const cookedGrams =
+      Number.isFinite(yieldMult) && yieldMult > 0 ? Math.round(grainGrams * yieldMult) : null;
+
+    return {
+      servingsRaw,
+      servingsText: formatServingsEstimate(servingsRaw),
+      kcal,
+      kcalText: `~${kcal.toLocaleString("en-US")} kcal`,
+      proteinGrams,
+      proteinText: `~${proteinGrams.toLocaleString("en-US")} g protein`,
+      cookedGrams
+    };
+  }
+
   return {
     CLEAN_FRACTION_TOLERANCE,
     TBSP_ML,
@@ -254,6 +317,7 @@
     formatDryGrainCups,
     formatCupTbspEquivalent,
     computeDryGrainFillRatio,
-    computeWaterJarFillRatio
+    computeWaterJarFillRatio,
+    calculateBatchNutrition
   };
 });
