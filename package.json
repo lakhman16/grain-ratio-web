@@ -5,7 +5,7 @@
   "description": "Offline country-specific rice, dal, and legume water-ratio scaler and multi-stage timer.",
   "scripts": {
     "build:www": "node scripts/build-www.js",
-    "cap:sync": "npm run build:www && npx cap sync android"
+    "cap:sync": "npm run build:www && npx cap sync android && node scripts/configure-android-webview.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
