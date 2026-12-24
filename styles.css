@@ -1655,6 +1655,45 @@ code {
   font-weight: 600;
 }
 
+/* Stovetop Pressure Cooker first-whistle control */
+.whistle-control-box {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+
+.whistle-status-text {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--sage);
+  text-align: center;
+  line-height: 1.35;
+}
+
+.whistle-btn {
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+  color: var(--accent);
+  min-height: 46px;
+}
+
+.whistle-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.whistle-btn[data-anchored="true"] {
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-weight: 650;
+}
+
 /* Timer buttons */
 .timer-actions {
   display: grid;

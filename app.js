@@ -54,7 +54,8 @@
       completedStages: [false, false, false],
       awaitingNext: false, // True when a stage ended and waits for user tap
       allDone: false,
-      alarmRinging: false // True while continuous repeating alarm is active
+      alarmRinging: false, // True while continuous repeating alarm is active
+      whistleConfirmed: false // True once user anchors Stovetop Cooker cook stage at first whistle
     }
   };
 
@@ -177,6 +178,9 @@
       "timerDigits",
       "timerSubStatus",
       "stageHintText",
+      "whistleControlBox",
+      "whistleStatusText",
+      "firstWhistleBtn",
       "timerConfirmBar",
       "timerConfirmText",
       "timerConfirmCancelBtn",
@@ -249,7 +253,8 @@
           completedStages: Array.isArray(saved.timer.completedStages)
             ? saved.timer.completedStages.slice(0, 3)
             : [false, false, false],
-          alarmRinging: Boolean(saved.timer.alarmRinging)
+          alarmRinging: Boolean(saved.timer.alarmRinging),
+          whistleConfirmed: Boolean(saved.timer.whistleConfirmed)
         };
       }
     } catch {
@@ -585,6 +590,9 @@
           t.completedStages = [rawStageIndex > 0, rawStageIndex > 1, false];
           t.allDone = false;
           t.alarmRinging = false;
+          if (rawStageIndex !== 1 || vesselId !== "pressure_cooker") {
+            t.whistleConfirmed = false;
+          }
 
           const remaining = nativeEndTimeMs - Date.now();
           if (remaining > 0) {
@@ -604,6 +612,7 @@
             t.awaitingNext = rawStageIndex < 2;
             t.allDone = rawStageIndex >= 2;
             t.alarmRinging = true;
+            t.whistleConfirmed = false;
             if (!document.hidden && !state.muted) {
               startAlarmLoop();
             }
@@ -643,6 +652,7 @@
           t.awaitingNext = rawStageIndex < 2;
           t.allDone = rawStageIndex >= 2;
           t.alarmRinging = true;
+          t.whistleConfirmed = false;
           if (!document.hidden && !state.muted) {
             startAlarmLoop();
           }
@@ -686,6 +696,7 @@
           t.awaitingNext = expectedAwaitingNext;
           t.allDone = !expectedAwaitingNext;
           t.alarmRinging = false;
+          t.whistleConfirmed = false;
 
           saveState();
           syncWakeLock();
@@ -709,6 +720,7 @@
           t.alarmRinging = false;
           t.running = false;
           t.endTimeMs = null;
+          t.whistleConfirmed = false;
           if (t.stageIndex >= 2 || t.allDone) {
             t.completedStages = [true, true, true];
             t.allDone = true;
@@ -1557,6 +1569,7 @@
       t.durationMs = durations[nextIndex];
       t.remainingMs = durations[nextIndex];
       t.awaitingNext = false;
+      t.whistleConfirmed = false;
       t.running = true;
       t.endTimeMs = Date.now() + t.remainingMs;
       saveState();
@@ -1600,10 +1613,132 @@
       completedStages: [false, false, false],
       awaitingNext: false,
       allDone: false,
-      alarmRinging: false
+      alarmRinging: false,
+      whistleConfirmed: false
     };
     saveState();
     syncWakeLock();
+  }
+
+  function shouldShowFirstWhistleControl(timer, grain, vesselId) {
+    if (!timer || !grain) return false;
+    return Boolean(
+      vesselId === "pressure_cooker" &&
+        timer.stageIndex === 1 &&
+        !timer.awaitingNext &&
+        !timer.allDone &&
+        !timer.alarmRinging
+    );
+  }
+
+  function getWhistleCueState(timer, grain, vesselId) {
+    if (!shouldShowFirstWhistleControl(timer, grain, vesselId)) return null;
+    const vesselData = grain.vessels && grain.vessels.pressure_cooker;
+    const cookMins =
+      vesselData && Number.isFinite(vesselData.cookMinutes)
+        ? vesselData.cookMinutes
+        : Math.max(1, Math.round((timer.durationMs || 0) / 60000));
+    const whistlesText =
+      vesselData && typeof vesselData.whistles === "string" && vesselData.whistles.trim()
+        ? vesselData.whistles.trim()
+        : "";
+    const targetSuffix = whistlesText ? ` · Target: ${whistlesText}` : "";
+    const isFresh =
+      !timer.running &&
+      !timer.whistleConfirmed &&
+      timer.durationMs > 0 &&
+      timer.remainingMs >= timer.durationMs;
+
+    if (timer.whistleConfirmed) {
+      if (timer.running) {
+        return {
+          phase: "anchored_running",
+          anchored: true,
+          buttonLabel: "Restart from 1st whistle",
+          statusText: `First whistle logged · lower heat slightly${targetSuffix}`,
+          hintText: whistlesText
+            ? `Cooking from first whistle. Lower heat slightly (${whistlesText}).`
+            : "Cooking from first whistle. Lower heat slightly.",
+          subStatusText: "Cooking · lower heat"
+        };
+      }
+      return {
+        phase: "anchored_paused",
+        anchored: true,
+        buttonLabel: "Restart from 1st whistle",
+        statusText: `Paused after first whistle${targetSuffix}`,
+        hintText: "Tap Resume to continue, or Restart from 1st whistle to re-anchor.",
+        subStatusText: "Paused"
+      };
+    }
+
+    if (timer.running) {
+      return {
+        phase: "running_unanchored",
+        anchored: false,
+        buttonLabel: "First whistle heard",
+        statusText: `Hear the first whistle? Tap to restart ${cookMins} min${targetSuffix}`,
+        hintText: `Countdown running. Tap First whistle heard if pressure just built to restart the ${cookMins} min cook timer.`,
+        subStatusText: "Counting down…"
+      };
+    }
+
+    if (isFresh) {
+      return {
+        phase: "waiting",
+        anchored: false,
+        buttonLabel: "First whistle heard",
+        statusText: `Waiting for first whistle${targetSuffix}`,
+        hintText: whistlesText
+          ? `Heat until the first whistle, then tap First whistle heard to start ${cookMins} min (${whistlesText}).`
+          : `Heat until the first whistle, then tap First whistle heard to start the ${cookMins} min countdown.`,
+        subStatusText: "Waiting for 1st whistle"
+      };
+    }
+
+    return {
+      phase: "paused_unanchored",
+      anchored: false,
+      buttonLabel: "First whistle heard",
+      statusText: `Paused · tap to start ${cookMins} min from first whistle${targetSuffix}`,
+      hintText: `Tap Resume to continue, or First whistle heard to start the full ${cookMins} min countdown now.`,
+      subStatusText: "Paused"
+    };
+  }
+
+  function handleFirstWhistleHeard() {
+    const t = state.timer;
+    const grain = getGrainById(t.grainId || state.grainId);
+    const vesselId = t.vessel || state.vessel;
+    if (!shouldShowFirstWhistleControl(t, grain, vesselId)) return;
+
+    const vessel = getVesselMeta(vesselId);
+    const durations = getStageDurationsMs(grain, vesselId);
+    const cookDurationMs = durations[1];
+
+    unlockAudio();
+    triggerHaptic("light");
+    clearSkipConfirmation();
+    stopAlarmLoop();
+    cancelTimerNotification();
+
+    t.grainId = grain.id;
+    t.vessel = vesselId;
+    t.stageIndex = 1;
+    t.durationMs = cookDurationMs;
+    t.remainingMs = cookDurationMs;
+    t.running = true;
+    t.awaitingNext = false;
+    t.allDone = false;
+    t.alarmRinging = false;
+    t.whistleConfirmed = true;
+    t.endTimeMs = Date.now() + cookDurationMs;
+
+    startTimerLoop();
+    syncWakeLock();
+    scheduleStageAlarm(t.endTimeMs, grain, vessel, 1, { allowPrompt: true });
+    saveState();
+    renderTimer();
   }
 
   function startTimerLoop() {
@@ -1644,6 +1779,7 @@
     t.running = false;
     t.endTimeMs = null;
     t.remainingMs = 0;
+    t.whistleConfirmed = false;
     t.completedStages[t.stageIndex] = true;
 
     if (t.stageIndex < 2) {
@@ -1740,6 +1876,7 @@
     t.awaitingNext = false;
     t.allDone = false;
     t.alarmRinging = false;
+    t.whistleConfirmed = false;
     t.stageIndex = index;
     t.durationMs = durations[index];
     t.remainingMs = durations[index];
@@ -2851,6 +2988,23 @@
     el.timerSkipBtn.textContent =
       t.stageIndex === 0 && timerGrain.soakOptional ? "Skip optional soak" : "Skip Stage";
 
+    const whistleCue = getWhistleCueState(t, timerGrain, timerVesselId);
+    if (el.whistleControlBox && el.whistleStatusText && el.firstWhistleBtn) {
+      if (whistleCue) {
+        el.whistleControlBox.hidden = false;
+        el.whistleStatusText.textContent = whistleCue.statusText;
+        el.firstWhistleBtn.textContent = whistleCue.buttonLabel;
+        if (whistleCue.anchored) {
+          el.firstWhistleBtn.dataset.anchored = "true";
+        } else {
+          delete el.firstWhistleBtn.dataset.anchored;
+        }
+      } else {
+        el.whistleControlBox.hidden = true;
+        delete el.firstWhistleBtn.dataset.anchored;
+      }
+    }
+
     if (t.allDone) {
       el.timerPrimaryBtn.textContent = t.alarmRinging ? "Dismiss Alarm" : "Start Over";
       el.timerPrimaryBtn.dataset.state = "ready-next";
@@ -2866,8 +3020,9 @@
       if (pendingConfirmAction) pendingConfirmAction = null;
     } else if (t.running) {
       el.timerPrimaryBtn.textContent = "Pause";
-      el.stageHintText.textContent =
-        t.stageIndex === 0 && timerGrain.soakOptional
+      el.stageHintText.textContent = whistleCue
+        ? whistleCue.hintText
+        : t.stageIndex === 0 && timerGrain.soakOptional
           ? `Optional ${formatShortMinutes(timerGrain.soakMinutes)} soak. Drain when done or skip anytime.`
           : timerVessel.stageHints[t.stageIndex];
     } else {
@@ -2875,8 +3030,9 @@
       el.timerPrimaryBtn.textContent = isFresh
         ? `Start ${actionStageLabel}`
         : `Resume ${actionStageLabel}`;
-      el.stageHintText.textContent =
-        t.stageIndex === 0 && timerGrain.soakOptional
+      el.stageHintText.textContent = whistleCue
+        ? whistleCue.hintText
+        : t.stageIndex === 0 && timerGrain.soakOptional
           ? `Optional ${formatShortMinutes(timerGrain.soakMinutes)} soak — a quick rinse is enough, safe to skip in one tap.`
           : timerVessel.stageHints[t.stageIndex];
     }
@@ -2888,8 +3044,10 @@
     const t = state.timer;
     const timerGrain = getGrainById(t.grainId || state.grainId);
     if (!timerGrain) return;
-    const timerVessel = getVesselMeta(t.vessel || state.vessel);
+    const timerVesselId = t.vessel || state.vessel;
+    const timerVessel = getVesselMeta(timerVesselId);
     const completionCopy = getStageCompletionCopy(timerGrain, timerVessel, t.stageIndex);
+    const whistleCue = getWhistleCueState(t, timerGrain, timerVesselId);
 
     el.progressRingFill.style.strokeDasharray = String(RING_CIRCUMFERENCE);
     const ratio =
@@ -2921,7 +3079,9 @@
           : timerVessel.stageLabels[t.stageIndex]
       }`;
       el.timerDigits.textContent = formatClock(t.remainingMs);
-      if (t.running) {
+      if (whistleCue) {
+        el.timerSubStatus.textContent = whistleCue.subStatusText;
+      } else if (t.running) {
         el.timerSubStatus.textContent = "Counting down…";
       } else if (t.remainingMs < t.durationMs) {
         el.timerSubStatus.textContent = "Paused";
@@ -3185,6 +3345,9 @@
       });
     }
 
+    if (el.firstWhistleBtn) {
+      el.firstWhistleBtn.addEventListener("click", handleFirstWhistleHeard);
+    }
     el.timerPrimaryBtn.addEventListener("click", handleTimerPrimaryAction);
     el.timerSkipBtn.addEventListener("click", handleSkipStage);
     el.timerResetBtn.addEventListener("click", handleResetTimer);
