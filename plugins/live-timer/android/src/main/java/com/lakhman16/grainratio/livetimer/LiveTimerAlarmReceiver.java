@@ -96,7 +96,7 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
                 return;
             }
 
-            String title = optNonEmpty(nextStage, "title", "GrainRatio Timer");
+            String title = optNonEmpty(nextStage, "title", "GrainCue Timer");
             String body = optNonEmpty(nextStage, "body", "Tap to return to timer");
             String alarmTitle = optNonEmpty(nextStage, "alarmTitle", title + " complete");
             String alarmBody = optNonEmpty(nextStage, "alarmBody", body);
@@ -203,7 +203,7 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
 
             String alarmTitle = intent.getStringExtra(LiveTimerPlugin.EXTRA_ALARM_TITLE);
             if (alarmTitle == null || alarmTitle.trim().isEmpty()) {
-                alarmTitle = "GrainRatio · Stage complete";
+                alarmTitle = "GrainCue · Stage complete";
             }
 
             String alarmBody = intent.getStringExtra(LiveTimerPlugin.EXTRA_ALARM_BODY);

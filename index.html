@@ -6,10 +6,10 @@
   <meta name="description" content="Offline country-specific rice, dal, and legume water-ratio scaler and multi-stage countdown timer.">
   <meta name="theme-color" content="#F7F9F6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#111613" media="(prefers-color-scheme: dark)">
-  <title>GrainRatio — Rice, Dal &amp; Legume Water Ratio Scaler</title>
+  <title>GrainCue — Measure. Cook. Rest.</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232E6F40'/%3E%3Cpath d='M16 6c-4.2 3.8-6 8.3-6 12.2 0 4.1 2.7 7.8 6 7.8s6-3.7 6-7.8C22 14.3 20.2 9.8 16 6z' fill='%23F7F9F6'/%3E%3Cpath d='M16 10.5v11.5' stroke='%232E6F40' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23092e1e'/%3E%3Cpath d='M40.94 16.19 A35 35 0 1 1 19.69 67.50' fill='none' stroke='%237be393' stroke-width='6.5' stroke-linecap='round'/%3E%3Cpath d='M50 26 C50 26 33.5 44.5 33.5 56 C33.5 65.1 40.9 72.5 50 72.5 C59.1 72.5 66.5 65.1 66.5 56 C66.5 44.5 50 26 50 26 Z' fill='%23f7f4ec'/%3E%3Ccircle cx='50' cy='55.5' r='10.5' fill='%23092e1e'/%3E%3Cpath d='M50 55.5 L50 48.2 M50 55.5 L55.2 58.5' fill='none' stroke='%23f7f4ec' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='50' cy='55.5' r='1.7' fill='%23f7f4ec'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -17,14 +17,18 @@
     <header class="top-bar">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
-            <path d="M12 2.5C8.1 6.2 6.5 10.1 6.5 13.7 6.5 17.6 9 21 12 21s5.5-3.4 5.5-7.3c0-3.6-1.6-7.5-5.5-11.2Z" fill="currentColor"/>
-            <path d="M12 7.5v9.8" stroke="var(--brand-mark-stroke)" stroke-width="1.6" stroke-linecap="round"/>
+          <svg viewBox="0 0 100 100" width="36" height="36" fill="none">
+            <rect width="100" height="100" rx="22" fill="#092e1e"/>
+            <path d="M40.94 16.19 A35 35 0 1 1 19.69 67.50" fill="none" stroke="#7be393" stroke-width="6.5" stroke-linecap="round"/>
+            <path d="M50 26 C50 26 33.5 44.5 33.5 56 C33.5 65.1 40.9 72.5 50 72.5 C59.1 72.5 66.5 65.1 66.5 56 C66.5 44.5 50 26 50 26 Z" fill="#f7f4ec"/>
+            <circle cx="50" cy="55.5" r="10.5" fill="#092e1e"/>
+            <path d="M50 55.5 L50 48.2 M50 55.5 L55.2 58.5" fill="none" stroke="#f7f4ec" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="50" cy="55.5" r="1.7" fill="#f7f4ec"/>
           </svg>
         </span>
         <div class="brand-text">
-          <h1 class="brand-title">GrainRatio</h1>
-          <span class="brand-subtitle">Offline ratio scaler &amp; timer</span>
+          <h1 class="brand-title">GrainCue</h1>
+          <span class="brand-subtitle">Measure. Cook. Rest.</span>
         </div>
       </div>
 
@@ -193,6 +197,15 @@
             </div>
           </div>
 
+          <div id="nutritionSnapshot" class="nutrition-snapshot" aria-label="Estimated batch servings and nutrition" hidden>
+            <div class="nutrition-pills">
+              <span id="servingsPill" class="nutrition-pill">~— servings</span>
+              <span id="kcalPill" class="nutrition-pill">~— kcal</span>
+              <span id="proteinPill" class="nutrition-pill">~— g protein</span>
+            </div>
+            <p class="nutrition-caption">per batch estimate</p>
+          </div>
+
           <p class="timing-meta" aria-label="Stage durations">
             <span class="timing-item-with-info">
               <span>Soak <strong id="soakTimeValue">—</strong></span>
@@ -215,6 +228,11 @@
       <button id="openCookingModeBtn" class="btn btn-primary start-cooking-cta" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
         <span id="openCookingModeLabel">Start Cooking</span>
       </button>
+
+      <blockquote id="mindfulQuoteBanner" class="mindful-quote-banner" aria-label="Mindful cooking quote">
+        <span id="mindfulQuoteText" class="mindful-quote-text">“Cook mindfully, eat gratefully, waste nothing.”</span>
+        <cite id="mindfulQuoteAuthor" class="mindful-quote-author" hidden></cite>
+      </blockquote>
     </main>
 
     <!-- Bottom-docked pull-up tab (idle) / active timer mini-bar (active) + subtle footer -->
@@ -261,7 +279,7 @@
       </div>
 
       <footer class="app-footer">
-        <p>GrainRatio works fully offline · preferences &amp; notes stay on this device.</p>
+        <p>GrainCue works fully offline · preferences &amp; notes stay on this device.</p>
       </footer>
     </div>
   </div>

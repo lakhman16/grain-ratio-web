@@ -121,7 +121,7 @@ public class LiveTimerAlarmActivity extends AppCompatActivity {
         root.addView(card, cardParams);
 
         TextView brandLabel = new TextView(this);
-        brandLabel.setText("GRAINRATIO ALARM");
+        brandLabel.setText("GRAINCUE ALARM");
         brandLabel.setTextColor(Color.parseColor("#6BBF82"));
         brandLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         brandLabel.setTypeface(Typeface.DEFAULT_BOLD);
@@ -209,7 +209,7 @@ public class LiveTimerAlarmActivity extends AppCompatActivity {
 
         String alarmTitle = intent != null ? intent.getStringExtra(LiveTimerPlugin.EXTRA_ALARM_TITLE) : null;
         if (alarmTitle == null || alarmTitle.trim().isEmpty()) {
-            alarmTitle = "GrainRatio · Stage complete";
+            alarmTitle = "GrainCue · Stage complete";
         }
         String alarmBody = intent != null ? intent.getStringExtra(LiveTimerPlugin.EXTRA_ALARM_BODY) : null;
         if (alarmBody == null || alarmBody.trim().isEmpty()) {

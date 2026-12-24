@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GrainRatio Design Tokens & Themes (Minimal Culinary Green)
+   GrainCue Design Tokens & Themes (Minimal Culinary Green)
    100% local system typography — zero external network requests.
    ========================================================================== */
 
@@ -256,10 +256,16 @@ body.mini-bar-visible .app-shell {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 11px;
-  background: var(--accent);
-  color: var(--brand-mark-stroke);
+  border-radius: 9px;
+  background: #092e1e;
+  overflow: hidden;
   flex-shrink: 0;
+}
+
+.brand-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .brand-text {
@@ -278,6 +284,7 @@ body.mini-bar-visible .app-shell {
 .brand-subtitle {
   font-size: 0.74rem;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .top-actions {
@@ -1129,6 +1136,51 @@ body.mini-bar-visible .app-shell {
   transition: opacity 250ms ease;
 }
 
+/* Neutral non-interactive servings & quick nutrition snapshot bar */
+.nutrition-snapshot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.nutrition-pills {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.nutrition-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.nutrition-caption {
+  margin: 0;
+  text-align: center;
+  font-size: 0.66rem;
+  font-weight: 500;
+  color: var(--text-soft);
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
 /* Flat inline stage durations metadata */
 .timing-meta {
   display: flex;
@@ -1161,6 +1213,40 @@ body.mini-bar-visible .app-shell {
   font-weight: 750;
   border-radius: 13px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* Subtle mindful cooking & hunger awareness quote banner */
+.mindful-quote-banner {
+  margin: auto 0;
+  padding: 12px 18px 8px;
+  text-align: center;
+  font-size: 0.74rem;
+  line-height: 1.42;
+  color: color-mix(in srgb, var(--sage) 56%, var(--text-soft));
+  max-width: 44ch;
+  align-self: center;
+  text-wrap: balance;
+}
+
+:root[data-theme="dark"] .mindful-quote-banner {
+  color: color-mix(in srgb, var(--sage) 50%, var(--text-muted));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mindful-quote-banner {
+    color: color-mix(in srgb, var(--sage) 50%, var(--text-muted));
+  }
+}
+
+.mindful-quote-text {
+  font-style: italic;
+}
+
+.mindful-quote-author {
+  font-style: normal;
+  font-size: 0.69rem;
+  opacity: 0.88;
+  white-space: nowrap;
 }
 
 /* Bottom-docked pull-up tab & footer container */
@@ -2726,6 +2812,15 @@ body.mini-bar-visible .app-shell {
   .ratio-bowl-svg {
     width: 31px;
     height: 36px;
+  }
+
+  .nutrition-pills {
+    gap: 4px;
+  }
+
+  .nutrition-pill {
+    font-size: 0.68rem;
+    padding: 3px 7px;
   }
 
   .timing-meta {

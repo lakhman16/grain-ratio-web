@@ -26,6 +26,16 @@
   const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
   const TIMER_NOTIF_ID = 1001;
   const ALARM_REPEAT_MS = 2000;
+  const MINDFUL_QUOTES = [
+    { text: "To those who are hungry, bread is the face of God.", author: "Mahatma Gandhi" },
+    { text: "If you cannot feed a hundred people, then feed just one.", author: "Mother Teresa" },
+    { text: "Respect the grain, cook with care. What we spare, millions cherish." },
+    { text: "Cook mindfully, eat gratefully, waste nothing." },
+    { text: "Every grain tells a story of sun, soil, and toil. Honor it." },
+    { text: "Take only what you need; leave none to waste." },
+    { text: "The most valuable recipe is one that wastes nothing." },
+    { text: "Food is a blessing to be shared, not an excess to be discarded." }
+  ];
 
   const state = {
     data: null,
@@ -146,12 +156,19 @@
       "grainUnitLabel",
       "grainGramsValue",
       "cupStandardNote",
+      "nutritionSnapshot",
+      "servingsPill",
+      "kcalPill",
+      "proteinPill",
       "soakTimeValue",
       "soakInfoBtn",
       "cookSpecLabel",
       "cookEstimateValue",
       "releaseSpecLabel",
       "releaseTimeValue",
+      "mindfulQuoteBanner",
+      "mindfulQuoteText",
+      "mindfulQuoteAuthor",
       "bottomDock",
       "openNotesSheetBtn",
       "notesCuePill",
@@ -1114,7 +1131,7 @@
     try {
       await plugin.createChannel({
         id: NOTIF_CHANNEL_ID,
-        name: "GrainRatio Timer Alarms",
+        name: "GrainCue Timer Alarms",
         description: "Alerts when a soak, cook, or rest stage completes.",
         importance: 5,
         visibility: 1,
@@ -3179,6 +3196,23 @@
     el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
     el.cupStandardNote.textContent = formatCupStandardLabel(cupStandard);
 
+    if (el.nutritionSnapshot) {
+      const batchNutrition =
+        typeof window !== "undefined" &&
+        window.GrainRatioMeasurements &&
+        typeof window.GrainRatioMeasurements.calculateBatchNutrition === "function"
+          ? window.GrainRatioMeasurements.calculateBatchNutrition(grainGrams, grain.nutrition)
+          : null;
+      if (batchNutrition) {
+        if (el.servingsPill) el.servingsPill.textContent = batchNutrition.servingsText;
+        if (el.kcalPill) el.kcalPill.textContent = batchNutrition.kcalText;
+        if (el.proteinPill) el.proteinPill.textContent = batchNutrition.proteinText;
+        el.nutritionSnapshot.hidden = false;
+      } else {
+        el.nutritionSnapshot.hidden = true;
+      }
+    }
+
     el.soakTimeValue.textContent = grain.soakOptional
       ? `${formatShortMinutes(grain.soakMinutes)} (optional)`
       : formatShortMinutes(grain.soakMinutes);
@@ -3496,7 +3530,7 @@
     const cupSizeLabel = formatCupStandardLabel(cupStandard);
 
     const lines = [
-      `GrainRatio — ${grain.name}`,
+      `GrainCue — ${grain.name}`,
       `Method: ${vesselMeta.fullLabel}`,
       `Cup size: ${cupStandard.fullLabel}`,
       `Dry grain: ${dryGrainDisplay.text} (≈ ${grainGrams.toLocaleString("en-US")} g · ${cupSizeLabel})`,
@@ -3884,6 +3918,22 @@
     }
   }
 
+  function renderMindfulQuote() {
+    if (!el.mindfulQuoteText || MINDFUL_QUOTES.length === 0) return;
+    const index = Math.floor(Math.random() * MINDFUL_QUOTES.length);
+    const quote = MINDFUL_QUOTES[index] || MINDFUL_QUOTES[0];
+    el.mindfulQuoteText.textContent = `“${quote.text}”`;
+    if (el.mindfulQuoteAuthor) {
+      if (quote.author) {
+        el.mindfulQuoteAuthor.textContent = ` — ${quote.author}`;
+        el.mindfulQuoteAuthor.hidden = false;
+      } else {
+        el.mindfulQuoteAuthor.textContent = "";
+        el.mindfulQuoteAuthor.hidden = true;
+      }
+    }
+  }
+
   /* -------------------- Boot -------------------- */
 
   async function init() {
@@ -3894,6 +3944,7 @@
     await loadCupsFromDurableStorage();
     await loadRecentGrainsFromDurableStorage();
     applyTheme();
+    renderMindfulQuote();
     bindEvents();
     renderWakeLockButton();
     ensureNotificationChannel();
