@@ -29,17 +29,17 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
 
         String action = intent.getAction();
         if (LiveTimerPlugin.ACTION_START_NEXT_STAGE.equals(action)) {
-            handleStartNextStage(context);
+            performStartNextStage(context);
             return;
         }
 
         if (LiveTimerPlugin.ACTION_STOP_ALARM.equals(action)) {
-            handleStopAlarm(context, true);
+            performStopAlarm(context, true);
             return;
         }
 
         if (LiveTimerPlugin.ACTION_DELETE_ALARM.equals(action)) {
-            handleStopAlarm(context, false);
+            performStopAlarm(context, false);
             return;
         }
 
@@ -48,12 +48,16 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
         }
     }
 
-    private void handleStartNextStage(Context context) {
+    static void performStartNextStage(Context context) {
+        if (context == null) {
+            return;
+        }
         PowerManager.WakeLock wakeLock = acquireWakeLock(context, "grainratio:LiveTimerNextStage");
         try {
             Log.d(TAG, "START_NEXT_STAGE received; advancing to next queued stage.");
             LiveTimerPlugin.cancelAlarm(context);
             LiveTimerPlugin.cancelAlarmNotification(context);
+            LiveTimerAlarmActivity.finishIfOpen();
 
             SharedPreferences prefs = LiveTimerPlugin.getTimerPrefs(context);
             int currentStageIndex = prefs.getInt(LiveTimerPlugin.KEY_STAGE_INDEX, -1);
@@ -136,11 +140,15 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
         }
     }
 
-    private void handleStopAlarm(Context context, boolean postHandoffCard) {
+    static void performStopAlarm(Context context, boolean postHandoffCard) {
+        if (context == null) {
+            return;
+        }
         try {
             Log.d(TAG, (postHandoffCard ? "STOP_ALARM" : "DELETE_ALARM") + " received; dismissing alarm.");
             LiveTimerPlugin.cancelAlarm(context);
             LiveTimerPlugin.cancelAlarmNotification(context);
+            LiveTimerAlarmActivity.finishIfOpen();
 
             SharedPreferences prefs = LiveTimerPlugin.getTimerPrefs(context);
             JSONArray remaining = LiveTimerPlugin.parseRemainingStages(
@@ -239,6 +247,16 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
             );
             if (contentIntent != null) {
                 builder.setContentIntent(contentIntent);
+            }
+
+            PendingIntent fullScreenIntent = LiveTimerPlugin.createFullScreenAlarmPendingIntent(
+                    context,
+                    alarmTitle,
+                    alarmBody,
+                    nextActionLabel
+            );
+            if (fullScreenIntent != null) {
+                builder.setFullScreenIntent(fullScreenIntent, true);
             }
 
             if (remaining.length() > 0) {

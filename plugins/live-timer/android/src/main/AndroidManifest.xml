@@ -6,11 +6,21 @@
     <uses-permission
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application>
         <receiver
             android:name="com.lakhman16.grainratio.livetimer.LiveTimerAlarmReceiver"
             android:enabled="true"
             android:exported="false" />
+        <activity
+            android:name="com.lakhman16.grainratio.livetimer.LiveTimerAlarmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
     </application>
 </manifest>
