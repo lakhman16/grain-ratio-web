@@ -1,0 +1,12 @@
+GrainCue — Measure. Cook. Rest.
+
+GrainCue is a fast, 100% offline kitchen reference for rice, split dal, and whole legumes. Pick a variety, choose your cooking vessel and cup standard, scale water ratios accurately, and follow a guided multi-stage cooking timer with zero accounts, ads, or trackers.
+
+Key features:
+• 16 grain, dal, and legume varieties across Indian, Japanese, and global staples (including Sona Masoori / Ponni, Aged Basmati, 1121 Sella, Kerala Matta, Seeraga Samba, Idli Rice, Short-Grain Japonica, Genmai, Jasmine, Toor Dal, Yellow Moong Dal, Chana Dal, Red Masoor Dal, Whole Green Moong, Whole Black Urad, and Rajma).
+• 4 cooking vessel profiles: Stovetop Pressure Cooker, Electric Rice Cooker, Instant Pot, and Open Pot.
+• 3 cup standards: Standard Cup (240 ml), Indian / Tea Cup (200 ml), and Japanese Gō (180 ml), with automatic cups, tablespoons, milliliters, and gram conversions.
+• Interactive cup dial scaling with visual grain and water readouts plus quick per-batch servings, calories, and protein estimates.
+• Guided 3-stage timer (Soak, Cook/Pressure Cook, Release/Steam & Rest) with a dedicated Cooking Mode overlay and a "First whistle heard" cue for stovetop pressure cookers.
+• Native Android live-countdown status notifications and full-screen alarm handoff so you stay on time even when your screen is locked.
+• Favorites, per-grain personal notes sheet, light/dark theme toggle, and full offline local storage.
