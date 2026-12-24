@@ -49,11 +49,57 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      # android/ is generated during CI rather than checked in, so configure
+      # Gradle caching after `cap sync android` creates the wrapper and project files.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-includes: |
+            caches
+            wrapper
+          cache-cleanup: on-success
+
       - name: Build debug APK
         working-directory: android
+        shell: bash
         run: |
+          set -o pipefail
           chmod +x gradlew
-          ./gradlew assembleDebug
+
+          max_retries=2
+          delays=(30 60)
+          transient_pattern='(status code[: ]+429\b|HTTP/[0-9.]+ 429\b|HTTP 429\b|429 Too Many Requests|Too Many Requests|Could not GET|Could not HEAD|Could not transfer|Connection reset|Read timed out|Connect timed out|Temporary failure in name resolution|status code[: ]+50[234]\b)'
+          log_file="$(mktemp)"
+          trap 'rm -f "$log_file"' EXIT
+
+          attempt=0
+          while true; do
+            attempt=$((attempt + 1))
+            : > "$log_file"
+            echo "Running Gradle assembleDebug (attempt ${attempt}/$((max_retries + 1)))..."
+            set +e
+            ./gradlew assembleDebug --no-daemon --max-workers=2 2>&1 | tee "$log_file"
+            rc=${PIPESTATUS[0]}
+            set -e
+
+            if [ "$rc" -eq 0 ]; then
+              exit 0
+            fi
+
+            if [ "$attempt" -gt "$max_retries" ]; then
+              echo "::error::Gradle build failed after ${attempt} attempt(s) (exit code ${rc})."
+              exit "$rc"
+            fi
+
+            if grep -Eiq "$transient_pattern" "$log_file"; then
+              delay="${delays[$((attempt - 1))]}"
+              echo "::warning::Transient Maven/network failure detected (exit code ${rc}); retrying in ${delay}s..."
+              sleep "$delay"
+            else
+              echo "::error::Gradle build failed with non-transient error (exit code ${rc}); not retrying."
+              exit "$rc"
+            fi
+          done
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v7
