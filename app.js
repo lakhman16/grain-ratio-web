@@ -160,6 +160,7 @@
       "timerSection",
       "timerContextText",
       "wakeLockToggleBtn",
+      "wakeLockToggleLabel",
       "muteToggleBtn",
       "muteToggleLabel",
       "alarmBanner",
@@ -1229,6 +1230,7 @@
 
   function renderWakeLockButton() {
     const buttons = [el.wakeLockToggleBtn, el.cmWakeLockBtn].filter(Boolean);
+    const labelNodes = [el.wakeLockToggleLabel, el.cmWakeLockLabel].filter(Boolean);
     if (buttons.length === 0) return;
     if (!isWakeLockSupported()) {
       buttons.forEach((btn) => {
@@ -1237,6 +1239,9 @@
         btn.setAttribute("aria-label", "Screen Wake Lock not supported");
         btn.title = "Screen Wake Lock is not supported in this browser";
       });
+      labelNodes.forEach((node) => {
+        node.textContent = "Screen off";
+      });
       return;
     }
     const label = state.keepAwake
@@ -1244,11 +1249,15 @@
         ? "Screen is staying on while the timer runs"
         : "Keep screen on while timer runs"
       : "Allow screen to sleep while timer runs";
+    const pillText = state.keepAwake ? "Screen on" : "Screen off";
     buttons.forEach((btn) => {
       btn.disabled = false;
       btn.setAttribute("aria-pressed", String(state.keepAwake));
       btn.setAttribute("aria-label", label);
       btn.title = label;
+    });
+    labelNodes.forEach((node) => {
+      node.textContent = pillText;
     });
   }
 
@@ -1289,8 +1298,30 @@
     "#D4E3D7"
   ];
 
+  const GRAIN_THUMB_LIGHT_BG = {
+    "1121-sella": "#F2E2BD",
+    "aged-basmati": "#EDE3CF",
+    "chana-dal": "#F3E0B8",
+    "genmai-brown-rice": "#E6DAC6",
+    "idli-rice": "#ECE6DA",
+    "jasmine-rice": "#E6E9E6",
+    "kerala-palakkadan-matta": "#ECD8CE",
+    "rajma-kidney-beans": "#EBD9D4",
+    "red-masoor-dal": "#F6DDD2",
+    "seeraga-samba": "#ECE4D6",
+    "short-grain-japonica": "#E3E6E3",
+    "sona-masoori-ponni": "#E8DFD1",
+    "toor-dal": "#F6E8BE",
+    "whole-black-urad": "#DFDDD8",
+    "whole-green-moong": "#DCE6D5",
+    "yellow-moong-dal": "#F9F0C7"
+  };
+
   function getThumbFallbackColor(grain) {
-    const key = grain.id || grain.name || "";
+    if (grain && grain.id && GRAIN_THUMB_LIGHT_BG[grain.id]) {
+      return GRAIN_THUMB_LIGHT_BG[grain.id];
+    }
+    const key = (grain && (grain.id || grain.name)) || "";
     let hash = 0;
     for (let i = 0; i < key.length; i += 1) {
       hash = (hash * 31 + key.charCodeAt(i)) | 0;
@@ -1301,7 +1332,7 @@
   function populateGrainThumb(container, grain, { lazy = false } = {}) {
     container.innerHTML = "";
     const initial = (grain.name || "?").trim().charAt(0).toUpperCase();
-    container.style.backgroundColor = getThumbFallbackColor(grain);
+    container.style.setProperty("--thumb-light-bg", getThumbFallbackColor(grain));
 
     const showFallback = () => {
       container.innerHTML = "";
@@ -3026,7 +3057,7 @@
 
       const stepEl = document.createElement("span");
       stepEl.className = "stage-tab-step";
-      stepEl.textContent = t.completedStages[idx] ? `Step ${idx + 1} · Done` : `Step ${idx + 1}`;
+      stepEl.textContent = t.completedStages[idx] ? `Stage ${idx + 1} · Done` : `Stage ${idx + 1}`;
 
       const nameEl = document.createElement("span");
       nameEl.className = "stage-tab-name";
