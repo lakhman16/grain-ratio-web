@@ -3287,11 +3287,11 @@ body:not(.a11y-layout) .app-main {
 }
 
 body:not(.a11y-layout) .bottom-dock {
-  margin-top: auto;
+  margin-top: 0;
 }
 
 body:not(.a11y-layout) .mindful-quote-banner {
-  margin: auto 0;
+  margin: auto 0 0;
 }
 
 .cooking-mode-overlay:not(.cm-a11y-mode) .cm-timer-center {
@@ -3319,7 +3319,7 @@ body:not(.a11y-layout) .mindful-quote-banner {
   overflow-wrap: break-word;
 }
 
-@media (min-height: 880px) {
+@media (min-height: 820px) {
   body:not(.a11y-layout) .app-main {
     gap: clamp(14px, 2svh, 22px);
     padding-bottom: clamp(14px, 2svh, 22px);
