@@ -33,6 +33,12 @@
       </div>
 
       <div class="top-actions">
+        <button id="openSetupsBtn" class="icon-btn setups-header-btn" type="button" aria-label="My cooking setups" title="My cooking setups" aria-haspopup="dialog" aria-controls="setupsModal" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3.5h12a1 1 0 0 1 1 1v16l-7-4-7 4v-16a1 1 0 0 1 1-1Z"/>
+          </svg>
+          <span class="setups-btn-label">Setups</span>
+        </button>
         <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch to dark theme" title="Switch to dark theme">
           <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"/>
@@ -511,6 +517,85 @@
             placeholder="e.g., use 10 ml less water for old rice, or 3 whistles for softer dal"
           ></textarea>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- My Cooking Setups Bottom Sheet -->
+  <div id="setupsModal" class="picker-modal setups-modal" role="dialog" aria-modal="true" aria-labelledby="setupsModalTitle" hidden>
+    <div id="setupsModalBackdrop" class="picker-backdrop"></div>
+    <div class="picker-sheet setups-sheet">
+      <div class="picker-handle" aria-hidden="true"></div>
+      <div class="picker-header info-header">
+        <div class="picker-title-group">
+          <h2 id="setupsModalTitle" class="picker-title info-title">My Cooking Setups</h2>
+          <span id="setupsCountLabel" class="meta-count">0 / 20</span>
+        </div>
+        <button id="closeSetupsModalBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close My Cooking Setups">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="setups-sheet-body">
+        <div id="setupsStorageNotice" class="setups-notice setups-notice-warn" role="note" hidden></div>
+
+        <div id="setupsTimerNotice" class="setups-notice setups-notice-timer" role="note" hidden>
+          <p id="setupsTimerNoticeText" class="setups-notice-text"></p>
+          <p id="setupsTimerError" class="setups-form-feedback" data-severity="error" hidden></p>
+          <div id="setupsTimerActions" class="setups-timer-actions">
+            <button id="setupsFinishSessionBtn" class="btn btn-primary btn-sm setups-notice-btn" type="button" hidden>Finish Session &amp; Unlock Setups</button>
+            <button id="setupsViewTimerBtn" class="btn btn-secondary btn-sm setups-notice-btn" type="button">View Active Timer</button>
+          </div>
+          <div id="setupsFinishConfirmBox" class="setups-finish-confirm" role="alertdialog" aria-labelledby="setupsFinishConfirmText" hidden>
+            <p id="setupsFinishConfirmText" class="setups-delete-text">Finish this completed session and reset the timer? All saved setups stay preserved.</p>
+            <div class="setups-form-actions">
+              <button id="setupsFinishCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+              <button id="setupsFinishConfirmBtn" class="btn btn-primary btn-sm" type="button">Finish Session</button>
+            </div>
+          </div>
+        </div>
+
+        <section class="setups-current-card" aria-label="Current calculator configuration">
+          <div class="setups-current-row">
+            <div class="setups-current-info">
+              <span class="setups-section-label">Current calculator selection</span>
+              <p id="setupsCurrentSummary" class="setups-current-summary">—</p>
+              <p id="setupsCurrentSafetyNote" class="setups-inline-warn" hidden></p>
+            </div>
+            <button id="setupsShowSaveBtn" class="btn btn-primary btn-sm setups-save-trigger" type="button">Save Current Setup</button>
+          </div>
+
+          <form id="setupsSaveForm" class="setups-inline-form" novalidate hidden>
+            <label class="field-label field-label-friendly" for="setupNameInput">Setup name</label>
+            <input
+              id="setupNameInput"
+              class="picker-search setups-name-input"
+              type="text"
+              maxlength="40"
+              autocomplete="off"
+              placeholder="e.g., Weekday dal"
+              aria-describedby="setupSaveFeedback"
+            >
+            <p id="setupSaveFeedback" class="setups-form-feedback" hidden></p>
+            <div class="setups-form-actions">
+              <button id="setupSaveCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+              <button id="setupSaveSubmitBtn" class="btn btn-primary btn-sm" type="submit">Save</button>
+            </div>
+          </form>
+
+          <p id="setupsLimitNote" class="setups-form-feedback setups-limit-note" hidden></p>
+        </section>
+
+        <section class="setups-list-section" aria-labelledby="savedSetupsHeading">
+          <h3 id="savedSetupsHeading" class="picker-group-label">Saved setups</h3>
+          <div id="setupsList" class="setups-list" role="list"></div>
+          <div id="setupsEmptyState" class="empty-state setups-empty-state" hidden>
+            <p>No saved setups yet. Save your current grain, vessel, cup size, and quantity for quick reuse.</p>
+          </div>
+        </section>
       </div>
     </div>
   </div>

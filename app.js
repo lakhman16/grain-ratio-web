@@ -8,6 +8,10 @@
   const CUPS_PREF_KEY = "grainratio_cups_v1";
   const RECENT_GRAINS_PREF_KEY = "grainratio_recent_grains_v1";
   const RECENT_GRAINS_LIMIT = 4;
+  const SAVED_SETUPS_KEY = "graincue_saved_setups_v1";
+  const SAVED_SETUPS_SCHEMA_VERSION = 1;
+  const MAX_SAVED_SETUPS = 20;
+  const MAX_SETUP_NAME_LENGTH = 40;
   const NOTE_HELPER_TEXT = "Saved on this phone · reminder only (doesn't change timer)";
   const MIN_CUPS = 0.5;
   const MAX_CUPS = 8;
@@ -53,6 +57,7 @@
     recentGrains: [],
     favoritesOnly: false,
     notes: {},
+    savedSetups: [],
     timer: {
       grainId: null,
       vessel: null,
@@ -95,6 +100,16 @@
   let lastNotesSheetTrigger = null;
   let lastCookingModeTrigger = null;
   let lastConfirmTrigger = null;
+  let lastSetupsTrigger = null;
+  let lastSetupsInlineTrigger = null;
+  let setupsLoaded = false;
+  let setupsReadOnly = false;
+  let setupsStorageError = "";
+  let setupsWriteQueue = Promise.resolve();
+  let setupsUiMode = null; // null | { type: "save" } | { type: "rename", id } | { type: "delete", id } | { type: "finish-session" }
+  let setupsSaveError = "";
+  let setupsInlineError = "";
+  let setupsTimerError = "";
   let dialogStack = [];
   let dialogHistoryDepths = new Map();
   let dialogHistorySeq = 0;
@@ -251,7 +266,33 @@
       "cmConfirmProceedBtn",
       "cmPrimaryBtn",
       "cmSkipBtn",
-      "cmResetBtn"
+      "cmResetBtn",
+      "openSetupsBtn",
+      "setupsModal",
+      "setupsModalBackdrop",
+      "closeSetupsModalBtn",
+      "setupsCountLabel",
+      "setupsStorageNotice",
+      "setupsTimerNotice",
+      "setupsTimerNoticeText",
+      "setupsTimerError",
+      "setupsTimerActions",
+      "setupsFinishSessionBtn",
+      "setupsViewTimerBtn",
+      "setupsFinishConfirmBox",
+      "setupsFinishCancelBtn",
+      "setupsFinishConfirmBtn",
+      "setupsCurrentSummary",
+      "setupsCurrentSafetyNote",
+      "setupsShowSaveBtn",
+      "setupsSaveForm",
+      "setupNameInput",
+      "setupSaveFeedback",
+      "setupSaveCancelBtn",
+      "setupSaveSubmitBtn",
+      "setupsLimitNote",
+      "setupsList",
+      "setupsEmptyState"
     ];
     ids.forEach((id) => {
       el[id] = document.getElementById(id);
@@ -1160,6 +1201,526 @@
     persistRecentGrainsToDurableStorage(state.recentGrains);
   }
 
+  /* -------------------- My Cooking Setups -------------------- */
+
+  function getTimerSessionState() {
+    const t = state.timer;
+    if (!t) return "idle";
+    if (t.alarmRinging) return "alarm_ringing";
+    if (t.running) return "running";
+    if (t.awaitingNext) return "awaiting_next";
+    if (t.allDone) return "completed_dismissed";
+    if (t.durationMs > 0 && t.remainingMs < t.durationMs) return "paused";
+    if (
+      t.stageIndex > 0 ||
+      (Array.isArray(t.completedStages) && t.completedStages.some(Boolean))
+    ) {
+      return "stage_skipped";
+    }
+    return "idle";
+  }
+
+  function isSetupRestoreBlockedByTimer() {
+    return getTimerSessionState() !== "idle";
+  }
+
+  async function finishCompletedSession() {
+    setupsTimerError = "";
+    const sessionState = getTimerSessionState();
+    if (sessionState !== "completed_dismissed") {
+      setupsUiMode = null;
+      lastSetupsInlineTrigger = null;
+      renderSetupsModal();
+      return { ok: false, reason: "not-completed" };
+    }
+
+    // Re-check native timer/alarm state when running on Android before clearing anything.
+    const plugin = getLiveTimerPlugin();
+    if (plugin && typeof plugin.getNativeState === "function") {
+      let native;
+      try {
+        native = await plugin.getNativeState();
+      } catch (err) {
+        console.error("Failed to verify native timer state before finishing session:", err);
+        setupsTimerError = "Could not verify native timer state. Try again or reset in Cooking Mode.";
+        renderSetupsModal();
+        announce(setupsTimerError);
+        return { ok: false, reason: "native-check-failed" };
+      }
+      if (native && typeof native === "object" && typeof native.state === "string") {
+        const nativeState = native.state;
+        const rawStageIndex = Number(native.stageIndex);
+        const isActiveNative =
+          nativeState === "RUNNING" ||
+          nativeState === "RINGING" ||
+          (nativeState === "NEXT_READY" && Number.isInteger(rawStageIndex) && rawStageIndex < 2);
+        if (isActiveNative) {
+          await reconcileNativeTimerState({ allowStartLoop: true });
+          setupsUiMode = null;
+          lastSetupsInlineTrigger = null;
+          setupsTimerError = "An active timer or alarm was detected. Finish or dismiss it first.";
+          renderSetupsModal();
+          announce(setupsTimerError);
+          return { ok: false, reason: "native-active" };
+        }
+      }
+    }
+
+    // Clean up notifications belonging to this completed session before resetting JS state.
+    await cancelTimerNotification();
+    const stopRes = await stopLiveTimerNotificationAsync({ clearAlarm: true });
+    if (!stopRes.ok) {
+      setupsTimerError = "Could not clear the completed session notification. Try again or reset in Cooking Mode.";
+      renderSetupsModal();
+      announce(setupsTimerError);
+      return { ok: false, reason: "native-cleanup-failed" };
+    }
+
+    // Reuse existing safe Reset / Start Over path (preserves all saved setups, notes, favorites).
+    syncTimerToSelection(true, { skipNativeStop: true });
+    setupsUiMode = null;
+    setupsTimerError = "";
+    lastSetupsInlineTrigger = null;
+    renderTimer();
+    renderSetupsModal();
+    announce("Session finished. Saved setups are ready to restore.");
+
+    if (el.setupsList && typeof el.setupsList.querySelector === "function") {
+      const firstRestore = el.setupsList.querySelector('button[data-setup-action="restore"]');
+      if (firstRestore && !firstRestore.disabled && typeof firstRestore.focus === "function") {
+        firstRestore.focus();
+        return { ok: true };
+      }
+    }
+    restoreTriggerFocus(el.setupsShowSaveBtn, el.closeSetupsModalBtn);
+    return { ok: true };
+  }
+
+  function generateSetupId() {
+    const existingIds = new Set(state.savedSetups.map((s) => s.id));
+    let candidate = "";
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        candidate = `setup_${crypto.randomUUID()}`;
+      } else {
+        const rand = Math.random().toString(36).slice(2, 10);
+        candidate = `setup_${Date.now()}_${rand}`;
+      }
+      if (!existingIds.has(candidate)) return candidate;
+    }
+    return `setup_${Date.now()}_${state.savedSetups.length + 1}`;
+  }
+
+  function validateSetupName(rawName) {
+    const clean = typeof rawName === "string" ? rawName.trim() : "";
+    if (!clean) {
+      return { ok: false, name: "", error: "Enter a name for this setup." };
+    }
+    if (clean.length > MAX_SETUP_NAME_LENGTH) {
+      return {
+        ok: false,
+        name: clean,
+        error: `Use ${MAX_SETUP_NAME_LENGTH} characters or fewer.`
+      };
+    }
+    return { ok: true, name: clean, error: "" };
+  }
+
+  function hasDuplicateSetupName(name, excludeId = null) {
+    const needle = (name || "").trim().toLowerCase();
+    if (!needle) return false;
+    return state.savedSetups.some(
+      (s) => s.id !== excludeId && String(s.name || "").trim().toLowerCase() === needle
+    );
+  }
+
+  function isPlainObject(value) {
+    return Boolean(value && typeof value === "object" && !Array.isArray(value));
+  }
+
+  function parseSavedSetupsPayload(raw) {
+    if (typeof raw !== "string" || !raw.trim()) {
+      return { ok: true, setups: [], readOnly: false, error: "" };
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {
+        ok: false,
+        setups: [],
+        readOnly: true,
+        error: "Saved setups could not be read. Existing raw data was left untouched."
+      };
+    }
+    if (!isPlainObject(parsed)) {
+      return {
+        ok: false,
+        setups: [],
+        readOnly: true,
+        error: "Saved setups format is unrecognized. Existing raw data was left untouched."
+      };
+    }
+    if (typeof parsed.version !== "number" || !Number.isFinite(parsed.version)) {
+      return {
+        ok: false,
+        setups: [],
+        readOnly: true,
+        error: "Saved setups format is unrecognized. Existing raw data was left untouched."
+      };
+    }
+    if (parsed.version > SAVED_SETUPS_SCHEMA_VERSION) {
+      return {
+        ok: false,
+        setups: [],
+        readOnly: true,
+        error:
+          "Saved setups were created by a newer version of GrainCue. Update the app to view or edit them safely."
+      };
+    }
+    if (parsed.version !== SAVED_SETUPS_SCHEMA_VERSION || !Array.isArray(parsed.setups)) {
+      return {
+        ok: false,
+        setups: [],
+        readOnly: true,
+        error: "Saved setups format is unrecognized. Existing raw data was left untouched."
+      };
+    }
+
+    const seenIds = new Set();
+    const clean = [];
+    for (const item of parsed.setups) {
+      if (
+        !isPlainObject(item) ||
+        typeof item.id !== "string" ||
+        !item.id.trim() ||
+        typeof item.name !== "string" ||
+        !item.name.trim() ||
+        seenIds.has(item.id)
+      ) {
+        return {
+          ok: false,
+          setups: [],
+          readOnly: true,
+          error: "Saved setups contain unreadable entries. Existing raw data was left untouched."
+        };
+      }
+      seenIds.add(item.id);
+      clean.push({
+        id: item.id,
+        name: item.name.trim().slice(0, MAX_SETUP_NAME_LENGTH),
+        grainId: typeof item.grainId === "string" ? item.grainId : "",
+        vesselId: typeof item.vesselId === "string" ? item.vesselId : "",
+        cupStandardId: typeof item.cupStandardId === "string" ? item.cupStandardId : "",
+        cups: item.cups,
+        createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : 0,
+        updatedAt: typeof item.updatedAt === "number" && Number.isFinite(item.updatedAt) ? item.updatedAt : 0
+      });
+    }
+    return { ok: true, setups: clean, readOnly: false, error: "" };
+  }
+
+  function validateSavedSetupRecord(record) {
+    if (!record || !state.data) {
+      return { ok: false, reason: "Reference data not loaded.", grain: null, vessel: null, cupStandard: null, restricted: false };
+    }
+    const grain = getGrainById(record.grainId);
+    if (!grain) {
+      return { ok: false, reason: "Grain unavailable in current data.", grain: null, vessel: null, cupStandard: null, restricted: false };
+    }
+    const vessel = state.data.meta.vessels.find((v) => v.id === record.vesselId) || null;
+    if (!vessel || !grain.vessels || !grain.vessels[record.vesselId]) {
+      return { ok: false, reason: "Cooking vessel unavailable in current data.", grain, vessel: null, cupStandard: null, restricted: false };
+    }
+    const cupStandard = state.data.meta.cupStandards.find((c) => c.id === record.cupStandardId) || null;
+    if (!cupStandard) {
+      return { ok: false, reason: "Cup standard unavailable in current data.", grain, vessel, cupStandard: null, restricted: false };
+    }
+    if (!isValidCupAmount(record.cups)) {
+      return { ok: false, reason: "Saved quantity is unsupported.", grain, vessel, cupStandard, restricted: false };
+    }
+    const restricted = isUnvalidatedRajmaPreset(grain, record.vesselId);
+    return { ok: true, reason: "", grain, vessel, cupStandard, restricted };
+  }
+
+  function formatSetupMetaSummary(grainId, vesselId, cups, cupStandardId) {
+    const grain = state.data ? getGrainById(grainId) : null;
+    const vessel = state.data ? state.data.meta.vessels.find((v) => v.id === vesselId) : null;
+    const cupStd = state.data ? state.data.meta.cupStandards.find((c) => c.id === cupStandardId) : null;
+    const grainText = grain ? grain.name : `Unknown grain (${grainId || "none"})`;
+    const vesselText = vessel ? vessel.label : `Unknown vessel (${vesselId || "none"})`;
+    const qtyText = isValidCupAmount(cups) ? formatDryGrainCups(cups).text : `Invalid qty (${String(cups)})`;
+    const cupText = cupStd ? `${cupStd.ml} ml` : `Unknown cup (${cupStandardId || "none"})`;
+    return `${grainText} · ${vesselText} · ${qtyText} · ${cupText}`;
+  }
+
+  function enqueueSetupsMutation(mutatorFn) {
+    const task = setupsWriteQueue.then(mutatorFn, mutatorFn);
+    setupsWriteQueue = task.catch(() => {});
+    return task;
+  }
+
+  async function loadSavedSetupsFromStorage() {
+    setupsLoaded = false;
+    setupsReadOnly = false;
+    setupsStorageError = "";
+    const prefs = getPreferencesPlugin();
+
+    if (prefs) {
+      try {
+        const res = await prefs.get({ key: SAVED_SETUPS_KEY });
+        const prefRaw = res && typeof res.value === "string" ? res.value : "";
+        if (prefRaw.trim()) {
+          const parsed = parseSavedSetupsPayload(prefRaw);
+          state.savedSetups = parsed.setups;
+          setupsReadOnly = parsed.readOnly;
+          setupsStorageError = parsed.error;
+          if (parsed.ok) {
+            try {
+              localStorage.setItem(SAVED_SETUPS_KEY, JSON.stringify({ version: SAVED_SETUPS_SCHEMA_VERSION, setups: parsed.setups }));
+            } catch {
+              // Best-effort mirror only; Preferences remains authoritative.
+            }
+          }
+          setupsLoaded = true;
+          return;
+        }
+      } catch (err) {
+        console.error("Failed to load saved setups from Preferences:", err);
+        state.savedSetups = [];
+        setupsReadOnly = true;
+        setupsStorageError = "Could not load saved setups from device storage.";
+        setupsLoaded = true;
+        return;
+      }
+
+      // Preferences empty: migrate valid v1 setups from localStorage once, without touching invalid/future raw data.
+      let localRaw = "";
+      try {
+        localRaw = localStorage.getItem(SAVED_SETUPS_KEY) || "";
+      } catch {
+        localRaw = "";
+      }
+      if (localRaw.trim()) {
+        const parsedLocal = parseSavedSetupsPayload(localRaw);
+        if (parsedLocal.ok) {
+          try {
+            const payload = JSON.stringify({
+              version: SAVED_SETUPS_SCHEMA_VERSION,
+              setups: parsedLocal.setups
+            });
+            await prefs.set({ key: SAVED_SETUPS_KEY, value: payload });
+            state.savedSetups = parsedLocal.setups;
+          } catch (err) {
+            console.error("Failed to migrate saved setups to Preferences:", err);
+            state.savedSetups = parsedLocal.setups;
+            setupsReadOnly = true;
+            setupsStorageError = "Could not sync saved setups to device storage. Editing is disabled.";
+          }
+        } else {
+          state.savedSetups = [];
+          setupsReadOnly = true;
+          setupsStorageError = parsedLocal.error;
+        }
+      } else {
+        state.savedSetups = [];
+      }
+      setupsLoaded = true;
+      return;
+    }
+
+    // Web platform: localStorage is authoritative.
+    let raw = "";
+    try {
+      raw = localStorage.getItem(SAVED_SETUPS_KEY) || "";
+    } catch {
+      state.savedSetups = [];
+      setupsReadOnly = true;
+      setupsStorageError = "Browser storage is unavailable. Saved setups cannot be loaded or edited.";
+      setupsLoaded = true;
+      return;
+    }
+    const parsed = parseSavedSetupsPayload(raw);
+    state.savedSetups = parsed.setups;
+    setupsReadOnly = parsed.readOnly;
+    setupsStorageError = parsed.error;
+    setupsLoaded = true;
+  }
+
+  async function writeSavedSetupsAuthoritative(nextSetups) {
+    if (!setupsLoaded) {
+      throw new Error("Saved setups are still loading.");
+    }
+    if (setupsReadOnly) {
+      throw new Error(setupsStorageError || "Saved setups are read-only.");
+    }
+    const serialized = JSON.stringify({
+      version: SAVED_SETUPS_SCHEMA_VERSION,
+      setups: nextSetups
+    });
+    const prefs = getPreferencesPlugin();
+    if (prefs) {
+      await prefs.set({ key: SAVED_SETUPS_KEY, value: serialized });
+      try {
+        localStorage.setItem(SAVED_SETUPS_KEY, serialized);
+      } catch {
+        // Mirror write is best-effort; Preferences already succeeded.
+      }
+      return;
+    }
+    localStorage.setItem(SAVED_SETUPS_KEY, serialized);
+  }
+
+  async function saveCurrentSetup(rawName) {
+    const snapshot = {
+      grainId: state.grainId,
+      vesselId: state.vessel,
+      cupStandardId: state.cupStandardId,
+      cups: state.cups
+    };
+    return enqueueSetupsMutation(async () => {
+      if (!setupsLoaded) {
+        return { ok: false, error: "Saved setups are still loading. Try again." };
+      }
+      if (setupsReadOnly) {
+        return { ok: false, error: setupsStorageError || "Saved setups are read-only." };
+      }
+      if (state.savedSetups.length >= MAX_SAVED_SETUPS) {
+        return {
+          ok: false,
+          error: `Limit reached (${MAX_SAVED_SETUPS} setups). Delete an existing setup to save a new one.`
+        };
+      }
+      const nameCheck = validateSetupName(rawName);
+      if (!nameCheck.ok) {
+        return { ok: false, error: nameCheck.error };
+      }
+      const currentRecord = {
+        id: generateSetupId(),
+        name: nameCheck.name,
+        grainId: snapshot.grainId,
+        vesselId: snapshot.vesselId,
+        cupStandardId: snapshot.cupStandardId,
+        cups: snapshot.cups,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      const check = validateSavedSetupRecord(currentRecord);
+      if (!check.ok) {
+        return { ok: false, error: check.reason };
+      }
+      const nextSetups = [...state.savedSetups, currentRecord];
+      try {
+        await writeSavedSetupsAuthoritative(nextSetups);
+      } catch (err) {
+        console.error("Failed to save setup:", err);
+        return { ok: false, error: "Could not save setup on this device." };
+      }
+      state.savedSetups = nextSetups;
+      return { ok: true, setup: currentRecord };
+    });
+  }
+
+  async function renameSavedSetup(id, rawName) {
+    return enqueueSetupsMutation(async () => {
+      if (!setupsLoaded || setupsReadOnly) {
+        return { ok: false, error: setupsStorageError || "Saved setups are read-only." };
+      }
+      const idx = state.savedSetups.findIndex((s) => s.id === id);
+      if (idx === -1) {
+        return { ok: false, error: "Setup not found." };
+      }
+      const nameCheck = validateSetupName(rawName);
+      if (!nameCheck.ok) {
+        return { ok: false, error: nameCheck.error };
+      }
+      const updated = {
+        ...state.savedSetups[idx],
+        name: nameCheck.name,
+        updatedAt: Date.now()
+      };
+      const nextSetups = state.savedSetups.map((s, i) => (i === idx ? updated : s));
+      try {
+        await writeSavedSetupsAuthoritative(nextSetups);
+      } catch (err) {
+        console.error("Failed to rename setup:", err);
+        return { ok: false, error: "Could not rename setup on this device." };
+      }
+      state.savedSetups = nextSetups;
+      return { ok: true, setup: updated };
+    });
+  }
+
+  async function deleteSavedSetup(id) {
+    return enqueueSetupsMutation(async () => {
+      if (!setupsLoaded || setupsReadOnly) {
+        return { ok: false, error: setupsStorageError || "Saved setups are read-only." };
+      }
+      const target = state.savedSetups.find((s) => s.id === id);
+      if (!target) {
+        return { ok: false, error: "Setup not found." };
+      }
+      const nextSetups = state.savedSetups.filter((s) => s.id !== id);
+      try {
+        await writeSavedSetupsAuthoritative(nextSetups);
+      } catch (err) {
+        console.error("Failed to delete setup:", err);
+        return { ok: false, error: "Could not delete setup on this device." };
+      }
+      state.savedSetups = nextSetups;
+      return { ok: true, setup: target };
+    });
+  }
+
+  function restoreSavedSetup(id) {
+    if (!setupsLoaded) {
+      announce("Saved setups are still loading.");
+      return { ok: false, reason: "loading" };
+    }
+    if (isSetupRestoreBlockedByTimer()) {
+      renderSetupsModal();
+      announce("Finish or reset the active cooking session before restoring a setup.");
+      return { ok: false, reason: "timer-active" };
+    }
+    const record = state.savedSetups.find((s) => s.id === id);
+    if (!record) {
+      renderSetupsModal();
+      return { ok: false, reason: "not-found" };
+    }
+    const check = validateSavedSetupRecord(record);
+    if (!check.ok) {
+      renderSetupsModal();
+      announce(`${record.name} cannot be restored: ${check.reason}`);
+      return { ok: false, reason: "invalid" };
+    }
+
+    state.grainId = record.grainId;
+    state.vessel = record.vesselId;
+    state.cupStandardId = record.cupStandardId;
+    state.cups = record.cups;
+    recordRecentGrain(record.grainId);
+    // Never pass force=true: timer must remain untouched if engaged.
+    syncTimerToSelection(false);
+    saveState();
+    persistCupStandardToDurableStorage(record.cupStandardId);
+    persistCupsToDurableStorage(record.cups);
+    renderAll();
+    closeSetupsModal({ restoreFocus: false });
+    scrollSelectedVesselIntoView();
+    scrollCupDialTo(state.cups, { smooth: false });
+
+    const focusTarget =
+      check.restricted && el.switchToOpenPotBtn && !el.switchToOpenPotBtn.hidden
+        ? el.switchToOpenPotBtn
+        : el.openCookingModeBtn && !el.openCookingModeBtn.disabled
+          ? el.openCookingModeBtn
+          : el.openSetupsBtn;
+    restoreTriggerFocus(focusTarget, el.openSetupsBtn);
+
+    announce(`Restored ${record.name}. ${buildScalerAnnouncementText()}`);
+    return { ok: true, setup: record, restricted: check.restricted };
+  }
+
   function getSoakStageLabel(grain, fallbackLabel = "Soak") {
     if (grain && typeof grain.soakLabel === "string" && grain.soakLabel.trim()) {
       return grain.soakLabel.trim();
@@ -1170,16 +1731,22 @@
     return fallbackLabel;
   }
 
-  function stopLiveTimerNotification({ clearAlarm = true } = {}) {
+  async function stopLiveTimerNotificationAsync({ clearAlarm = true } = {}) {
     const plugin = getLiveTimerPlugin();
-    if (!plugin || typeof plugin.stop !== "function") return;
+    if (!plugin || typeof plugin.stop !== "function") {
+      return { ok: true };
+    }
     try {
-      Promise.resolve(plugin.stop({ clearAlarm: Boolean(clearAlarm) })).catch((err) => {
-        console.error("LiveTimer stop failed:", err);
-      });
+      await plugin.stop({ clearAlarm: Boolean(clearAlarm) });
+      return { ok: true };
     } catch (err) {
       console.error("LiveTimer stop failed:", err);
+      return { ok: false, error: err };
     }
+  }
+
+  function stopLiveTimerNotification({ clearAlarm = true } = {}) {
+    stopLiveTimerNotificationAsync({ clearAlarm });
   }
 
   function scheduleStageAlarm(endTimeMs, grain, vessel, stageIndex, { allowPrompt = true } = {}) {
@@ -1941,7 +2508,7 @@
     }
   }
 
-  function syncTimerToSelection(force = false) {
+  function syncTimerToSelection(force = false, { skipNativeStop = false } = {}) {
     const grain = getGrainById(state.grainId);
     if (!grain) return;
 
@@ -1952,8 +2519,10 @@
     stopTimerLoop();
     stopAlarmLoop();
     clearSkipConfirmation();
-    cancelTimerNotification();
-    stopLiveTimerNotification();
+    if (!skipNativeStop) {
+      cancelTimerNotification();
+      stopLiveTimerNotification();
+    }
     const durations = getStageDurationsMs(grain, state.vessel);
     state.timer = {
       grainId: grain.id,
@@ -2194,6 +2763,11 @@
       }
       syncTimerToSelection(true);
       renderTimer();
+      if (isSetupsModalOpen()) {
+        if (setupsUiMode && setupsUiMode.type === "finish-session") setupsUiMode = null;
+        setupsTimerError = "";
+        renderSetupsModal();
+      }
       announce("Timer reset.");
       return;
     }
@@ -2296,6 +2870,11 @@
     triggerHaptic("light");
     syncTimerToSelection(true);
     renderTimer();
+    if (isSetupsModalOpen()) {
+      if (setupsUiMode && setupsUiMode.type === "finish-session") setupsUiMode = null;
+      setupsTimerError = "";
+      renderSetupsModal();
+    }
     announce("Timer reset.");
     if (el.cmPrimaryBtn && typeof el.cmPrimaryBtn.focus === "function") {
       el.cmPrimaryBtn.focus();
@@ -2384,7 +2963,8 @@
     "cookingModeOverlay",
     "grainPickerModal",
     "notesSheetModal",
-    "infoModal"
+    "infoModal",
+    "setupsModal"
   ];
 
   function getModalElement(id) {
@@ -2415,7 +2995,10 @@
 
     if (document.body && document.body.classList) {
       const anyDrawerOpen =
-        isModalOpen("grainPickerModal") || isModalOpen("infoModal") || isModalOpen("notesSheetModal");
+        isModalOpen("grainPickerModal") ||
+        isModalOpen("infoModal") ||
+        isModalOpen("notesSheetModal") ||
+        isModalOpen("setupsModal");
       if (anyDrawerOpen) {
         document.body.classList.add("drawer-open");
       } else {
@@ -2464,6 +3047,22 @@
     let activeContainer = null;
     if (pendingConfirmAction && isCookingModeOpen() && el.cmConfirmBar && !el.cmConfirmBar.hidden) {
       activeContainer = el.cmConfirmBar;
+    } else if (
+      setupsUiMode &&
+      setupsUiMode.type === "finish-session" &&
+      isSetupsModalOpen() &&
+      el.setupsFinishConfirmBox &&
+      !el.setupsFinishConfirmBox.hidden
+    ) {
+      activeContainer = el.setupsFinishConfirmBox;
+    } else if (
+      setupsUiMode &&
+      setupsUiMode.type === "delete" &&
+      isSetupsModalOpen() &&
+      el.setupsList &&
+      typeof el.setupsList.querySelector === "function"
+    ) {
+      activeContainer = el.setupsList.querySelector(".setups-delete-confirm") || el.setupsModal;
     } else if (dialogStack.length > 0) {
       activeContainer = getModalElement(dialogStack[dialogStack.length - 1]);
     }
@@ -2569,6 +3168,8 @@
       closeNotesSheet({ fromPopstate: true });
     } else if (topId === "grainPickerModal") {
       closeGrainPicker({ fromPopstate: true });
+    } else if (topId === "setupsModal") {
+      closeSetupsModal({ fromPopstate: true });
     } else if (topId === "cookingModeOverlay") {
       if (pendingConfirmAction) {
         clearSkipConfirmation({ restoreFocus: false });
@@ -2579,6 +3180,514 @@
 
   function syncDrawerOpenClass() {
     syncModalLayers();
+  }
+
+  /* -------------------- My Cooking Setups Modal -------------------- */
+
+  function isSetupsModalOpen() {
+    return isModalOpen("setupsModal");
+  }
+
+  function closeSetupsInlineMode({ restoreFocus = true } = {}) {
+    if (!setupsUiMode) return;
+    const prevTrigger = lastSetupsInlineTrigger;
+    setupsUiMode = null;
+    setupsSaveError = "";
+    setupsInlineError = "";
+    setupsTimerError = "";
+    lastSetupsInlineTrigger = null;
+    renderSetupsModal();
+    if (restoreFocus) {
+      restoreTriggerFocus(prevTrigger, el.setupsShowSaveBtn || el.closeSetupsModalBtn);
+    }
+  }
+
+  function openSetupsModal(triggerEl = null) {
+    if (!el.setupsModal || isSetupsModalOpen()) return;
+    lastSetupsTrigger = triggerEl || el.openSetupsBtn || document.activeElement;
+    setupsUiMode = null;
+    setupsSaveError = "";
+    setupsInlineError = "";
+    setupsTimerError = "";
+    lastSetupsInlineTrigger = null;
+    triggerHaptic("light");
+    el.setupsModal.hidden = false;
+    if (el.openSetupsBtn) el.openSetupsBtn.setAttribute("aria-expanded", "true");
+    pushDialogLayer("setupsModal");
+    renderSetupsModal();
+    if (el.closeSetupsModalBtn && typeof el.closeSetupsModalBtn.focus === "function") {
+      el.closeSetupsModalBtn.focus();
+    }
+  }
+
+  function closeSetupsModal({ fromPopstate = false, restoreFocus = true } = {}) {
+    if (!el.setupsModal || el.setupsModal.hidden) return;
+    setupsUiMode = null;
+    setupsSaveError = "";
+    setupsInlineError = "";
+    setupsTimerError = "";
+    lastSetupsInlineTrigger = null;
+    el.setupsModal.hidden = true;
+    if (el.openSetupsBtn) el.openSetupsBtn.setAttribute("aria-expanded", "false");
+    popDialogLayer("setupsModal", { fromPopstate });
+    if (restoreFocus) {
+      restoreTriggerFocus(lastSetupsTrigger, el.openSetupsBtn);
+      lastSetupsTrigger = null;
+    }
+  }
+
+  function buildSetupCardElement(record, { timerBlocked, atLimit, restoreTargetId }) {
+    const check = validateSavedSetupRecord(record);
+    const metaText = formatSetupMetaSummary(
+      record.grainId,
+      record.vesselId,
+      record.cups,
+      record.cupStandardId
+    );
+
+    const card = document.createElement("div");
+    card.className = "setup-card";
+    card.setAttribute("role", "listitem");
+    card.dataset.setupId = record.id;
+    if (!check.ok) {
+      card.dataset.status = "unavailable";
+    } else if (check.restricted) {
+      card.dataset.status = "restricted";
+    }
+
+    const header = document.createElement("div");
+    header.className = "setup-card-header";
+
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "setup-card-title-wrap";
+
+    const title = document.createElement("h4");
+    title.className = "setup-card-name";
+    title.textContent = record.name;
+
+    const meta = document.createElement("p");
+    meta.className = "setup-card-meta";
+    meta.textContent = metaText;
+
+    titleWrap.append(title, meta);
+    header.appendChild(titleWrap);
+
+    if (!check.ok) {
+      const badge = document.createElement("span");
+      badge.className = "setup-badge setup-badge-unavailable";
+      badge.textContent = "Unavailable";
+      header.appendChild(badge);
+    } else if (check.restricted) {
+      const badge = document.createElement("span");
+      badge.className = "setup-badge setup-badge-safety";
+      badge.textContent = "Safety check";
+      header.appendChild(badge);
+    }
+
+    card.appendChild(header);
+
+    if (!check.ok) {
+      const reason = document.createElement("p");
+      reason.className = "setup-card-note";
+      reason.textContent = check.reason;
+      card.appendChild(reason);
+    } else if (check.restricted) {
+      const note = document.createElement("p");
+      note.className = "setup-card-note setup-card-note-warn";
+      note.textContent =
+        "Not validated for dried Rajma on this vessel. Restoring keeps Start Cooking disabled and shows Open Pot guidance.";
+      card.appendChild(note);
+    }
+
+    const isRenaming = setupsUiMode && setupsUiMode.type === "rename" && setupsUiMode.id === record.id;
+    const isDeleting = setupsUiMode && setupsUiMode.type === "delete" && setupsUiMode.id === record.id;
+
+    if (isRenaming) {
+      const form = document.createElement("form");
+      form.className = "setups-inline-form setups-card-form";
+      form.noValidate = true;
+
+      const label = document.createElement("label");
+      label.className = "field-label field-label-friendly";
+      const inputId = `setupRenameInput_${record.id}`;
+      label.htmlFor = inputId;
+      label.textContent = `Rename ${record.name}`;
+
+      const input = document.createElement("input");
+      input.id = inputId;
+      input.className = "picker-search setups-name-input";
+      input.type = "text";
+      input.maxLength = MAX_SETUP_NAME_LENGTH;
+      input.autocomplete = "off";
+      input.value = record.name;
+      input.dataset.setupRenameInput = record.id;
+
+      const feedback = document.createElement("p");
+      feedback.className = "setups-form-feedback";
+      if (setupsInlineError) {
+        feedback.dataset.severity = "error";
+        feedback.textContent = setupsInlineError;
+        feedback.hidden = false;
+      } else if (hasDuplicateSetupName(record.name, record.id)) {
+        feedback.dataset.severity = "info";
+        feedback.textContent = "Another setup already uses this name.";
+        feedback.hidden = false;
+      } else {
+        feedback.hidden = true;
+      }
+
+      input.addEventListener("input", () => {
+        setupsInlineError = "";
+        const val = input.value.trim();
+        if (val && hasDuplicateSetupName(val, record.id)) {
+          feedback.dataset.severity = "info";
+          feedback.textContent = "Another setup already uses this name.";
+          feedback.hidden = false;
+        } else {
+          feedback.textContent = "";
+          feedback.hidden = true;
+        }
+      });
+
+      const actions = document.createElement("div");
+      actions.className = "setups-form-actions";
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn btn-secondary btn-sm";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.addEventListener("click", () => {
+        closeSetupsInlineMode({ restoreFocus: true });
+      });
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "submit";
+      saveBtn.className = "btn btn-primary btn-sm";
+      saveBtn.textContent = "Save name";
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        saveBtn.disabled = true;
+        const result = await renameSavedSetup(record.id, input.value);
+        if (!result.ok) {
+          saveBtn.disabled = false;
+          setupsInlineError = result.error;
+          feedback.dataset.severity = "error";
+          feedback.textContent = result.error;
+          feedback.hidden = false;
+          announce(result.error);
+          if (typeof input.focus === "function") input.focus();
+          return;
+        }
+        setupsUiMode = null;
+        setupsInlineError = "";
+        lastSetupsInlineTrigger = null;
+        renderSetupsModal();
+        announce(`Renamed setup to ${result.setup.name}.`);
+        if (el.setupsList && typeof el.setupsList.querySelector === "function") {
+          const btn = el.setupsList.querySelector(
+            `button[data-setup-action="rename"][data-setup-id="${record.id}"]`
+          );
+          if (btn && typeof btn.focus === "function") btn.focus();
+        }
+      });
+
+      actions.append(cancelBtn, saveBtn);
+      form.append(label, input, feedback, actions);
+      card.appendChild(form);
+    } else if (isDeleting) {
+      const confirmBox = document.createElement("div");
+      confirmBox.className = "setups-delete-confirm";
+      confirmBox.setAttribute("role", "alertdialog");
+      confirmBox.setAttribute("aria-label", `Delete ${record.name}`);
+
+      const msg = document.createElement("p");
+      msg.className = "setups-delete-text";
+      msg.textContent = `Delete "${record.name}"? Favorites, notes, and other setups stay saved.`;
+
+      const errNote = document.createElement("p");
+      errNote.className = "setups-form-feedback";
+      if (setupsInlineError) {
+        errNote.dataset.severity = "error";
+        errNote.textContent = setupsInlineError;
+        errNote.hidden = false;
+      } else {
+        errNote.hidden = true;
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "setups-form-actions";
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn btn-secondary btn-sm";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.dataset.setupDeleteCancel = record.id;
+      cancelBtn.addEventListener("click", () => {
+        closeSetupsInlineMode({ restoreFocus: true });
+      });
+
+      const confirmBtn = document.createElement("button");
+      confirmBtn.type = "button";
+      confirmBtn.className = "btn btn-danger btn-sm";
+      confirmBtn.textContent = "Delete";
+      confirmBtn.addEventListener("click", async () => {
+        confirmBtn.disabled = true;
+        const prevIdx = state.savedSetups.findIndex((s) => s.id === record.id);
+        const result = await deleteSavedSetup(record.id);
+        if (!result.ok) {
+          confirmBtn.disabled = false;
+          setupsInlineError = result.error;
+          errNote.dataset.severity = "error";
+          errNote.textContent = result.error;
+          errNote.hidden = false;
+          announce(result.error);
+          return;
+        }
+        setupsUiMode = null;
+        setupsInlineError = "";
+        lastSetupsInlineTrigger = null;
+        renderSetupsModal();
+        announce(`Deleted setup ${result.setup.name}.`);
+        if (state.savedSetups.length > 0 && el.setupsList && typeof el.setupsList.querySelectorAll === "function") {
+          const cards = Array.from(el.setupsList.querySelectorAll('button[data-setup-action="delete"]'));
+          if (cards.length > 0) {
+            const idx = Math.max(0, Math.min(cards.length - 1, prevIdx >= 0 ? prevIdx : 0));
+            if (cards[idx] && typeof cards[idx].focus === "function") {
+              cards[idx].focus();
+              return;
+            }
+          }
+        }
+        restoreTriggerFocus(el.setupsShowSaveBtn, el.closeSetupsModalBtn);
+      });
+
+      actions.append(cancelBtn, confirmBtn);
+      confirmBox.append(msg, errNote, actions);
+      card.appendChild(confirmBox);
+    } else {
+      const actions = document.createElement("div");
+      actions.className = "setup-card-actions";
+
+      const restoreBtn = document.createElement("button");
+      restoreBtn.type = "button";
+      restoreBtn.className = "btn btn-primary btn-sm setup-action-restore";
+      restoreBtn.textContent = "Restore";
+      restoreBtn.dataset.setupAction = "restore";
+      restoreBtn.dataset.setupId = record.id;
+      restoreBtn.disabled = !setupsLoaded || !check.ok || timerBlocked;
+      restoreBtn.setAttribute("aria-label", `Restore ${record.name}: ${metaText}`);
+      restoreBtn.addEventListener("click", () => {
+        restoreSavedSetup(record.id);
+      });
+
+      const renameBtn = document.createElement("button");
+      renameBtn.type = "button";
+      renameBtn.className = "btn btn-secondary btn-sm setup-action-btn";
+      renameBtn.textContent = "Rename";
+      renameBtn.dataset.setupAction = "rename";
+      renameBtn.dataset.setupId = record.id;
+      renameBtn.disabled = !setupsLoaded || setupsReadOnly;
+      renameBtn.setAttribute("aria-label", `Rename ${record.name}`);
+      renameBtn.addEventListener("click", () => {
+        lastSetupsInlineTrigger = renameBtn;
+        setupsInlineError = "";
+        setupsUiMode = { type: "rename", id: record.id };
+        renderSetupsModal();
+        if (el.setupsList && typeof el.setupsList.querySelector === "function") {
+          const input = el.setupsList.querySelector(`input[data-setup-rename-input="${record.id}"]`);
+          if (input) {
+            if (typeof input.scrollIntoView === "function") {
+              input.scrollIntoView({ block: "nearest" });
+            }
+            if (typeof input.focus === "function") input.focus();
+          }
+        }
+      });
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "btn btn-ghost btn-sm setup-action-delete";
+      deleteBtn.textContent = "Delete";
+      deleteBtn.dataset.setupAction = "delete";
+      deleteBtn.dataset.setupId = record.id;
+      deleteBtn.disabled = !setupsLoaded || setupsReadOnly;
+      deleteBtn.setAttribute("aria-label", `Delete ${record.name}`);
+      deleteBtn.addEventListener("click", () => {
+        lastSetupsInlineTrigger = deleteBtn;
+        setupsInlineError = "";
+        setupsUiMode = { type: "delete", id: record.id };
+        renderSetupsModal();
+        if (el.setupsList && typeof el.setupsList.querySelector === "function") {
+          const cancelBtn = el.setupsList.querySelector(
+            `button[data-setup-delete-cancel="${record.id}"]`
+          );
+          if (cancelBtn) {
+            if (typeof cancelBtn.scrollIntoView === "function") {
+              cancelBtn.scrollIntoView({ block: "nearest" });
+            }
+            if (typeof cancelBtn.focus === "function") cancelBtn.focus();
+          }
+        }
+      });
+
+      actions.append(restoreBtn, renameBtn, deleteBtn);
+      card.appendChild(actions);
+    }
+
+    return card;
+  }
+
+  function renderSetupsModal() {
+    if (!el.setupsModal) return;
+
+    const sessionState = getTimerSessionState();
+    const timerBlocked = sessionState !== "idle";
+    const isCompletedDismissed = sessionState === "completed_dismissed";
+    const isConfirmingFinish = Boolean(
+      isCompletedDismissed && setupsUiMode && setupsUiMode.type === "finish-session"
+    );
+    const atLimit = state.savedSetups.length >= MAX_SAVED_SETUPS;
+    const currentSummary = formatSetupMetaSummary(
+      state.grainId,
+      state.vessel,
+      state.cups,
+      state.cupStandardId
+    );
+    const currentGrain = state.data ? getGrainById(state.grainId) : null;
+    const currentRestricted = Boolean(
+      currentGrain && isUnvalidatedRajmaPreset(currentGrain, state.vessel)
+    );
+
+    if (el.setupsCountLabel) {
+      el.setupsCountLabel.textContent = `${state.savedSetups.length} / ${MAX_SAVED_SETUPS}`;
+    }
+
+    if (el.setupsStorageNotice) {
+      if (!setupsLoaded) {
+        el.setupsStorageNotice.hidden = false;
+        el.setupsStorageNotice.textContent = "Loading saved setups…";
+      } else if (setupsStorageError) {
+        el.setupsStorageNotice.hidden = false;
+        el.setupsStorageNotice.textContent = setupsStorageError;
+      } else {
+        el.setupsStorageNotice.hidden = true;
+        el.setupsStorageNotice.textContent = "";
+      }
+    }
+
+    if (el.setupsTimerNotice && el.setupsTimerNoticeText) {
+      if (timerBlocked) {
+        const timerGrain = getGrainById(state.timer.grainId || state.grainId);
+        const timerVessel = getVesselMeta(state.timer.vessel || state.vessel);
+        const label =
+          timerGrain && timerVessel
+            ? `${timerGrain.name} (${timerVessel.label})`
+            : "your active cooking session";
+        el.setupsTimerNotice.hidden = false;
+        el.setupsTimerNotice.dataset.sessionState = sessionState;
+        if (isCompletedDismissed) {
+          el.setupsTimerNoticeText.textContent =
+            "Cooking session completed. Finish this session to restore a saved setup.";
+        } else if (sessionState === "alarm_ringing") {
+          el.setupsTimerNoticeText.textContent =
+            `Alarm ringing for ${label}. Dismiss it and finish or reset the session before restoring a setup.`;
+        } else if (sessionState === "stage_skipped") {
+          el.setupsTimerNoticeText.textContent =
+            `Cooking session in progress for ${label} (stage skipped). Finish or reset it before restoring a setup. Saving below captures the current calculator selection.`;
+        } else {
+          el.setupsTimerNoticeText.textContent =
+            `Timer session engaged for ${label}. Finish or reset it before restoring a setup. Saving below captures the current calculator selection.`;
+        }
+      } else {
+        el.setupsTimerNotice.hidden = true;
+        el.setupsTimerNotice.removeAttribute("data-session-state");
+        el.setupsTimerNoticeText.textContent = "";
+      }
+    }
+    if (el.setupsTimerError) {
+      if (timerBlocked && setupsTimerError) {
+        el.setupsTimerError.hidden = false;
+        el.setupsTimerError.textContent = setupsTimerError;
+      } else {
+        el.setupsTimerError.hidden = true;
+        el.setupsTimerError.textContent = "";
+      }
+    }
+    if (el.setupsFinishSessionBtn) {
+      el.setupsFinishSessionBtn.hidden = !isCompletedDismissed || isConfirmingFinish;
+    }
+    if (el.setupsTimerActions) {
+      el.setupsTimerActions.hidden = !timerBlocked || isConfirmingFinish;
+    }
+    if (el.setupsFinishConfirmBox) {
+      el.setupsFinishConfirmBox.hidden = !isConfirmingFinish;
+    }
+
+    if (el.setupsCurrentSummary) {
+      el.setupsCurrentSummary.textContent = currentSummary;
+    }
+
+    if (el.setupsCurrentSafetyNote) {
+      if (currentRestricted) {
+        el.setupsCurrentSafetyNote.hidden = false;
+        el.setupsCurrentSafetyNote.textContent =
+          "Not validated for dried Rajma on this vessel. Saving preserves this reference with Open Pot safety warnings active.";
+      } else {
+        el.setupsCurrentSafetyNote.hidden = true;
+        el.setupsCurrentSafetyNote.textContent = "";
+      }
+    }
+
+    const isSaving = Boolean(setupsUiMode && setupsUiMode.type === "save");
+    if (el.setupsShowSaveBtn) {
+      el.setupsShowSaveBtn.hidden = isSaving;
+      el.setupsShowSaveBtn.disabled = !setupsLoaded || setupsReadOnly || atLimit;
+    }
+    if (el.setupsSaveForm) {
+      el.setupsSaveForm.hidden = !isSaving;
+    }
+    if (el.setupSaveFeedback && isSaving) {
+      if (setupsSaveError) {
+        el.setupSaveFeedback.hidden = false;
+        el.setupSaveFeedback.dataset.severity = "error";
+        el.setupSaveFeedback.textContent = setupsSaveError;
+      } else if (el.setupNameInput && hasDuplicateSetupName(el.setupNameInput.value)) {
+        el.setupSaveFeedback.hidden = false;
+        el.setupSaveFeedback.dataset.severity = "info";
+        el.setupSaveFeedback.textContent = "Another setup already uses this name.";
+      } else {
+        el.setupSaveFeedback.hidden = true;
+        el.setupSaveFeedback.textContent = "";
+      }
+    }
+    if (el.setupsLimitNote) {
+      if (atLimit && !setupsReadOnly) {
+        el.setupsLimitNote.hidden = false;
+        el.setupsLimitNote.dataset.severity = "info";
+        el.setupsLimitNote.textContent =
+          `Saved setup limit reached (${MAX_SAVED_SETUPS}). Delete an existing setup to save a new one.`;
+      } else {
+        el.setupsLimitNote.hidden = true;
+        el.setupsLimitNote.textContent = "";
+      }
+    }
+
+    if (el.setupsList && el.setupsEmptyState) {
+      el.setupsList.innerHTML = "";
+      if (state.savedSetups.length === 0) {
+        el.setupsList.hidden = true;
+        el.setupsEmptyState.hidden = false;
+      } else {
+        el.setupsList.hidden = false;
+        el.setupsEmptyState.hidden = true;
+        state.savedSetups.forEach((record) => {
+          el.setupsList.appendChild(
+            buildSetupCardElement(record, { timerBlocked, atLimit })
+          );
+        });
+      }
+    }
   }
 
   /* -------------------- Grain Picker Drawer -------------------- */
@@ -4342,6 +5451,119 @@
       toggleTheme();
     });
 
+    if (el.openSetupsBtn) {
+      el.openSetupsBtn.addEventListener("click", () => openSetupsModal(el.openSetupsBtn));
+    }
+    if (el.closeSetupsModalBtn) {
+      el.closeSetupsModalBtn.addEventListener("click", () => closeSetupsModal());
+    }
+    if (el.setupsModalBackdrop) {
+      el.setupsModalBackdrop.addEventListener("click", () => closeSetupsModal());
+    }
+    if (el.setupsViewTimerBtn) {
+      el.setupsViewTimerBtn.addEventListener("click", () => {
+        closeSetupsModal({ restoreFocus: false });
+        openCookingMode(el.openCookingModeBtn || el.timerMiniOpenBtn);
+      });
+    }
+    if (el.setupsFinishSessionBtn) {
+      el.setupsFinishSessionBtn.addEventListener("click", () => {
+        if (getTimerSessionState() !== "completed_dismissed") {
+          renderSetupsModal();
+          return;
+        }
+        lastSetupsInlineTrigger = el.setupsFinishSessionBtn;
+        setupsTimerError = "";
+        setupsUiMode = { type: "finish-session" };
+        renderSetupsModal();
+        if (el.setupsFinishCancelBtn && typeof el.setupsFinishCancelBtn.focus === "function") {
+          el.setupsFinishCancelBtn.focus();
+        }
+      });
+    }
+    if (el.setupsFinishCancelBtn) {
+      el.setupsFinishCancelBtn.addEventListener("click", () => {
+        closeSetupsInlineMode({ restoreFocus: true });
+      });
+    }
+    if (el.setupsFinishConfirmBtn) {
+      el.setupsFinishConfirmBtn.addEventListener("click", async () => {
+        el.setupsFinishConfirmBtn.disabled = true;
+        try {
+          await finishCompletedSession();
+        } finally {
+          el.setupsFinishConfirmBtn.disabled = false;
+        }
+      });
+    }
+    if (el.setupsShowSaveBtn) {
+      el.setupsShowSaveBtn.addEventListener("click", () => {
+        if (!setupsLoaded || setupsReadOnly) return;
+        lastSetupsInlineTrigger = el.setupsShowSaveBtn;
+        setupsSaveError = "";
+        setupsUiMode = { type: "save" };
+        if (el.setupNameInput) el.setupNameInput.value = "";
+        renderSetupsModal();
+        if (el.setupNameInput) {
+          if (typeof el.setupNameInput.scrollIntoView === "function") {
+            el.setupNameInput.scrollIntoView({ block: "nearest" });
+          }
+          if (typeof el.setupNameInput.focus === "function") {
+            el.setupNameInput.focus();
+          }
+        }
+      });
+    }
+    if (el.setupSaveCancelBtn) {
+      el.setupSaveCancelBtn.addEventListener("click", () => {
+        closeSetupsInlineMode({ restoreFocus: true });
+      });
+    }
+    if (el.setupNameInput) {
+      el.setupNameInput.addEventListener("input", () => {
+        setupsSaveError = "";
+        if (!el.setupSaveFeedback) return;
+        if (hasDuplicateSetupName(el.setupNameInput.value)) {
+          el.setupSaveFeedback.hidden = false;
+          el.setupSaveFeedback.dataset.severity = "info";
+          el.setupSaveFeedback.textContent = "Another setup already uses this name.";
+        } else {
+          el.setupSaveFeedback.hidden = true;
+          el.setupSaveFeedback.textContent = "";
+        }
+      });
+    }
+    if (el.setupsSaveForm) {
+      el.setupsSaveForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (el.setupSaveSubmitBtn) el.setupSaveSubmitBtn.disabled = true;
+        const rawName = el.setupNameInput ? el.setupNameInput.value : "";
+        const result = await saveCurrentSetup(rawName);
+        if (el.setupSaveSubmitBtn) el.setupSaveSubmitBtn.disabled = false;
+        if (!result.ok) {
+          setupsSaveError = result.error;
+          renderSetupsModal();
+          announce(result.error);
+          if (el.setupNameInput && typeof el.setupNameInput.focus === "function") {
+            el.setupNameInput.focus();
+          }
+          return;
+        }
+        setupsUiMode = null;
+        setupsSaveError = "";
+        lastSetupsInlineTrigger = null;
+        if (el.setupNameInput) el.setupNameInput.value = "";
+        renderSetupsModal();
+        announce(`Saved setup ${result.setup.name}.`);
+        restoreTriggerFocus(
+          el.setupsShowSaveBtn && !el.setupsShowSaveBtn.disabled
+            ? el.setupsShowSaveBtn
+            : el.closeSetupsModalBtn,
+          el.closeSetupsModalBtn
+        );
+      });
+    }
+
     el.openGrainPickerBtn.addEventListener("click", () => openGrainPicker(el.openGrainPickerBtn));
     el.closeGrainPickerBtn.addEventListener("click", () => closeGrainPicker());
     el.grainPickerBackdrop.addEventListener("click", () => closeGrainPicker());
@@ -4399,6 +5621,12 @@
       const topId = dialogStack.length > 0 ? dialogStack[dialogStack.length - 1] : null;
       if (pendingConfirmAction && topId === "cookingModeOverlay") {
         clearSkipConfirmation({ restoreFocus: true });
+      } else if (topId === "setupsModal") {
+        if (setupsUiMode) {
+          closeSetupsInlineMode({ restoreFocus: true });
+        } else {
+          closeSetupsModal();
+        }
       } else if (topId === "infoModal") {
         closeInfoModal();
       } else if (topId === "notesSheetModal") {
@@ -4778,6 +6006,7 @@
     await loadCupStandardFromDurableStorage();
     await loadCupsFromDurableStorage();
     await loadRecentGrainsFromDurableStorage();
+    await loadSavedSetupsFromStorage();
     applyTheme();
     renderMindfulQuote();
     bindEvents();
