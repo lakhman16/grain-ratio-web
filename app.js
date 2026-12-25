@@ -1224,17 +1224,7 @@
     return getTimerSessionState() !== "idle";
   }
 
-  async function finishCompletedSession() {
-    setupsTimerError = "";
-    const sessionState = getTimerSessionState();
-    if (sessionState !== "completed_dismissed") {
-      setupsUiMode = null;
-      lastSetupsInlineTrigger = null;
-      renderSetupsModal();
-      return { ok: false, reason: "not-completed" };
-    }
-
-    // Re-check native timer/alarm state when running on Android before clearing anything.
+  async function cleanupCompletedNativeTimerState() {
     const plugin = getLiveTimerPlugin();
     if (plugin && typeof plugin.getNativeState === "function") {
       let native;
@@ -1242,10 +1232,11 @@
         native = await plugin.getNativeState();
       } catch (err) {
         console.error("Failed to verify native timer state before finishing session:", err);
-        setupsTimerError = "Could not verify native timer state. Try again or reset in Cooking Mode.";
-        renderSetupsModal();
-        announce(setupsTimerError);
-        return { ok: false, reason: "native-check-failed" };
+        return {
+          ok: false,
+          reason: "native-check-failed",
+          message: "Could not verify native timer state. Try again."
+        };
       }
       if (native && typeof native === "object" && typeof native.state === "string") {
         const nativeState = native.state;
@@ -1256,24 +1247,48 @@
           (nativeState === "NEXT_READY" && Number.isInteger(rawStageIndex) && rawStageIndex < 2);
         if (isActiveNative) {
           await reconcileNativeTimerState({ allowStartLoop: true });
-          setupsUiMode = null;
-          lastSetupsInlineTrigger = null;
-          setupsTimerError = "An active timer or alarm was detected. Finish or dismiss it first.";
-          renderSetupsModal();
-          announce(setupsTimerError);
-          return { ok: false, reason: "native-active" };
+          return {
+            ok: false,
+            reason: "native-active",
+            message: "An active timer or alarm was detected. Finish or dismiss it first."
+          };
         }
       }
     }
 
-    // Clean up notifications belonging to this completed session before resetting JS state.
     await cancelTimerNotification();
     const stopRes = await stopLiveTimerNotificationAsync({ clearAlarm: true });
     if (!stopRes.ok) {
-      setupsTimerError = "Could not clear the completed session notification. Try again or reset in Cooking Mode.";
+      return {
+        ok: false,
+        reason: "native-cleanup-failed",
+        message: "Could not clear the completed session notification. Try again."
+      };
+    }
+
+    return { ok: true };
+  }
+
+  async function finishCompletedSession() {
+    setupsTimerError = "";
+    const sessionState = getTimerSessionState();
+    if (sessionState !== "completed_dismissed") {
+      setupsUiMode = null;
+      lastSetupsInlineTrigger = null;
+      renderSetupsModal();
+      return { ok: false, reason: "not-completed" };
+    }
+
+    const cleanup = await cleanupCompletedNativeTimerState();
+    if (!cleanup.ok) {
+      if (cleanup.reason === "native-active") {
+        setupsUiMode = null;
+        lastSetupsInlineTrigger = null;
+      }
+      setupsTimerError = cleanup.message;
       renderSetupsModal();
       announce(setupsTimerError);
-      return { ok: false, reason: "native-cleanup-failed" };
+      return cleanup;
     }
 
     // Reuse existing safe Reset / Start Over path (preserves all saved setups, notes, favorites).
@@ -1293,6 +1308,40 @@
       }
     }
     restoreTriggerFocus(el.setupsShowSaveBtn, el.closeSetupsModalBtn);
+    return { ok: true };
+  }
+
+  async function finishCookingFromOverlay({ closeOverlay = true } = {}) {
+    if (getTimerSessionState() !== "completed_dismissed") {
+      renderTimer();
+      return { ok: false, reason: "not-completed" };
+    }
+
+    const cleanup = await cleanupCompletedNativeTimerState();
+    if (!cleanup.ok) {
+      renderTimer();
+      if (el.alarmStatusNote) {
+        el.alarmStatusNote.textContent = cleanup.message;
+        el.alarmStatusNote.hidden = false;
+      }
+      announce(cleanup.message);
+      return cleanup;
+    }
+
+    syncTimerToSelection(true, { skipNativeStop: true });
+    if (setupsUiMode && setupsUiMode.type === "finish-session") setupsUiMode = null;
+    setupsTimerError = "";
+    if (el.alarmStatusNote && el.alarmStatusNote.textContent === cleanup.message) {
+      el.alarmStatusNote.hidden = true;
+    }
+    renderTimer();
+    if (isSetupsModalOpen()) {
+      renderSetupsModal();
+    }
+    if (closeOverlay && isCookingModeOpen()) {
+      closeCookingMode({ restoreFocus: true });
+    }
+    announce(closeOverlay ? "Cooking session finished." : "Timer reset to Stage 1.");
     return { ok: true };
   }
 
@@ -2391,6 +2440,11 @@
     return t.durationMs > 0 && t.remainingMs > 0 && t.remainingMs < t.durationMs;
   }
 
+  function isUnfinishedSession() {
+    const t = state.timer;
+    return Boolean(t.alarmRinging || (!t.allDone && isTimerEngaged()));
+  }
+
   function isUnstartedOptionalSoak(grain) {
     const t = state.timer;
     return Boolean(
@@ -2420,10 +2474,18 @@
     const stageLabel = timerVessel ? timerVessel.stageLabels[t.stageIndex] : "current stage";
     const statusWord = t.running ? "running" : "paused";
 
-    const message =
-      pendingConfirmAction === "skip"
-        ? `${stageLabel} is ${statusWord}. Skip to next stage?`
-        : `${stageLabel} is ${statusWord}. Reset the timer?`;
+    let message = "";
+    if (pendingConfirmAction === "skip") {
+      message = `${stageLabel} is ${statusWord}. Skip to next stage?`;
+    } else if (t.alarmRinging) {
+      message = "Alarm is ringing. Reset the timer and silence the alarm?";
+    } else if (t.awaitingNext) {
+      message = `${stageLabel} is complete and your session is in progress. Reset the timer?`;
+    } else if (isStageMidCountdown()) {
+      message = `${stageLabel} is ${statusWord}. Reset the timer?`;
+    } else {
+      message = `Cooking session is in progress (${stageLabel}). Reset the timer?`;
+    }
     const proceedLabel = pendingConfirmAction === "skip" ? "Skip stage" : "Reset timer";
 
     el.cmConfirmText.textContent = message;
@@ -2761,14 +2823,7 @@
         dismissAlarm({ startNext: false });
         return;
       }
-      syncTimerToSelection(true);
-      renderTimer();
-      if (isSetupsModalOpen()) {
-        if (setupsUiMode && setupsUiMode.type === "finish-session") setupsUiMode = null;
-        setupsTimerError = "";
-        renderSetupsModal();
-      }
-      announce("Timer reset.");
+      finishCookingFromOverlay({ closeOverlay: true });
       return;
     }
 
@@ -2908,7 +2963,7 @@
   }
 
   function handleResetTimer() {
-    if (isStageMidCountdown()) {
+    if (isUnfinishedSession()) {
       triggerHaptic("light");
       if (pendingConfirmAction === "reset") {
         clearSkipConfirmation({ restoreFocus: true });
@@ -2917,6 +2972,12 @@
         pendingConfirmAction = "reset";
         renderPendingConfirm();
       }
+      return;
+    }
+
+    if (getTimerSessionState() === "completed_dismissed") {
+      triggerHaptic("light");
+      finishCookingFromOverlay({ closeOverlay: false });
       return;
     }
 
@@ -3944,8 +4005,18 @@
       }
     }
     if (el.openCookingModeLabel) {
+      const timerGrain = engaged ? getGrainById(t.grainId || state.grainId) : null;
+      const timerVesselId = t.vessel || state.vessel;
+      const timerMismatch = Boolean(
+        engaged &&
+          timerGrain &&
+          activeGrain &&
+          (timerGrain.id !== activeGrain.id || timerVesselId !== state.vessel)
+      );
       el.openCookingModeLabel.textContent = engaged
-        ? "Open Cooking Mode"
+        ? timerMismatch
+          ? `Open ${timerGrain.name} Timer`
+          : "Open Cooking Mode"
         : blockedRajma
           ? "Not validated — use Open Pot"
           : "Start Cooking";
@@ -4571,8 +4642,6 @@
       return true;
     }
 
-    // Direct scrollLeft assignment guarantees zero animation on initial load/relaunch
-    // and avoids vertically scrolling the page on short viewports.
     const clearance = getDialFadeClearancePx();
     const viewWidth = el.cupDial.clientWidth;
     const viewLeft = el.cupDial.scrollLeft;
@@ -4587,7 +4656,12 @@
     } else if (pillRight > viewRight) {
       nextLeft = pillRight - viewWidth;
     }
-    el.cupDial.scrollLeft = Math.max(0, Math.min(maxScroll, nextLeft));
+    const clampedLeft = Math.max(0, Math.min(maxScroll, nextLeft));
+    if (useSmooth && typeof el.cupDial.scrollTo === "function") {
+      el.cupDial.scrollTo({ left: clampedLeft, behavior: "smooth" });
+    } else {
+      el.cupDial.scrollLeft = clampedLeft;
+    }
     updateCupDialFades();
     return true;
   }
@@ -5153,22 +5227,43 @@
     const mismatch =
       selectedGrain &&
       (timerGrain.id !== selectedGrain.id || timerVesselId !== state.vessel);
+    const sessionState = getTimerSessionState();
     if (el.timerLockNotice) {
-      if (mismatch && isTimerEngaged()) {
-        const statusWord = t.running ? "running" : "active";
+      if (mismatch && sessionState !== "idle") {
         const selectedVessel = getVesselMeta(state.vessel);
+        const targetLabel =
+          timerGrain.id === selectedGrain.id ? selectedVessel.label : selectedGrain.name;
         el.timerLockNotice.hidden = false;
-        if (el.timerLockText) {
-          el.timerLockText.textContent = `Timer ${statusWord} for ${timerGrain.name} (${timerVessel.label}).`;
-        }
-        if (el.syncTimerBtn) {
-          el.syncTimerBtn.textContent =
-            timerGrain.id === selectedGrain.id
-              ? `Load ${selectedVessel.label}`
-              : `Load ${selectedGrain.name}`;
+        if (sessionState === "completed_dismissed") {
+          if (el.timerLockText) {
+            el.timerLockText.textContent = `Completed timer: ${timerGrain.name} (${timerVessel.label}). Calculator: ${selectedGrain.name} (${selectedVessel.label}).`;
+          }
+          if (el.syncTimerBtn) {
+            el.syncTimerBtn.hidden = false;
+            el.syncTimerBtn.disabled = false;
+            el.syncTimerBtn.textContent = `Finish & Load ${targetLabel}`;
+          }
+        } else {
+          const statusWord =
+            sessionState === "alarm_ringing"
+              ? "alarm ringing"
+              : sessionState === "running"
+                ? "running"
+                : "in progress";
+          if (el.timerLockText) {
+            el.timerLockText.textContent = `Active timer (${statusWord}): ${timerGrain.name} (${timerVessel.label}). Calculator: ${selectedGrain.name} (${selectedVessel.label}). Finish or reset this session before switching.`;
+          }
+          if (el.syncTimerBtn) {
+            el.syncTimerBtn.hidden = true;
+            el.syncTimerBtn.disabled = true;
+          }
         }
       } else {
         el.timerLockNotice.hidden = true;
+        if (el.syncTimerBtn) {
+          el.syncTimerBtn.hidden = false;
+          el.syncTimerBtn.disabled = false;
+        }
       }
     }
 
@@ -5231,7 +5326,7 @@
     let hintHighlight = false;
 
     if (t.allDone) {
-      primaryLabel = t.alarmRinging ? "Dismiss Alarm" : "Start Over";
+      primaryLabel = t.alarmRinging ? "Dismiss Alarm" : "Finish Cooking";
       primaryReadyNext = true;
       skipDisabled = true;
       hintText = completionCopy.hintText;
@@ -5271,6 +5366,14 @@
     if (el.cmSkipBtn) {
       el.cmSkipBtn.disabled = skipDisabled;
       el.cmSkipBtn.textContent = skipLabel;
+    }
+    if (el.cmResetBtn) {
+      const isCompletedDismissed = Boolean(t.allDone && !t.alarmRinging);
+      el.cmResetBtn.textContent = isCompletedDismissed ? "Start Over" : "Reset";
+      el.cmResetBtn.setAttribute(
+        "aria-label",
+        isCompletedDismissed ? "Start over from Stage 1" : "Reset timer and start over"
+      );
     }
     if (el.cmStageHintText) {
       el.cmStageHintText.textContent = hintText;
@@ -5806,8 +5909,12 @@
     if (el.syncTimerBtn) {
       el.syncTimerBtn.addEventListener("click", () => {
         triggerHaptic("light");
-        syncTimerToSelection(true);
-        renderTimer();
+        if (getTimerSessionState() !== "completed_dismissed") {
+          renderTimer();
+          announce("Finish or reset the current timer session before switching.");
+          return;
+        }
+        finishCookingFromOverlay({ closeOverlay: false });
       });
     }
 

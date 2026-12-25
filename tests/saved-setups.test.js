@@ -981,9 +981,11 @@ test("Reset / Start Over in Cooking Mode immediately unlocks Restore in My Setup
   });
 
   app.getEl("openCookingModeBtn").click();
-  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Over");
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Finish Cooking");
+  assert.equal(app.getEl("cmResetBtn").textContent, "Start Over");
   app.getEl("cmPrimaryBtn").click();
-  app.getEl("closeCookingModeBtn").click();
+  await app.flush();
+  assert.equal(app.getEl("cookingModeOverlay").hidden, true);
 
   app.getEl("openSetupsBtn").click();
   assert.equal(app.getEl("setupsTimerNotice").hidden, true);
@@ -1028,4 +1030,151 @@ test("Reset / Start Over in Cooking Mode immediately unlocks Restore in My Setup
   assert.equal(restartApp.getEl("setupsTimerNotice").dataset.sessionState, "running");
   assert.equal(restartApp.getEl("setupsFinishSessionBtn").hidden, true);
   assert.equal(restartApp.getEl("setupsList").querySelector('button[data-setup-action="restore"]').disabled, true);
+});
+
+test("Start Over secondary button resets in-place, and unfinished awaitingNext/ringing sessions require confirmation", async () => {
+  const app = await mountApp({
+    savedState: {
+      grainId: "sona-masoori-ponni",
+      vessel: "pressure_cooker",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 2,
+        remainingMs: 0,
+        durationMs: 600000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [true, true, true],
+        awaitingNext: false,
+        allDone: true,
+        alarmRinging: false
+      }
+    },
+    rawLocalSetups: JSON.stringify({
+      version: 1,
+      setups: [makeSetup({ id: "s1", name: "Weekday Dal" })]
+    })
+  });
+
+  app.getEl("openCookingModeBtn").click();
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Finish Cooking");
+  assert.equal(app.getEl("cmResetBtn").textContent, "Start Over");
+  app.getEl("cmResetBtn").click();
+  await app.flush();
+  // Start Over stays in Cooking Mode at Stage 1 and unlocks Restore
+  assert.equal(app.getEl("cookingModeOverlay").hidden, false);
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Soak");
+  app.getEl("closeCookingModeBtn").click();
+  app.getEl("openSetupsBtn").click();
+  assert.equal(app.getEl("setupsList").querySelector('button[data-setup-action="restore"]').disabled, false);
+
+  // Unfinished awaitingNext session requires confirmation before resetting
+  const awaitingApp = await mountApp({
+    savedState: {
+      grainId: "sona-masoori-ponni",
+      vessel: "pressure_cooker",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 0,
+        remainingMs: 0,
+        durationMs: 1200000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [true, false, false],
+        awaitingNext: true,
+        allDone: false,
+        alarmRinging: false
+      }
+    }
+  });
+  awaitingApp.getEl("openCookingModeBtn").click();
+  awaitingApp.getEl("cmResetBtn").click();
+  assert.equal(awaitingApp.getEl("cmConfirmBar").hidden, false);
+  assert.equal(awaitingApp.doc.activeElement, awaitingApp.getEl("cmConfirmCancelBtn"));
+  awaitingApp.getEl("cmConfirmCancelBtn").click();
+  assert.equal(awaitingApp.getEl("cmConfirmBar").hidden, true);
+  assert.equal(JSON.parse(awaitingApp.localStore.get("grainratio_state_v1")).timer.awaitingNext, true);
+});
+
+test("Cross-grain browsing preserves active timer, blocks syncTimerBtn while active, and allows Finish & Load after completion", async () => {
+  const futureEnd = Date.now() + 300000;
+  const app = await mountApp({
+    savedState: {
+      grainId: "aged-basmati",
+      vessel: "pressure_cooker",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 1,
+        remainingMs: 300000,
+        durationMs: 420000,
+        running: true,
+        endTimeMs: futureEnd,
+        completedStages: [true, false, false],
+        awaitingNext: false,
+        allDone: false,
+        alarmRinging: false
+      }
+    }
+  });
+
+  // Main CTA identifies the active timer grain rather than the browsed grain
+  assert.match(app.getEl("openCookingModeLabel").textContent, /Sona Masoori/i);
+
+  // Opening Cooking Mode shows distinct active vs calculator text and hides/blocks syncTimerBtn
+  app.getEl("openCookingModeBtn").click();
+  assert.equal(app.getEl("timerLockNotice").hidden, false);
+  assert.match(app.getEl("timerLockText").textContent, /Active timer.*Sona Masoori/i);
+  assert.match(app.getEl("timerLockText").textContent, /Calculator:.*Aged Basmati/i);
+  assert.equal(app.getEl("syncTimerBtn").hidden, true);
+  assert.equal(app.getEl("syncTimerBtn").disabled, true);
+  const timerAfterOpen = JSON.parse(app.localStore.get("grainratio_state_v1")).timer;
+  assert.equal(timerAfterOpen.grainId, "sona-masoori-ponni");
+  assert.equal(timerAfterOpen.running, true);
+  assert.equal(timerAfterOpen.stageIndex, 1);
+
+  // Completed-and-dismissed cross-grain timer offers Finish & Load and safely cleans up before loading
+  const stopCalls = [];
+  const doneApp = await mountApp({
+    savedState: {
+      grainId: "aged-basmati",
+      vessel: "rice_cooker",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 2,
+        remainingMs: 0,
+        durationMs: 600000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [true, true, true],
+        awaitingNext: false,
+        allDone: true,
+        alarmRinging: false
+      }
+    },
+    liveTimer: {
+      async getNativeState() {
+        return { state: "IDLE", stageIndex: 2, pendingSync: false };
+      },
+      async stop(opts) {
+        stopCalls.push({ ...opts });
+      }
+    }
+  });
+
+  doneApp.getEl("openCookingModeBtn").click();
+  assert.equal(doneApp.getEl("timerLockNotice").hidden, false);
+  assert.equal(doneApp.getEl("syncTimerBtn").hidden, false);
+  assert.match(doneApp.getEl("syncTimerBtn").textContent, /Finish & Load Aged Basmati/i);
+  doneApp.getEl("syncTimerBtn").click();
+  await doneApp.flush();
+  assert.deepEqual(stopCalls, [{ clearAlarm: true }]);
+  const loadedTimer = JSON.parse(doneApp.localStore.get("grainratio_state_v1")).timer;
+  assert.equal(loadedTimer.grainId, "aged-basmati");
+  assert.equal(loadedTimer.vessel, "rice_cooker");
+  assert.equal(loadedTimer.allDone, false);
+  assert.equal(doneApp.getEl("timerLockNotice").hidden, true);
 });

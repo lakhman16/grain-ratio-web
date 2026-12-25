@@ -490,8 +490,8 @@ body.mini-bar-visible .app-shell {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
 }
 
 .active-grain-main {
@@ -499,7 +499,7 @@ body.mini-bar-visible .app-shell {
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
-  flex: 1 1 215px;
+  flex: 1 1 0%;
 }
 
 .active-grain-info {
@@ -507,11 +507,11 @@ body.mini-bar-visible .app-shell {
   flex: 1;
 }
 
-.selected-grain-title-row {
+.active-grain-actions {
   display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .active-grain-name {
@@ -598,24 +598,18 @@ body.mini-bar-visible .app-shell {
 
 .fav-star-btn-inline {
   position: relative;
-  width: 32px;
-  height: 32px;
-  margin-top: -5px;
-}
-
-.fav-star-btn-inline::after {
-  content: "";
-  position: absolute;
-  inset: -6px;
+  width: 44px;
+  height: 44px;
+  margin-top: 0;
 }
 
 .btn-change {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 12px;
-  margin-left: auto;
+  margin-left: 0;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
   background: var(--surface-inset);
@@ -776,7 +770,7 @@ body.mini-bar-visible .app-shell {
   --dial-pill-w: 44px;
   --dial-gap: 4px;
   --dial-pad-x: 4px;
-  --dial-fade-w: 24px;
+  --dial-fade-w: 28px;
   position: relative;
   display: flex;
   flex: 1;
@@ -811,22 +805,26 @@ body.mini-bar-visible .app-shell {
 
 .cup-dial-wrap::before {
   left: 0;
-  background: linear-gradient(
-    to right,
-    var(--surface-inset) 0%,
-    color-mix(in srgb, var(--surface-inset) 78%, transparent) 45%,
-    transparent 100%
-  );
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23566057' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='7.5 2.5 4 6 7.5 9.5'/%3E%3C/svg%3E") left 5px center / 11px 11px no-repeat,
+    linear-gradient(
+      to right,
+      var(--surface-inset) 0%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 58%,
+      transparent 100%
+    );
 }
 
 .cup-dial-wrap::after {
   right: 0;
-  background: linear-gradient(
-    to left,
-    var(--surface-inset) 0%,
-    color-mix(in srgb, var(--surface-inset) 78%, transparent) 45%,
-    transparent 100%
-  );
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23566057' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4.5 2.5 8 6 4.5 9.5'/%3E%3C/svg%3E") right 5px center / 11px 11px no-repeat,
+    linear-gradient(
+      to left,
+      var(--surface-inset) 0%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 58%,
+      transparent 100%
+    );
 }
 
 .cup-dial {
@@ -2206,13 +2204,13 @@ body.mini-bar-visible .app-shell {
   max-width: 560px;
   margin: 0 auto;
   padding:
-    calc(12px + env(safe-area-inset-top))
+    calc(10px + env(safe-area-inset-top))
     calc(16px + env(safe-area-inset-right))
-    calc(18px + env(safe-area-inset-bottom))
+    calc(14px + env(safe-area-inset-bottom))
     calc(16px + env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: clamp(8px, 1.2svh, 12px);
 }
 
 .cm-header {
@@ -2302,34 +2300,34 @@ body.mini-bar-visible .app-shell {
 }
 
 .cm-ring-wrap {
-  width: min(286px, 72vw);
-  height: min(286px, 72vw);
+  width: clamp(164px, min(68vw, 25svh), 264px);
+  height: clamp(164px, min(68vw, 25svh), 264px);
 }
 
 .cm-readout {
-  padding: 24px 32px;
+  padding: 18px 24px;
 }
 
 .cm-stage-pill {
-  font-size: 0.7rem;
-  letter-spacing: 0.05em;
-  line-height: 1.18;
-  max-width: 100%;
+  font-size: 0.64rem;
+  letter-spacing: 0.04em;
+  line-height: 1.16;
+  max-width: 82%;
   overflow-wrap: break-word;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .cm-digits {
-  font-size: clamp(2.15rem, 11vw, 3.65rem);
+  font-size: clamp(1.85rem, min(10vw, 5svh), 3.3rem);
   font-weight: 820;
   line-height: 1.02;
 }
 
 .cm-sub-status {
-  margin-top: 6px;
-  font-size: 0.76rem;
-  line-height: 1.22;
-  max-width: 100%;
+  margin-top: 4px;
+  font-size: 0.66rem;
+  line-height: 1.18;
+  max-width: 82%;
   overflow-wrap: break-word;
 }
 
@@ -2991,20 +2989,15 @@ body.mini-bar-visible .app-shell {
 }
 
 /* Short-height screens (e.g., Stage 2 with first-whistle box under display/font scaling) */
-@media (max-height: 700px) {
+@media (max-height: 750px) {
   .cm-shell {
     gap: 8px;
     padding-top: calc(8px + env(safe-area-inset-top));
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
 
-  .cm-ring-wrap {
-    width: min(210px, 60vw);
-    height: min(210px, 60vw);
-  }
-
   .cm-readout {
-    padding: 18px 26px;
+    padding: 16px 22px;
   }
 
   .cm-stage-pill {
@@ -3088,8 +3081,12 @@ body.a11y-layout .active-grain-main {
   min-width: 0;
 }
 
-body.a11y-layout .btn-change {
+body.a11y-layout .active-grain-actions {
   align-self: flex-end;
+  max-width: 100%;
+}
+
+body.a11y-layout .btn-change {
   margin-left: 0;
   max-width: 100%;
 }
@@ -3321,8 +3318,8 @@ body:not(.a11y-layout) .mindful-quote-banner {
 .cooking-mode-overlay:not(.cm-a11y-mode) .cm-timer-center {
   flex: 1 0 auto;
   justify-content: center;
-  gap: clamp(12px, 2svh, 24px);
-  padding: clamp(10px, 2svh, 22px) 0;
+  gap: clamp(8px, 1.3svh, 16px);
+  padding: clamp(4px, 1svh, 14px) 0;
 }
 
 .cooking-mode-overlay:not(.cm-a11y-mode) .cm-bottom-controls {
@@ -3387,7 +3384,8 @@ body:not(.a11y-layout) .mindful-quote-banner {
 }
 
 .pre-cook-safety-card[data-severity="warning"] {
-  border-color: var(--border-strong);
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 48%, var(--border-strong));
   color: var(--text);
 }
 
