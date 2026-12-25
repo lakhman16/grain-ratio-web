@@ -100,6 +100,10 @@
   let dialSuppressClick = false;
   let dialSuppressClickTimerId = null;
   let dialResizeObserver = null;
+  let lastDialWidth = 0;
+  let lastDialScrollWidth = 0;
+  let vesselStripBound = false;
+  let vesselResizeObserver = null;
 
   const el = {};
 
@@ -2519,7 +2523,7 @@
       el.categoryFilters.appendChild(btn);
     });
 
-    // Vessel selector (slim horizontal strip on main screen)
+    // Vessel selector (slim horizontal swipeable strip on main screen)
     el.vesselFilters.innerHTML = "";
     state.data.meta.vessels.forEach((vessel) => {
       const btn = document.createElement("button");
@@ -2537,6 +2541,71 @@
       });
       el.vesselFilters.appendChild(btn);
     });
+    ensureVesselStripObservers();
+    scrollSelectedVesselIntoView();
+  }
+
+  function updateVesselStripFades() {
+    if (!el.vesselFilters || !el.vesselFilters.dataset) return;
+    const maxScroll = Math.max(0, el.vesselFilters.scrollWidth - el.vesselFilters.clientWidth);
+    const hasOverflow = maxScroll > 1;
+    const showLeft = hasOverflow && el.vesselFilters.scrollLeft > 1;
+    const showRight = hasOverflow && el.vesselFilters.scrollLeft < maxScroll - 1;
+    const leftStr = String(showLeft);
+    const rightStr = String(showRight);
+    if (el.vesselFilters.dataset.fadeLeft !== leftStr) {
+      el.vesselFilters.dataset.fadeLeft = leftStr;
+    }
+    if (el.vesselFilters.dataset.fadeRight !== rightStr) {
+      el.vesselFilters.dataset.fadeRight = rightStr;
+    }
+  }
+
+  function scrollSelectedVesselIntoView() {
+    if (!el.vesselFilters || el.vesselFilters.clientWidth === 0) return;
+    const buttons = el.vesselFilters.querySelectorAll(".vessel-btn");
+    let activeBtn = null;
+    for (let i = 0; i < buttons.length; i += 1) {
+      if (buttons[i].getAttribute("aria-pressed") === "true") {
+        activeBtn = buttons[i];
+        break;
+      }
+    }
+    if (activeBtn) {
+      const viewWidth = el.vesselFilters.clientWidth;
+      const viewLeft = el.vesselFilters.scrollLeft;
+      const viewRight = viewLeft + viewWidth;
+      const maxScroll = Math.max(0, el.vesselFilters.scrollWidth - viewWidth);
+      const clearance = 28;
+      const btnLeft = activeBtn.offsetLeft - clearance;
+      const btnRight = activeBtn.offsetLeft + activeBtn.offsetWidth + clearance;
+      let nextLeft = viewLeft;
+      if (btnLeft < viewLeft) {
+        nextLeft = btnLeft;
+      } else if (btnRight > viewRight) {
+        nextLeft = btnRight - viewWidth;
+      }
+      el.vesselFilters.scrollLeft = Math.max(0, Math.min(maxScroll, nextLeft));
+    }
+    updateVesselStripFades();
+  }
+
+  function ensureVesselStripObservers() {
+    if (!el.vesselFilters || vesselStripBound) return;
+    vesselStripBound = true;
+    el.vesselFilters.addEventListener(
+      "scroll",
+      () => {
+        updateVesselStripFades();
+      },
+      { passive: true }
+    );
+    if (typeof ResizeObserver === "function") {
+      vesselResizeObserver = new ResizeObserver(() => {
+        scrollSelectedVesselIntoView();
+      });
+      vesselResizeObserver.observe(el.vesselFilters);
+    }
   }
 
   function renderFavoritesFilterPill() {
@@ -2988,10 +3057,20 @@
 
     if (typeof ResizeObserver === "function") {
       dialResizeObserver = new ResizeObserver(() => {
+        const nextW = el.cupDial ? el.cupDial.clientWidth : 0;
+        const nextSW = el.cupDial ? el.cupDial.scrollWidth : 0;
         if (!dialInitialized) {
           if (scrollCupDialTo(state.cups, { smooth: false })) {
             dialInitialized = true;
+            lastDialWidth = nextW;
+            lastDialScrollWidth = nextSW;
           }
+          return;
+        }
+        if (nextW !== lastDialWidth || nextSW !== lastDialScrollWidth) {
+          lastDialWidth = nextW;
+          lastDialScrollWidth = nextSW;
+          scrollCupDialTo(state.cups, { smooth: false });
           return;
         }
         updateCupDialFades();
@@ -3008,10 +3087,14 @@
       const positioned = scrollCupDialTo(state.cups, { smooth: false });
       if (positioned) {
         dialInitialized = true;
+        lastDialWidth = el.cupDial ? el.cupDial.clientWidth : 0;
+        lastDialScrollWidth = el.cupDial ? el.cupDial.scrollWidth : 0;
       } else if (typeof window.requestAnimationFrame === "function") {
         window.requestAnimationFrame(() => {
           if (!dialInitialized && scrollCupDialTo(state.cups, { smooth: false })) {
             dialInitialized = true;
+            lastDialWidth = el.cupDial ? el.cupDial.clientWidth : 0;
+            lastDialScrollWidth = el.cupDial ? el.cupDial.scrollWidth : 0;
           }
         });
       }
