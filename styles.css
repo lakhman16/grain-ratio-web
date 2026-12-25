@@ -3348,6 +3348,56 @@ body:not(.a11y-layout) .mindful-quote-banner {
   }
 }
 
+.pre-cook-safety-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: var(--text-muted);
+}
+
+.pre-cook-safety-card[data-severity="warning"] {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.pre-cook-safety-text {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.pre-cook-safety-action {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.note-safety {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  overflow-wrap: break-word;
+}
+
+body.a11y-layout .pre-cook-safety-action {
+  min-height: 44px;
+  width: 100%;
+}
+
+.start-cooking-cta:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .jar-fill-rect,
   .jar-surface-line,

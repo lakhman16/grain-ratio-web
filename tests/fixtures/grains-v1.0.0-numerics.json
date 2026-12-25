@@ -1,0 +1,633 @@
+{
+  "version": "1.0.0",
+  "cupStandards": [
+    {
+      "id": "standard_240",
+      "ml": 240
+    },
+    {
+      "id": "metric_200",
+      "ml": 200
+    },
+    {
+      "id": "go_180",
+      "ml": 180
+    }
+  ],
+  "vesselIds": [
+    "pressure_cooker",
+    "rice_cooker",
+    "instant_pot",
+    "open_pot"
+  ],
+  "grains": [
+    {
+      "id": "sona-masoori-ponni",
+      "category": "rice",
+      "gramsPer240mlCup": 190,
+      "nutrition": {
+        "kcalPer100g": 356,
+        "proteinPer100g": 7.1,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 2.8
+      },
+      "soakMinutes": 20,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2,
+          "whistles": "2–3 whistles (medium)",
+          "cookMinutes": 7,
+          "naturalReleaseMinutes": 10
+        },
+        "rice_cooker": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 1.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10
+        },
+        "open_pot": {
+          "waterRatio": 2.5,
+          "whistles": null,
+          "cookMinutes": 16,
+          "naturalReleaseMinutes": 8
+        }
+      }
+    },
+    {
+      "id": "aged-basmati",
+      "category": "rice",
+      "gramsPer240mlCup": 185,
+      "nutrition": {
+        "kcalPer100g": 356,
+        "proteinPer100g": 7.5,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 3
+      },
+      "soakMinutes": 30,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.5,
+          "whistles": "1–2 whistles (medium-high)",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10
+        },
+        "rice_cooker": {
+          "waterRatio": 1.5,
+          "whistles": null,
+          "cookMinutes": 20,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 1.25,
+          "whistles": "High Pressure",
+          "cookMinutes": 5,
+          "naturalReleaseMinutes": 10
+        },
+        "open_pot": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 8
+        }
+      }
+    },
+    {
+      "id": "1121-sella",
+      "category": "rice",
+      "gramsPer240mlCup": 190,
+      "nutrition": {
+        "kcalPer100g": 358,
+        "proteinPer100g": 7.5,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 3.1
+      },
+      "soakMinutes": 45,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2,
+          "whistles": "2 whistles (medium)",
+          "cookMinutes": 8,
+          "naturalReleaseMinutes": 10
+        },
+        "rice_cooker": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 25,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 1.75,
+          "whistles": "High Pressure",
+          "cookMinutes": 8,
+          "naturalReleaseMinutes": 10
+        },
+        "open_pot": {
+          "waterRatio": 2.5,
+          "whistles": null,
+          "cookMinutes": 18,
+          "naturalReleaseMinutes": 8
+        }
+      }
+    },
+    {
+      "id": "kerala-palakkadan-matta",
+      "category": "rice",
+      "gramsPer240mlCup": 195,
+      "nutrition": {
+        "kcalPer100g": 352,
+        "proteinPer100g": 7.6,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 2.9
+      },
+      "soakMinutes": 30,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.5,
+          "whistles": "4–5 whistles (medium)",
+          "cookMinutes": 15,
+          "naturalReleaseMinutes": 12
+        },
+        "rice_cooker": {
+          "waterRatio": 2.75,
+          "whistles": null,
+          "cookMinutes": 40,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 2.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 20,
+          "naturalReleaseMinutes": 12
+        },
+        "open_pot": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 40,
+          "naturalReleaseMinutes": 10
+        }
+      }
+    },
+    {
+      "id": "seeraga-samba",
+      "category": "rice",
+      "gramsPer240mlCup": 190,
+      "nutrition": {
+        "kcalPer100g": 356,
+        "proteinPer100g": 7,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 2.8
+      },
+      "soakMinutes": 20,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.75,
+          "whistles": "2 whistles (medium)",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10
+        },
+        "rice_cooker": {
+          "waterRatio": 1.75,
+          "whistles": null,
+          "cookMinutes": 20,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 1.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10
+        },
+        "open_pot": {
+          "waterRatio": 2.25,
+          "whistles": null,
+          "cookMinutes": 14,
+          "naturalReleaseMinutes": 8
+        }
+      }
+    },
+    {
+      "id": "idli-rice",
+      "category": "rice",
+      "gramsPer240mlCup": 200,
+      "nutrition": {
+        "kcalPer100g": 354,
+        "proteinPer100g": 7.1,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 2.9
+      },
+      "soakMinutes": 30,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.25,
+          "whistles": "3–4 whistles (medium)",
+          "cookMinutes": 10,
+          "naturalReleaseMinutes": 10
+        },
+        "rice_cooker": {
+          "waterRatio": 2.25,
+          "whistles": null,
+          "cookMinutes": 28,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 2,
+          "whistles": "High Pressure",
+          "cookMinutes": 10,
+          "naturalReleaseMinutes": 10
+        },
+        "open_pot": {
+          "waterRatio": 3,
+          "whistles": null,
+          "cookMinutes": 24,
+          "naturalReleaseMinutes": 8
+        }
+      }
+    },
+    {
+      "id": "short-grain-japonica",
+      "category": "rice",
+      "gramsPer240mlCup": 200,
+      "nutrition": {
+        "kcalPer100g": 358,
+        "proteinPer100g": 6.5,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 2.4
+      },
+      "soakMinutes": 30,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.2,
+          "whistles": "1 whistle (low-medium)",
+          "cookMinutes": 4,
+          "naturalReleaseMinutes": 10
+        },
+        "rice_cooker": {
+          "waterRatio": 1.15,
+          "whistles": null,
+          "cookMinutes": 35,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 1.1,
+          "whistles": "High Pressure",
+          "cookMinutes": 4,
+          "naturalReleaseMinutes": 10
+        },
+        "open_pot": {
+          "waterRatio": 1.25,
+          "whistles": null,
+          "cookMinutes": 15,
+          "naturalReleaseMinutes": 10
+        }
+      }
+    },
+    {
+      "id": "genmai-brown-rice",
+      "category": "rice",
+      "gramsPer240mlCup": 195,
+      "nutrition": {
+        "kcalPer100g": 362,
+        "proteinPer100g": 7.5,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 2.5
+      },
+      "soakMinutes": 120,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.5,
+          "whistles": "2–3 whistles (low-medium)",
+          "cookMinutes": 20,
+          "naturalReleaseMinutes": 15
+        },
+        "rice_cooker": {
+          "waterRatio": 1.75,
+          "whistles": null,
+          "cookMinutes": 60,
+          "naturalReleaseMinutes": 15
+        },
+        "instant_pot": {
+          "waterRatio": 1.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 15
+        },
+        "open_pot": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 40,
+          "naturalReleaseMinutes": 15
+        }
+      }
+    },
+    {
+      "id": "jasmine-rice",
+      "category": "rice",
+      "gramsPer240mlCup": 185,
+      "nutrition": {
+        "kcalPer100g": 358,
+        "proteinPer100g": 6.7,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 2.6
+      },
+      "soakMinutes": 10,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.25,
+          "whistles": "1 whistle (medium-high)",
+          "cookMinutes": 4,
+          "naturalReleaseMinutes": 10
+        },
+        "rice_cooker": {
+          "waterRatio": 1.25,
+          "whistles": null,
+          "cookMinutes": 18,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 1.1,
+          "whistles": "High Pressure",
+          "cookMinutes": 3,
+          "naturalReleaseMinutes": 10
+        },
+        "open_pot": {
+          "waterRatio": 1.5,
+          "whistles": null,
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 8
+        }
+      }
+    },
+    {
+      "id": "toor-dal",
+      "category": "split_dal",
+      "gramsPer240mlCup": 200,
+      "nutrition": {
+        "kcalPer100g": 343,
+        "proteinPer100g": 21.7,
+        "servingGramsDry": 50,
+        "cookedYieldMultiplier": 3
+      },
+      "soakMinutes": 20,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 3,
+          "whistles": "3–4 whistles (medium)",
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 12
+        },
+        "rice_cooker": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 35,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 3,
+          "whistles": "High Pressure",
+          "cookMinutes": 10,
+          "naturalReleaseMinutes": 12
+        },
+        "open_pot": {
+          "waterRatio": 4,
+          "whistles": null,
+          "cookMinutes": 35,
+          "naturalReleaseMinutes": 5
+        }
+      }
+    },
+    {
+      "id": "yellow-moong-dal",
+      "category": "split_dal",
+      "gramsPer240mlCup": 200,
+      "nutrition": {
+        "kcalPer100g": 347,
+        "proteinPer100g": 23.9,
+        "servingGramsDry": 50,
+        "cookedYieldMultiplier": 3
+      },
+      "soakMinutes": 15,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.5,
+          "whistles": "2–3 whistles (medium)",
+          "cookMinutes": 8,
+          "naturalReleaseMinutes": 10
+        },
+        "rice_cooker": {
+          "waterRatio": 3,
+          "whistles": null,
+          "cookMinutes": 25,
+          "naturalReleaseMinutes": 8
+        },
+        "instant_pot": {
+          "waterRatio": 2.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10
+        },
+        "open_pot": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 5
+        }
+      }
+    },
+    {
+      "id": "chana-dal",
+      "category": "split_dal",
+      "gramsPer240mlCup": 200,
+      "nutrition": {
+        "kcalPer100g": 360,
+        "proteinPer100g": 20.8,
+        "servingGramsDry": 50,
+        "cookedYieldMultiplier": 2.6
+      },
+      "soakMinutes": 45,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 3,
+          "whistles": "4–5 whistles (medium)",
+          "cookMinutes": 15,
+          "naturalReleaseMinutes": 12
+        },
+        "rice_cooker": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 45,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 3,
+          "whistles": "High Pressure",
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 12
+        },
+        "open_pot": {
+          "waterRatio": 4,
+          "whistles": null,
+          "cookMinutes": 45,
+          "naturalReleaseMinutes": 5
+        }
+      }
+    },
+    {
+      "id": "red-masoor-dal",
+      "category": "split_dal",
+      "gramsPer240mlCup": 195,
+      "nutrition": {
+        "kcalPer100g": 352,
+        "proteinPer100g": 24.6,
+        "servingGramsDry": 50,
+        "cookedYieldMultiplier": 3
+      },
+      "soakMinutes": 10,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.5,
+          "whistles": "2 whistles (medium)",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 8
+        },
+        "rice_cooker": {
+          "waterRatio": 3,
+          "whistles": null,
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 8
+        },
+        "instant_pot": {
+          "waterRatio": 2.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 5,
+          "naturalReleaseMinutes": 10
+        },
+        "open_pot": {
+          "waterRatio": 3.25,
+          "whistles": null,
+          "cookMinutes": 18,
+          "naturalReleaseMinutes": 5
+        }
+      }
+    },
+    {
+      "id": "whole-green-moong",
+      "category": "whole_legumes",
+      "gramsPer240mlCup": 205,
+      "nutrition": {
+        "kcalPer100g": 347,
+        "proteinPer100g": 23.9,
+        "servingGramsDry": 55,
+        "cookedYieldMultiplier": 2.8
+      },
+      "soakMinutes": 240,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 3.5,
+          "whistles": "4–5 whistles (medium)",
+          "cookMinutes": 15,
+          "naturalReleaseMinutes": 15
+        },
+        "rice_cooker": {
+          "waterRatio": 4,
+          "whistles": null,
+          "cookMinutes": 50,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 3,
+          "whistles": "High Pressure",
+          "cookMinutes": 14,
+          "naturalReleaseMinutes": 15
+        },
+        "open_pot": {
+          "waterRatio": 4.5,
+          "whistles": null,
+          "cookMinutes": 45,
+          "naturalReleaseMinutes": 5
+        }
+      }
+    },
+    {
+      "id": "whole-black-urad",
+      "category": "whole_legumes",
+      "gramsPer240mlCup": 200,
+      "nutrition": {
+        "kcalPer100g": 341,
+        "proteinPer100g": 24,
+        "servingGramsDry": 55,
+        "cookedYieldMultiplier": 2.8
+      },
+      "soakMinutes": 480,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 4,
+          "whistles": "6–7 whistles (low-medium)",
+          "cookMinutes": 25,
+          "naturalReleaseMinutes": 20
+        },
+        "rice_cooker": {
+          "waterRatio": 4.5,
+          "whistles": null,
+          "cookMinutes": 75,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 3.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 28,
+          "naturalReleaseMinutes": 20
+        },
+        "open_pot": {
+          "waterRatio": 5,
+          "whistles": null,
+          "cookMinutes": 75,
+          "naturalReleaseMinutes": 10
+        }
+      }
+    },
+    {
+      "id": "rajma-kidney-beans",
+      "category": "whole_legumes",
+      "gramsPer240mlCup": 185,
+      "nutrition": {
+        "kcalPer100g": 333,
+        "proteinPer100g": 23.6,
+        "servingGramsDry": 55,
+        "cookedYieldMultiplier": 2.5
+      },
+      "soakMinutes": 480,
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 3.5,
+          "whistles": "5–6 whistles (medium-low)",
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 20
+        },
+        "rice_cooker": {
+          "waterRatio": 4,
+          "whistles": null,
+          "cookMinutes": 70,
+          "naturalReleaseMinutes": 10
+        },
+        "instant_pot": {
+          "waterRatio": 3,
+          "whistles": "High Pressure",
+          "cookMinutes": 25,
+          "naturalReleaseMinutes": 20
+        },
+        "open_pot": {
+          "waterRatio": 4.5,
+          "whistles": null,
+          "cookMinutes": 70,
+          "naturalReleaseMinutes": 10
+        }
+      }
+    }
+  ]
+}

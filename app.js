@@ -188,6 +188,8 @@
       "vesselTipLabel",
       "vesselTipText",
       "textureNoteText",
+      "safetyNoteLine",
+      "safetyNoteText",
       "personalNoteInput",
       "personalNoteStatus",
       "alarmStatusNote",
@@ -200,6 +202,9 @@
       "timerLockNotice",
       "timerLockText",
       "syncTimerBtn",
+      "preCookSafetyCard",
+      "preCookSafetyText",
+      "switchToOpenPotBtn",
       "openCookingModeBtn",
       "openCookingModeLabel",
       "timerMiniBar",
@@ -428,6 +433,18 @@
     return (window.Capacitor.Plugins && window.Capacitor.Plugins.App) || null;
   }
 
+  const RAJMA_ID = "rajma-kidney-beans";
+  const PRESSURE_RELEASE_DONE_MSG =
+    "Release timer ended. Do not open until pressure has fully dropped, as indicated by your cooker.";
+
+  function isPressureVessel(vesselId) {
+    return vesselId === "pressure_cooker" || vesselId === "instant_pot";
+  }
+
+  function isUnvalidatedRajmaPreset(grain, vesselId) {
+    return Boolean(grain && grain.id === RAJMA_ID && vesselId !== "open_pot");
+  }
+
   function getStageCompletionCopy(grain, vessel, stageIndex) {
     const vesselId = vessel && vessel.id ? vessel.id : "pressure_cooker";
     const grainName = grain ? grain.name : "Timer";
@@ -465,14 +482,26 @@
           alarmPrimaryLabel: "Start steam & rest"
         };
       }
+      if (vesselId === "open_pot") {
+        return {
+          headline: "Simmer done — turn off heat and rest covered",
+          alarmTitle: `${grainName} · Simmer done — turn off heat and rest covered`,
+          alarmBody: "Turn off heat, keep the pot covered, and tap to start Steam & Rest.",
+          bannerSubtitleMuted: "Sound muted — turn off heat and rest covered.",
+          bannerSubtitleRinging: "Alarm ringing — turn off heat, keep covered, and start Steam & Rest.",
+          hintText: "Simmer done — turn off heat, keep covered, and tap Start steam & rest.",
+          primaryActionLabel: "Start steam & rest",
+          alarmPrimaryLabel: "Start steam & rest"
+        };
+      }
       if (vesselId === "instant_pot") {
         return {
           headline: "Pressure cook done — start release",
           alarmTitle: `${grainName} · Pressure cook done — start release`,
-          alarmBody: "Let pressure release naturally before opening.",
+          alarmBody: "Let pressure release using your model’s approved method before opening.",
           bannerSubtitleMuted: "Sound muted — keep valve sealed and let pressure release.",
           bannerSubtitleRinging: "Alarm ringing — start natural release countdown.",
-          hintText: "Pressure cook done — start release before switching valve to Venting.",
+          hintText: "Pressure cook done — start release and confirm pressure has fully dropped before opening.",
           primaryActionLabel: "Start release",
           alarmPrimaryLabel: "Start release"
         };
@@ -491,6 +520,18 @@
           : "Time's up — turn off heat.",
         primaryActionLabel: releaseAction,
         alarmPrimaryLabel: releaseAction
+      };
+    }
+    if (isPressureVessel(vesselId)) {
+      return {
+        headline: PRESSURE_RELEASE_DONE_MSG,
+        alarmTitle: `${grainName} · Release timer ended`,
+        alarmBody: PRESSURE_RELEASE_DONE_MSG,
+        bannerSubtitleMuted: `Sound muted. ${PRESSURE_RELEASE_DONE_MSG}`,
+        bannerSubtitleRinging: PRESSURE_RELEASE_DONE_MSG,
+        hintText: PRESSURE_RELEASE_DONE_MSG,
+        primaryActionLabel: "Dismiss Alarm",
+        alarmPrimaryLabel: "Dismiss Alarm"
       };
     }
     return {
@@ -1766,7 +1807,7 @@
       vesselData && typeof vesselData.whistles === "string" && vesselData.whistles.trim()
         ? vesselData.whistles.trim()
         : "";
-    const targetSuffix = whistlesText ? ` · Target: ${whistlesText}` : "";
+    const targetSuffix = whistlesText ? ` · Estimate: ${whistlesText}` : "";
     const isFresh =
       !timer.running &&
       !timer.whistleConfirmed &&
@@ -1779,8 +1820,10 @@
           phase: "anchored_running",
           anchored: true,
           buttonLabel: "Restart from 1st whistle",
-          statusText: `First whistle logged · lower heat slightly${targetSuffix}`,
-          hintText: whistlesText ? `Lower heat slightly (${whistlesText}).` : "Lower heat slightly.",
+          statusText: `First whistle logged · follow model manual${targetSuffix}`,
+          hintText: whistlesText
+            ? `Whistle counts are estimates (${whistlesText}), not a doneness test. Follow your model manual.`
+            : "Lower heat slightly as directed by your model manual.",
           subStatusText: "Cooking · lower heat"
         };
       }
@@ -1811,7 +1854,7 @@
         anchored: false,
         buttonLabel: "First whistle heard",
         statusText: `Waiting for first whistle${targetSuffix}`,
-        hintText: "Heat until the first whistle.",
+        hintText: "Follow your model manual for when timing starts. Whistles are estimates, not a universal pressure signal.",
         subStatusText: "Waiting for 1st whistle"
       };
     }
@@ -1830,6 +1873,9 @@
     const t = state.timer;
     const grain = getGrainById(t.grainId || state.grainId);
     const vesselId = t.vessel || state.vessel;
+    if (!t.running && !isTimerEngaged() && isUnvalidatedRajmaPreset(grain, vesselId)) {
+      return;
+    }
     if (!shouldShowFirstWhistleControl(t, grain, vesselId)) return;
 
     const vessel = getVesselMeta(vesselId);
@@ -1933,6 +1979,9 @@
     const grain = getGrainById(t.grainId || state.grainId);
     if (!grain) return;
     const vesselId = t.vessel || state.vessel;
+    if (!t.running && !isTimerEngaged() && isUnvalidatedRajmaPreset(grain, vesselId)) {
+      return;
+    }
     const vessel = getVesselMeta(vesselId);
     const durations = getStageDurationsMs(grain, vesselId);
 
@@ -2334,7 +2383,9 @@
               grain.soakNote
             ])
           );
-          if (grain.soakMinutes >= 120) {
+          if (grain.id === RAJMA_ID && grain.safetyNote) {
+            el.infoModalBody.append(createInfoNote(grain.safetyNote));
+          } else if (grain.soakMinutes >= 120) {
             el.infoModalBody.append(
               createInfoParagraph([
                 "Long overnight soaks are strongly recommended for whole legumes to turn creamy and tender. In a rush? Use hot water to shorten soaking slightly and add a couple of extra minutes or whistles."
@@ -2377,9 +2428,23 @@
     const t = state.timer;
     const cmOpen = isCookingModeOpen();
     const engaged = isTimerEngaged();
+    const activeGrain = getGrainById(state.grainId);
+    const blockedRajma = !engaged && isUnvalidatedRajmaPreset(activeGrain, state.vessel);
 
+    if (el.openCookingModeBtn) {
+      el.openCookingModeBtn.disabled = blockedRajma;
+      if (blockedRajma) {
+        el.openCookingModeBtn.setAttribute("aria-disabled", "true");
+      } else {
+        el.openCookingModeBtn.removeAttribute("aria-disabled");
+      }
+    }
     if (el.openCookingModeLabel) {
-      el.openCookingModeLabel.textContent = engaged ? "Open Cooking Mode" : "Start Cooking";
+      el.openCookingModeLabel.textContent = engaged
+        ? "Open Cooking Mode"
+        : blockedRajma
+          ? "Not validated — use Open Pot"
+          : "Start Cooking";
     }
     [el.openCookingModeBtn, el.timerMiniOpenBtn]
       .filter(Boolean)
@@ -2432,6 +2497,13 @@
 
   function openCookingMode(triggerEl = null) {
     if (!el.cookingModeOverlay || isCookingModeOpen()) return;
+    const activeGrain = getGrainById(state.grainId);
+    if (!isTimerEngaged() && isUnvalidatedRajmaPreset(activeGrain, state.vessel)) {
+      if (el.switchToOpenPotBtn && typeof el.switchToOpenPotBtn.focus === "function") {
+        el.switchToOpenPotBtn.focus();
+      }
+      return;
+    }
     lastCookingModeTrigger = triggerEl || el.openCookingModeBtn || document.activeElement;
     triggerHaptic("light");
     el.cookingModeOverlay.hidden = false;
@@ -3413,15 +3485,50 @@
     el.cookSpecLabel.textContent = "Cook";
     el.cookEstimateValue.textContent = formatCookEstimate(vesselData.cookMinutes);
 
-    el.releaseSpecLabel.textContent = "Release";
+    el.releaseSpecLabel.textContent = isPressureVessel(state.vessel) ? "Release" : "Rest";
     el.releaseTimeValue.textContent = formatShortMinutes(vesselData.naturalReleaseMinutes);
 
     el.soakNoteText.textContent = grain.soakNote;
     el.vesselTipLabel.textContent = `${vesselMeta.label} tip:`;
     el.vesselTipText.textContent = vesselData.whistles
-      ? `${vesselData.whistles}. ${vesselData.tip}`
+      ? `${vesselData.whistles}${isPressureVessel(state.vessel) ? " (estimate)" : ""}. ${vesselData.tip}`
       : vesselData.tip;
     el.textureNoteText.textContent = grain.textureNote;
+
+    if (el.safetyNoteLine && el.safetyNoteText) {
+      const safetyParts = [];
+      if (grain.safetyNote) safetyParts.push(grain.safetyNote);
+      if (vesselMeta.safetyNote) safetyParts.push(vesselMeta.safetyNote);
+      const combinedSafety = safetyParts.join(" ");
+      el.safetyNoteText.textContent = combinedSafety;
+      el.safetyNoteLine.hidden = !combinedSafety;
+    }
+
+    if (el.preCookSafetyCard && el.preCookSafetyText) {
+      const blockedRajma = isUnvalidatedRajmaPreset(grain, state.vessel);
+      if (blockedRajma) {
+        el.preCookSafetyCard.hidden = false;
+        el.preCookSafetyCard.dataset.severity = "warning";
+        el.preCookSafetyText.textContent =
+          `Not validated for dried Rajma (kidney beans). Use Open Pot: ${grain.safetyNote || ""}`.trim();
+        if (el.switchToOpenPotBtn) el.switchToOpenPotBtn.hidden = false;
+      } else if (grain.id === RAJMA_ID && state.vessel === "open_pot") {
+        el.preCookSafetyCard.hidden = false;
+        el.preCookSafetyCard.dataset.severity = "info";
+        el.preCookSafetyText.textContent = grain.safetyNote || "";
+        if (el.switchToOpenPotBtn) el.switchToOpenPotBtn.hidden = true;
+      } else if (isPressureVessel(state.vessel) && vesselMeta.safetyNote) {
+        el.preCookSafetyCard.hidden = false;
+        el.preCookSafetyCard.dataset.severity = "info";
+        el.preCookSafetyText.textContent = vesselMeta.safetyNote;
+        if (el.switchToOpenPotBtn) el.switchToOpenPotBtn.hidden = true;
+      } else {
+        el.preCookSafetyCard.hidden = true;
+        el.preCookSafetyCard.removeAttribute("data-severity");
+        el.preCookSafetyText.textContent = "";
+        if (el.switchToOpenPotBtn) el.switchToOpenPotBtn.hidden = true;
+      }
+    }
 
     // Personal quick note (avoid clobbering while user is actively typing for the same grain)
     const savedNote = state.notes[grain.id] || "";
@@ -3430,6 +3537,7 @@
     }
     syncNotesDockCue(grain, vesselMeta, vesselData, savedNote);
     el.personalNoteStatus.textContent = NOTE_HELPER_TEXT;
+    syncCookingLaunchers();
   }
 
   function populateStageStepper(container, t, timerGrain, timerVessel, durations) {
@@ -3642,9 +3750,13 @@
     let subStatusText = "";
 
     if (t.allDone) {
-      stageLabelText = "Complete";
+      stageLabelText = isPressureVessel(timerVesselId) ? "Release timer ended" : "Complete";
       digitsText = "00:00";
-      subStatusText = t.alarmRinging ? "Alarm ringing · ready to serve" : "Ready to serve";
+      subStatusText = isPressureVessel(timerVesselId)
+        ? PRESSURE_RELEASE_DONE_MSG
+        : t.alarmRinging
+          ? "Alarm ringing · ready to serve"
+          : "Ready to serve";
     } else if (t.awaitingNext) {
       stageLabelText = `${timerVessel.stageLabels[t.stageIndex]} Done`;
       digitsText = "00:00";
@@ -3720,7 +3832,7 @@
       state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
     );
     const cookStageText = vesselData.whistles
-      ? `${vesselMeta.stageLabels[1]} ${formatCookEstimate(vesselData.cookMinutes)} (${vesselData.whistles})`
+      ? `${vesselMeta.stageLabels[1]} ${formatCookEstimate(vesselData.cookMinutes)} (estimate: ${vesselData.whistles})`
       : `${vesselMeta.stageLabels[1]} ${formatCookEstimate(vesselData.cookMinutes)}`;
 
     const soakStageText = grain.soakOptional
@@ -3730,17 +3842,35 @@
     const dryGrainDisplay = formatDryGrainCups(state.cups);
     const cupSizeLabel = formatCupStandardLabel(cupStandard);
 
-    const lines = [
-      `GrainCue — ${grain.name}`,
-      `Method: ${vesselMeta.fullLabel}`,
-      `Cup size: ${cupStandard.fullLabel}`,
-      `Dry grain: ${dryGrainDisplay.text} (≈ ${grainGrams.toLocaleString("en-US")} g · ${cupSizeLabel})`,
-      `Water: ${waterDisplay.copyText} · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
-      `Stages: ${soakStageText} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
-    ];
+    let lines;
+    if (isUnvalidatedRajmaPreset(grain, state.vessel)) {
+      lines = [
+        `GrainCue — ${grain.name}`,
+        `Method: ${vesselMeta.fullLabel} (NOT validated for dried kidney beans)`,
+        "Do not use this preset timer for dried Rajma.",
+        `Open Pot guidance: ${grain.safetyNote || ""}`.trim()
+      ];
+    } else {
+      lines = [
+        `GrainCue — ${grain.name}`,
+        `Method: ${vesselMeta.fullLabel}`,
+        `Cup size: ${cupStandard.fullLabel}`,
+        `Dry grain: ${dryGrainDisplay.text} (≈ ${grainGrams.toLocaleString("en-US")} g · ${cupSizeLabel})`,
+        `Water: ${waterDisplay.copyText} · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
+        `Stages: ${soakStageText} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
+      ];
 
-    if (grain.soakNote) {
-      lines.push(`Soak tip: ${grain.soakNote}`);
+      if (grain.soakNote) {
+        lines.push(`Soak tip: ${grain.soakNote}`);
+      }
+      if (grain.safetyNote) {
+        lines.push(`Safety: ${grain.safetyNote}`);
+      }
+      if (isPressureVessel(state.vessel) && vesselMeta.safetyNote) {
+        lines.push(`Reminder: ${vesselMeta.safetyNote}`);
+      } else if (state.vessel === "rice_cooker" && vesselMeta.safetyNote) {
+        lines.push(`Note: ${vesselMeta.safetyNote}`);
+      }
     }
 
     const personalNote = (state.notes[grain.id] || "").trim();
@@ -4017,6 +4147,15 @@
       el.cmFirstWhistleBtn.addEventListener("click", handleFirstWhistleHeard);
     }
 
+    if (el.switchToOpenPotBtn) {
+      el.switchToOpenPotBtn.addEventListener("click", () => {
+        triggerHaptic("light");
+        state.vessel = "open_pot";
+        syncTimerToSelection(false);
+        saveState();
+        renderAll();
+      });
+    }
     if (el.openCookingModeBtn) {
       el.openCookingModeBtn.addEventListener("click", () => {
         openCookingMode(el.openCookingModeBtn);
