@@ -86,11 +86,19 @@
   let alarmStatusTimeoutId = null;
   let copyFeedbackTimeoutId = null;
   let noteStatusTimeoutId = null;
+  let noteAnnounceTimeoutId = null;
+  let scalerAnnounceTimeoutId = null;
+  let announceTimerId = null;
+  let assertiveAnnounceTimerId = null;
+  let lastGrainPickerTrigger = null;
   let lastInfoTrigger = null;
   let lastNotesSheetTrigger = null;
   let lastCookingModeTrigger = null;
-  let cookingModeHistoryPushed = false;
-  let notesSheetHistoryPushed = false;
+  let lastConfirmTrigger = null;
+  let dialogStack = [];
+  let dialogHistoryDepths = new Map();
+  let dialogHistorySeq = 0;
+  let pendingHistoryBackCount = 0;
   let dialInitialized = false;
   let dialDragPointerId = null;
   let dialDragStartX = 0;
@@ -112,6 +120,9 @@
 
   function cacheElements() {
     const ids = [
+      "appShell",
+      "srAnnouncer",
+      "srAssertiveAnnouncer",
       "themeToggle",
       "loadError",
       "loadErrorMessage",
@@ -343,22 +354,83 @@
 
   /* -------------------- Theme & Audio -------------------- */
 
+  function getResolvedIsDark() {
+    const prefersDark =
+      window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    return state.theme === "dark" || (state.theme === "auto" && prefersDark);
+  }
+
+  function updateThemeToggleLabel() {
+    if (!el.themeToggle) return;
+    const isDark = getResolvedIsDark();
+    const label = isDark ? "Switch to light theme" : "Switch to dark theme";
+    el.themeToggle.setAttribute("aria-label", label);
+    el.themeToggle.title = label;
+  }
+
   function applyTheme() {
     if (state.theme === "light" || state.theme === "dark") {
       document.documentElement.setAttribute("data-theme", state.theme);
     } else {
       document.documentElement.removeAttribute("data-theme");
     }
+    updateThemeToggleLabel();
   }
 
   function toggleTheme() {
-    const prefersDark =
-      window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const currentlyDark =
-      state.theme === "dark" || (state.theme === "auto" && prefersDark);
-    state.theme = currentlyDark ? "light" : "dark";
+    state.theme = getResolvedIsDark() ? "light" : "dark";
     applyTheme();
     saveState();
+  }
+
+  function announce(message, { assertive = false } = {}) {
+    if (!message) return;
+    const text = String(message).trim();
+    if (!text) return;
+    const region = assertive ? el.srAssertiveAnnouncer : el.srAnnouncer;
+    if (!region) return;
+    if (assertive) {
+      window.clearTimeout(assertiveAnnounceTimerId);
+      region.textContent = "";
+      assertiveAnnounceTimerId = window.setTimeout(() => {
+        region.textContent = text;
+      }, 20);
+    } else {
+      window.clearTimeout(announceTimerId);
+      region.textContent = "";
+      announceTimerId = window.setTimeout(() => {
+        region.textContent = text;
+      }, 20);
+    }
+  }
+
+  function buildScalerAnnouncementText(limitNote = "") {
+    const grain = getGrainById(state.grainId);
+    if (!grain) return limitNote;
+    const vesselMeta = getVesselMeta(state.vessel);
+    const vesselData = grain.vessels[state.vessel];
+    const cupStandard = getCupStandard(state.cupStandardId);
+    const dryDisplay = formatDryGrainCups(state.cups);
+    const waterCups = state.cups * vesselData.waterRatio;
+    const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
+    const parts = [];
+    if (limitNote) parts.push(limitNote);
+    parts.push(`${dryDisplay.text} of ${grain.name}, ${vesselMeta.label}.`);
+    parts.push(
+      `Water needed: ${waterDisplay.heroValue} ${waterDisplay.heroUnit} (${waterDisplay.secondaryText}).`
+    );
+    if (!isTimerEngaged() && isUnvalidatedRajmaPreset(grain, state.vessel)) {
+      parts.push("Not validated for dried Rajma. Use Open Pot.");
+    }
+    return parts.join(" ");
+  }
+
+  function scheduleScalerAnnouncement(limitNote = "") {
+    window.clearTimeout(scalerAnnounceTimeoutId);
+    const delay = limitNote ? 40 : 220;
+    scalerAnnounceTimeoutId = window.setTimeout(() => {
+      announce(buildScalerAnnouncementText(limitNote));
+    }, delay);
   }
 
   function unlockAudio() {
@@ -1451,17 +1523,109 @@
     return state.favorites.includes(grainId);
   }
 
-  function toggleFavorite(grainId) {
+  function syncFavoriteStarButton(btn, grainName, starred) {
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", String(starred));
+    btn.setAttribute(
+      "aria-label",
+      starred ? `Remove ${grainName} from favorites` : `Add ${grainName} to favorites`
+    );
+    btn.title = starred ? "Remove from favorites" : "Add to favorites";
+  }
+
+  function restoreFavoriteFocusInPicker(prevSection, prevGrainId, prevIndex) {
+    if (!el.grainList || typeof el.grainList.querySelector !== "function") return;
+    const sameExact = prevSection
+      ? el.grainList.querySelector(
+          `button[data-role="grain-fav"][data-section="${prevSection}"][data-grain-id="${prevGrainId}"]`
+        )
+      : null;
+    if (sameExact && typeof sameExact.focus === "function") {
+      sameExact.focus();
+      return;
+    }
+    const anySameGrain = el.grainList.querySelector(
+      `button[data-role="grain-fav"][data-grain-id="${prevGrainId}"]`
+    );
+    if (anySameGrain && typeof anySameGrain.focus === "function") {
+      anySameGrain.focus();
+      return;
+    }
+    const stars =
+      typeof el.grainList.querySelectorAll === "function"
+        ? Array.from(el.grainList.querySelectorAll('button[data-role="grain-fav"]'))
+        : [];
+    if (stars.length > 0) {
+      const targetIdx = Math.max(0, Math.min(stars.length - 1, prevIndex >= 0 ? prevIndex : 0));
+      if (stars[targetIdx] && typeof stars[targetIdx].focus === "function") {
+        stars[targetIdx].focus();
+        return;
+      }
+    }
+    if (el.emptyState && !el.emptyState.hidden && el.resetFiltersBtn) {
+      if (typeof el.resetFiltersBtn.focus === "function") el.resetFiltersBtn.focus();
+      return;
+    }
+    if (el.favoritesFilterBtn && typeof el.favoritesFilterBtn.focus === "function") {
+      el.favoritesFilterBtn.focus();
+    }
+  }
+
+  function toggleFavorite(grainId, sourceEl = null) {
     if (!grainId) return;
-    if (isFavorite(grainId)) {
+    const grain = getGrainById(grainId);
+    const grainName = grain ? grain.name : "variety";
+    const wasStarred = isFavorite(grainId);
+    const nowStarred = !wasStarred;
+
+    if (wasStarred) {
       state.favorites = state.favorites.filter((id) => id !== grainId);
     } else {
       state.favorites = [...state.favorites, grainId];
     }
+
+    const activeEl = sourceEl || (document && document.activeElement);
+    const fromPickerStar = Boolean(
+      activeEl && activeEl.dataset && activeEl.dataset.role === "grain-fav"
+    );
+    const prevSection = fromPickerStar ? activeEl.dataset.section || "" : "";
+    let prevIndex = -1;
+    if (
+      fromPickerStar &&
+      el.grainList &&
+      typeof el.grainList.querySelectorAll === "function"
+    ) {
+      const allStars = Array.from(el.grainList.querySelectorAll('button[data-role="grain-fav"]'));
+      prevIndex = allStars.indexOf(activeEl);
+    }
+
     triggerHaptic("light");
     saveState();
-    renderGrainList();
+
+    const pickerOpen = Boolean(el.grainPickerModal && !el.grainPickerModal.hidden);
+    if (pickerOpen && !state.favoritesOnly && el.grainList && typeof el.grainList.querySelectorAll === "function") {
+      renderFavoritesFilterPill();
+      const matchingStars = el.grainList.querySelectorAll(
+        `button[data-role="grain-fav"][data-grain-id="${grainId}"]`
+      );
+      if (matchingStars.length > 0) {
+        matchingStars.forEach((btn) => syncFavoriteStarButton(btn, grainName, nowStarred));
+      } else {
+        renderGrainList();
+      }
+    } else {
+      renderGrainList();
+      if (fromPickerStar && pickerOpen) {
+        restoreFavoriteFocusInPicker(prevSection, grainId, prevIndex);
+      }
+    }
+
     renderScaler();
+    announce(
+      nowStarred
+        ? `Added ${grainName} to favorites.`
+        : `Removed ${grainName} from favorites.`
+    );
   }
 
   function getFilteredGrains({ ignoreSearch = false } = {}) {
@@ -1683,6 +1847,7 @@
       return;
     }
 
+    const wasHidden = el.cmConfirmBar.hidden;
     const t = state.timer;
     const timerVessel = getVesselMeta(t.vessel || state.vessel);
     const stageLabel = timerVessel ? timerVessel.stageLabels[t.stageIndex] : "current stage";
@@ -1704,13 +1869,31 @@
       if (el.cmSkipBtn) delete el.cmSkipBtn.dataset.confirming;
     }
     el.cmConfirmBar.hidden = false;
+    if (wasHidden && el.cmConfirmCancelBtn && typeof el.cmConfirmCancelBtn.focus === "function") {
+      el.cmConfirmCancelBtn.focus();
+    }
   }
 
-  function clearSkipConfirmation() {
-    if (pendingConfirmAction !== null) {
+  function clearSkipConfirmation({ restoreFocus = false } = {}) {
+    const hadConfirm = pendingConfirmAction !== null;
+    if (hadConfirm) {
       pendingConfirmAction = null;
     }
     renderPendingConfirm();
+    if (
+      hadConfirm &&
+      restoreFocus &&
+      lastConfirmTrigger &&
+      !lastConfirmTrigger.disabled &&
+      !lastConfirmTrigger.hidden &&
+      typeof lastConfirmTrigger.focus === "function"
+    ) {
+      const target = lastConfirmTrigger;
+      lastConfirmTrigger = null;
+      target.focus();
+    } else if (!hadConfirm && restoreFocus) {
+      lastConfirmTrigger = null;
+    }
   }
 
   function dismissAlarm({ startNext = false } = {}) {
@@ -1718,9 +1901,10 @@
     triggerHaptic("light");
     stopAlarmLoop();
     cancelTimerNotification();
-    clearSkipConfirmation();
+    clearSkipConfirmation({ restoreFocus: false });
 
     const t = state.timer;
+    const wasRinging = Boolean(t.alarmRinging);
     t.alarmRinging = false;
 
     if (startNext && t.awaitingNext && t.stageIndex < 2) {
@@ -1745,12 +1929,16 @@
         allowPrompt: !notifPermissionDenied
       });
       renderTimer();
+      announce(`Stage ${nextIndex + 1} started: ${vessel.stageLabels[nextIndex]}.`);
       return;
     }
 
     stopLiveTimerNotification();
     saveState();
     renderTimer();
+    if (wasRinging) {
+      announce("Alarm dismissed.");
+    }
   }
 
   function syncTimerToSelection(force = false) {
@@ -1905,6 +2093,7 @@
     scheduleStageAlarm(t.endTimeMs, grain, vessel, 1, { allowPrompt: true });
     saveState();
     renderTimer();
+    announce(`First whistle confirmed. Stage 2 cook countdown started.`);
   }
 
   function startTimerLoop() {
@@ -1937,7 +2126,7 @@
 
   function handleStageComplete(withAlarm = false) {
     stopTimerLoop();
-    clearSkipConfirmation();
+    clearSkipConfirmation({ restoreFocus: false });
     cancelTimerNotification();
     // Only clear notification 1002 on explicit skip (withAlarm === false); natural completion keeps 1002 intact.
     stopLiveTimerNotification({ clearAlarm: !withAlarm });
@@ -1969,12 +2158,25 @@
     saveState();
     syncWakeLock();
     renderTimer();
+    if (withAlarm) {
+      // When Cooking Mode is open, #cmAlarmBanner (role="alert") already announces assertively.
+      if (!isCookingModeOpen()) {
+        const timerGrain = getGrainById(t.grainId || state.grainId);
+        const timerVessel = getVesselMeta(t.vessel || state.vessel);
+        if (timerGrain && timerVessel) {
+          const copy = getStageCompletionCopy(timerGrain, timerVessel, t.stageIndex);
+          announce(copy.headline, { assertive: true });
+        }
+      }
+    } else {
+      announce("All stages complete.");
+    }
   }
 
   function handleTimerPrimaryAction() {
     unlockAudio();
     triggerHaptic("light");
-    clearSkipConfirmation();
+    clearSkipConfirmation({ restoreFocus: false });
     const t = state.timer;
     const grain = getGrainById(t.grainId || state.grainId);
     if (!grain) return;
@@ -1992,6 +2194,7 @@
       }
       syncTimerToSelection(true);
       renderTimer();
+      announce("Timer reset.");
       return;
     }
 
@@ -2000,6 +2203,12 @@
       return;
     }
 
+    const stageLabel =
+      t.stageIndex === 0 && grain.soakOptional
+        ? "Optional Soak"
+        : vessel.stageLabels[t.stageIndex];
+    let transitionMessage = "";
+
     if (t.running) {
       t.remainingMs = Math.max(0, t.endTimeMs - Date.now());
       t.running = false;
@@ -2007,7 +2216,9 @@
       stopTimerLoop();
       cancelTimerNotification();
       stopLiveTimerNotification();
+      transitionMessage = `Stage ${t.stageIndex + 1} paused: ${stageLabel}.`;
     } else {
+      const isFresh = t.remainingMs <= 0 || t.remainingMs === t.durationMs;
       if (t.remainingMs <= 0) {
         t.durationMs = durations[t.stageIndex];
         t.remainingMs = durations[t.stageIndex];
@@ -2020,24 +2231,29 @@
       scheduleStageAlarm(endTimeMs, grain, vessel, stageIndex, {
         allowPrompt: true
       });
+      transitionMessage = isFresh
+        ? `Stage ${t.stageIndex + 1} started: ${stageLabel}.`
+        : `Stage ${t.stageIndex + 1} resumed: ${stageLabel}.`;
     }
 
     saveState();
     syncWakeLock();
     renderTimer();
+    announce(transitionMessage);
   }
 
-  function jumpToStage(index) {
+  function jumpToStage(index, { silent = false } = {}) {
     triggerHaptic("light");
     const t = state.timer;
     const grain = getGrainById(t.grainId || state.grainId);
     if (!grain) return;
     const vesselId = t.vessel || state.vessel;
+    const vessel = getVesselMeta(vesselId);
     const durations = getStageDurationsMs(grain, vesselId);
 
     stopTimerLoop();
     stopAlarmLoop();
-    clearSkipConfirmation();
+    clearSkipConfirmation({ restoreFocus: false });
     cancelTimerNotification();
     stopLiveTimerNotification();
     t.running = false;
@@ -2056,10 +2272,13 @@
     saveState();
     syncWakeLock();
     renderTimer();
+    if (!silent && vessel && vessel.stageLabels[index]) {
+      announce(`Moved to Stage ${index + 1}: ${vessel.stageLabels[index]}.`);
+    }
   }
 
   function executeSkipStage() {
-    clearSkipConfirmation();
+    clearSkipConfirmation({ restoreFocus: false });
     const t = state.timer;
     const target = t.awaitingNext ? Math.min(2, t.stageIndex + 1) : t.stageIndex + 1;
     if (target <= 2) {
@@ -2067,13 +2286,20 @@
     } else {
       handleStageComplete(false);
     }
+    if (el.cmPrimaryBtn && typeof el.cmPrimaryBtn.focus === "function") {
+      el.cmPrimaryBtn.focus();
+    }
   }
 
   function executeResetTimer() {
-    clearSkipConfirmation();
+    clearSkipConfirmation({ restoreFocus: false });
     triggerHaptic("light");
     syncTimerToSelection(true);
     renderTimer();
+    announce("Timer reset.");
+    if (el.cmPrimaryBtn && typeof el.cmPrimaryBtn.focus === "function") {
+      el.cmPrimaryBtn.focus();
+    }
   }
 
   function handleSkipStage() {
@@ -2089,8 +2315,13 @@
 
     if (isStageMidCountdown()) {
       triggerHaptic("light");
-      pendingConfirmAction = pendingConfirmAction === "skip" ? null : "skip";
-      renderPendingConfirm();
+      if (pendingConfirmAction === "skip") {
+        clearSkipConfirmation({ restoreFocus: true });
+      } else {
+        lastConfirmTrigger = el.cmSkipBtn || document.activeElement;
+        pendingConfirmAction = "skip";
+        renderPendingConfirm();
+      }
       return;
     }
 
@@ -2100,8 +2331,13 @@
   function handleResetTimer() {
     if (isStageMidCountdown()) {
       triggerHaptic("light");
-      pendingConfirmAction = pendingConfirmAction === "reset" ? null : "reset";
-      renderPendingConfirm();
+      if (pendingConfirmAction === "reset") {
+        clearSkipConfirmation({ restoreFocus: true });
+      } else {
+        lastConfirmTrigger = el.cmResetBtn || document.activeElement;
+        pendingConfirmAction = "reset";
+        renderPendingConfirm();
+      }
       return;
     }
 
@@ -2142,14 +2378,218 @@
     }
   }
 
+  /* -------------------- Unified Dialog Manager -------------------- */
+
+  const DIALOG_IDS = [
+    "cookingModeOverlay",
+    "grainPickerModal",
+    "notesSheetModal",
+    "infoModal"
+  ];
+
+  function getModalElement(id) {
+    return el[id] || null;
+  }
+
+  function isModalOpen(id) {
+    const node = getModalElement(id);
+    return Boolean(node && !node.hidden);
+  }
+
+  function setContainerInert(node, isInert) {
+    if (!node) return;
+    if ("inert" in node || isInert) {
+      node.inert = Boolean(isInert);
+    }
+    if (isInert) {
+      node.setAttribute("aria-hidden", "true");
+    } else if (typeof node.removeAttribute === "function") {
+      node.removeAttribute("aria-hidden");
+    }
+  }
+
+  function syncModalLayers() {
+    // Keep dialogStack aligned with actual hidden states in case a test toggled .hidden directly.
+    dialogStack = dialogStack.filter((id) => isModalOpen(id));
+    const topId = dialogStack.length > 0 ? dialogStack[dialogStack.length - 1] : null;
+
+    if (document.body && document.body.classList) {
+      const anyDrawerOpen =
+        isModalOpen("grainPickerModal") || isModalOpen("infoModal") || isModalOpen("notesSheetModal");
+      if (anyDrawerOpen) {
+        document.body.classList.add("drawer-open");
+      } else {
+        document.body.classList.remove("drawer-open");
+      }
+      if (isModalOpen("cookingModeOverlay")) {
+        document.body.classList.add("cooking-mode-open");
+      } else {
+        document.body.classList.remove("cooking-mode-open");
+      }
+    }
+
+    // Never mark #srAnnouncer or #srAssertiveAnnouncer inert or aria-hidden.
+    if (topId) {
+      setContainerInert(el.appShell, true);
+      DIALOG_IDS.forEach((id) => {
+        const node = getModalElement(id);
+        if (!node) return;
+        setContainerInert(node, id !== topId);
+      });
+    } else {
+      setContainerInert(el.appShell, false);
+      DIALOG_IDS.forEach((id) => {
+        const node = getModalElement(id);
+        if (!node) return;
+        setContainerInert(node, false);
+      });
+    }
+  }
+
+  function getFocusableElements(container) {
+    if (!container || typeof container.querySelectorAll !== "function") return [];
+    const selector =
+      'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const raw = Array.from(container.querySelectorAll(selector));
+    return raw.filter((node) => {
+      if (!node || node.disabled || node.hidden) return false;
+      if (typeof node.closest === "function" && node.closest("[hidden]")) return false;
+      if (node.getAttribute && node.getAttribute("aria-hidden") === "true") return false;
+      return true;
+    });
+  }
+
+  function trapDialogFocus(event) {
+    if (!event || event.key !== "Tab") return;
+    let activeContainer = null;
+    if (pendingConfirmAction && isCookingModeOpen() && el.cmConfirmBar && !el.cmConfirmBar.hidden) {
+      activeContainer = el.cmConfirmBar;
+    } else if (dialogStack.length > 0) {
+      activeContainer = getModalElement(dialogStack[dialogStack.length - 1]);
+    }
+    if (!activeContainer) return;
+
+    const focusables = getFocusableElements(activeContainer);
+    if (focusables.length === 0) {
+      if (typeof event.preventDefault === "function") event.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const current = document.activeElement;
+    const inside =
+      typeof activeContainer.contains === "function"
+        ? activeContainer.contains(current)
+        : focusables.includes(current);
+
+    if (!inside) {
+      if (typeof event.preventDefault === "function") event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+      return;
+    }
+    if (event.shiftKey && current === first) {
+      if (typeof event.preventDefault === "function") event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && current === last) {
+      if (typeof event.preventDefault === "function") event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function pushDialogLayer(id) {
+    dialogStack = dialogStack.filter((item) => item !== id);
+    dialogStack.push(id);
+    if (
+      typeof window !== "undefined" &&
+      window.history &&
+      typeof window.history.pushState === "function"
+    ) {
+      try {
+        dialogHistorySeq += 1;
+        const depth = dialogHistorySeq;
+        window.history.pushState({ grainCueDialog: id, grainCueDepth: depth }, "");
+        dialogHistoryDepths.set(id, depth);
+      } catch {
+        dialogHistoryDepths.delete(id);
+      }
+    }
+    syncModalLayers();
+  }
+
+  function popDialogLayer(id, { fromPopstate = false } = {}) {
+    dialogStack = dialogStack.filter((item) => item !== id);
+    syncModalLayers();
+
+    if (!fromPopstate && dialogHistoryDepths.has(id)) {
+      dialogHistoryDepths.delete(id);
+      if (
+        typeof window !== "undefined" &&
+        window.history &&
+        typeof window.history.back === "function"
+      ) {
+        try {
+          window.history.back();
+        } catch {
+          // Ignore history errors in restricted WebViews
+        }
+      }
+    } else if (fromPopstate) {
+      dialogHistoryDepths.delete(id);
+    }
+  }
+
+  function restoreTriggerFocus(triggerEl, fallbackEl = null) {
+    const candidates = [triggerEl, fallbackEl];
+    for (const target of candidates) {
+      if (!target || typeof target.focus !== "function") continue;
+      if (target.disabled || target.hidden) continue;
+      if (typeof target.closest === "function" && target.closest("[hidden]")) continue;
+      target.focus();
+      return;
+    }
+  }
+
+  function handleDialogPopstate(event) {
+    // Sync stack against actual DOM visibility
+    dialogStack = dialogStack.filter((id) => isModalOpen(id));
+    if (dialogStack.length === 0) return;
+
+    const topId = dialogStack[dialogStack.length - 1];
+    const topDepth = dialogHistoryDepths.get(topId) || 0;
+    const nextState = event && event.state;
+
+    // Ignore forward navigation whose history depth is >= the currently open topmost modal.
+    if (nextState && typeof nextState.grainCueDepth === "number" && nextState.grainCueDepth >= topDepth) {
+      return;
+    }
+
+    if (topId === "infoModal") {
+      closeInfoModal({ fromPopstate: true });
+    } else if (topId === "notesSheetModal") {
+      closeNotesSheet({ fromPopstate: true });
+    } else if (topId === "grainPickerModal") {
+      closeGrainPicker({ fromPopstate: true });
+    } else if (topId === "cookingModeOverlay") {
+      if (pendingConfirmAction) {
+        clearSkipConfirmation({ restoreFocus: false });
+      }
+      closeCookingMode({ fromPopstate: true });
+    }
+  }
+
+  function syncDrawerOpenClass() {
+    syncModalLayers();
+  }
+
   /* -------------------- Grain Picker Drawer -------------------- */
 
-  function openGrainPicker() {
-    if (!el.grainPickerModal) return;
+  function openGrainPicker(triggerEl = null) {
+    if (!el.grainPickerModal || isModalOpen("grainPickerModal")) return;
+    lastGrainPickerTrigger = triggerEl || el.openGrainPickerBtn || document.activeElement;
     triggerHaptic("light");
     el.grainPickerModal.hidden = false;
     el.openGrainPickerBtn.setAttribute("aria-expanded", "true");
-    document.body.classList.add("drawer-open");
+    pushDialogLayer("grainPickerModal");
     renderFilterChips();
     renderGrainList();
     // Slight delay lets the sheet render before focusing on desktop
@@ -2161,31 +2601,17 @@
   }
 
   function isNotesSheetOpen() {
-    return Boolean(el.notesSheetModal && !el.notesSheetModal.hidden);
+    return isModalOpen("notesSheetModal");
   }
 
-  function syncDrawerOpenClass() {
-    const anyOpen = Boolean(
-      (el.grainPickerModal && !el.grainPickerModal.hidden) ||
-        (el.infoModal && !el.infoModal.hidden) ||
-        isNotesSheetOpen()
-    );
-    if (document.body && document.body.classList) {
-      if (anyOpen) {
-        document.body.classList.add("drawer-open");
-      } else {
-        document.body.classList.remove("drawer-open");
-      }
-    }
-  }
-
-  function closeGrainPicker({ restoreFocus = true } = {}) {
+  function closeGrainPicker({ fromPopstate = false, restoreFocus = true } = {}) {
     if (!el.grainPickerModal || el.grainPickerModal.hidden) return;
     el.grainPickerModal.hidden = true;
     el.openGrainPickerBtn.setAttribute("aria-expanded", "false");
-    syncDrawerOpenClass();
-    if (restoreFocus && el.openGrainPickerBtn) {
-      el.openGrainPickerBtn.focus();
+    popDialogLayer("grainPickerModal", { fromPopstate });
+    if (restoreFocus) {
+      restoreTriggerFocus(lastGrainPickerTrigger, el.openGrainPickerBtn);
+      lastGrainPickerTrigger = null;
     }
   }
 
@@ -2201,19 +2627,7 @@
     triggerHaptic("light");
     el.notesSheetModal.hidden = false;
     syncNotesSheetExpanded(true);
-    syncDrawerOpenClass();
-    if (
-      typeof window !== "undefined" &&
-      window.history &&
-      typeof window.history.pushState === "function"
-    ) {
-      try {
-        window.history.pushState({ notesSheet: true }, "");
-        notesSheetHistoryPushed = true;
-      } catch {
-        notesSheetHistoryPushed = false;
-      }
-    }
+    pushDialogLayer("notesSheetModal");
     if (el.closeNotesSheetBtn && typeof el.closeNotesSheetBtn.focus === "function") {
       el.closeNotesSheetBtn.focus();
     }
@@ -2223,31 +2637,12 @@
     if (!isNotesSheetOpen()) return;
     el.notesSheetModal.hidden = true;
     syncNotesSheetExpanded(false);
-    syncDrawerOpenClass();
+    popDialogLayer("notesSheetModal", { fromPopstate });
 
-    if (!fromPopstate && notesSheetHistoryPushed) {
-      notesSheetHistoryPushed = false;
-      if (
-        typeof window !== "undefined" &&
-        window.history &&
-        typeof window.history.back === "function"
-      ) {
-        try {
-          window.history.back();
-        } catch {
-          // Ignore history errors in restricted WebViews
-        }
-      }
-    } else if (fromPopstate) {
-      notesSheetHistoryPushed = false;
-    }
-
-    if (
-      restoreFocus &&
-      lastNotesSheetTrigger &&
-      typeof lastNotesSheetTrigger.focus === "function"
-    ) {
-      lastNotesSheetTrigger.focus();
+    if (restoreFocus) {
+      const fallback =
+        el.timerMiniBar && !el.timerMiniBar.hidden ? el.miniBarNotesBtn : el.openNotesSheetBtn;
+      restoreTriggerFocus(lastNotesSheetTrigger, fallback);
       lastNotesSheetTrigger = null;
     }
   }
@@ -2402,18 +2797,18 @@
     triggerHaptic("light");
     el.infoModalTitle.textContent = title;
     el.infoModal.hidden = false;
-    syncDrawerOpenClass();
+    pushDialogLayer("infoModal");
     if (el.closeInfoModalBtn) {
       el.closeInfoModalBtn.focus();
     }
   }
 
-  function closeInfoModal({ restoreFocus = true } = {}) {
+  function closeInfoModal({ fromPopstate = false, restoreFocus = true } = {}) {
     if (!el.infoModal || el.infoModal.hidden) return;
     el.infoModal.hidden = true;
-    syncDrawerOpenClass();
-    if (restoreFocus && lastInfoTrigger && typeof lastInfoTrigger.focus === "function") {
-      lastInfoTrigger.focus();
+    popDialogLayer("infoModal", { fromPopstate });
+    if (restoreFocus) {
+      restoreTriggerFocus(lastInfoTrigger);
       lastInfoTrigger = null;
     }
   }
@@ -2507,21 +2902,9 @@
     lastCookingModeTrigger = triggerEl || el.openCookingModeBtn || document.activeElement;
     triggerHaptic("light");
     el.cookingModeOverlay.hidden = false;
-    document.body.classList.add("cooking-mode-open");
+    pushDialogLayer("cookingModeOverlay");
     updateAdaptiveLayoutModes();
     renderTimer();
-    if (
-      typeof window !== "undefined" &&
-      window.history &&
-      typeof window.history.pushState === "function"
-    ) {
-      try {
-        window.history.pushState({ cookingMode: true }, "");
-        cookingModeHistoryPushed = true;
-      } catch {
-        cookingModeHistoryPushed = false;
-      }
-    }
     if (el.closeCookingModeBtn && typeof el.closeCookingModeBtn.focus === "function") {
       el.closeCookingModeBtn.focus();
     }
@@ -2529,94 +2912,119 @@
 
   function closeCookingMode({ fromPopstate = false, restoreFocus = true } = {}) {
     if (!el.cookingModeOverlay || !isCookingModeOpen()) return;
+    if (pendingConfirmAction) {
+      clearSkipConfirmation({ restoreFocus: false });
+    }
     el.cookingModeOverlay.hidden = true;
-    document.body.classList.remove("cooking-mode-open");
+    popDialogLayer("cookingModeOverlay", { fromPopstate });
     syncCookingLaunchers();
 
-    if (!fromPopstate && cookingModeHistoryPushed) {
-      cookingModeHistoryPushed = false;
-      if (
-        typeof window !== "undefined" &&
-        window.history &&
-        typeof window.history.back === "function"
-      ) {
-        try {
-          window.history.back();
-        } catch {
-          // Ignore history errors in restricted WebViews
-        }
-      }
-    } else if (fromPopstate) {
-      cookingModeHistoryPushed = false;
-    }
-
-    if (
-      restoreFocus &&
-      lastCookingModeTrigger &&
-      typeof lastCookingModeTrigger.focus === "function"
-    ) {
-      lastCookingModeTrigger.focus();
+    if (restoreFocus) {
+      const fallback =
+        el.timerMiniBar && !el.timerMiniBar.hidden ? el.timerMiniOpenBtn : el.openCookingModeBtn;
+      restoreTriggerFocus(lastCookingModeTrigger, fallback);
       lastCookingModeTrigger = null;
     }
   }
 
   /* -------------------- Rendering -------------------- */
 
+  function hasMatchingChildIds(container, attrName, items) {
+    if (!container || !container.children || container.children.length !== items.length) {
+      return false;
+    }
+    for (let i = 0; i < items.length; i += 1) {
+      const child = container.children[i];
+      if (!child || !child.dataset || child.dataset[attrName] !== String(items[i].id)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function renderFilterChips() {
-    // Region chips
-    el.regionFilters.innerHTML = "";
-    state.data.meta.regions.forEach((region) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "chip-btn";
-      btn.textContent = region.label;
-      btn.setAttribute("aria-pressed", String(state.region === region.id));
-      btn.addEventListener("click", () => {
-        triggerHaptic("light");
-        state.region = region.id;
-        saveState();
-        renderFilterChips();
-        renderGrainList();
+    // Region chips (update aria-pressed in place to preserve focus)
+    const regions = state.data.meta.regions;
+    if (hasMatchingChildIds(el.regionFilters, "regionId", regions)) {
+      regions.forEach((region, idx) => {
+        const btn = el.regionFilters.children[idx];
+        btn.setAttribute("aria-pressed", String(state.region === region.id));
       });
-      el.regionFilters.appendChild(btn);
-    });
+    } else {
+      el.regionFilters.innerHTML = "";
+      regions.forEach((region) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip-btn";
+        btn.dataset.regionId = region.id;
+        btn.textContent = region.label;
+        btn.setAttribute("aria-pressed", String(state.region === region.id));
+        btn.addEventListener("click", () => {
+          triggerHaptic("light");
+          state.region = region.id;
+          saveState();
+          renderFilterChips();
+          renderGrainList();
+        });
+        el.regionFilters.appendChild(btn);
+      });
+    }
 
-    // Category chips
-    el.categoryFilters.innerHTML = "";
-    state.data.meta.categories.forEach((category) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "chip-btn";
-      btn.textContent = category.label;
-      btn.setAttribute("aria-pressed", String(state.category === category.id));
-      btn.addEventListener("click", () => {
-        triggerHaptic("light");
-        state.category = category.id;
-        saveState();
-        renderFilterChips();
-        renderGrainList();
+    // Category chips (update aria-pressed in place to preserve focus)
+    const categories = state.data.meta.categories;
+    if (hasMatchingChildIds(el.categoryFilters, "categoryId", categories)) {
+      categories.forEach((category, idx) => {
+        const btn = el.categoryFilters.children[idx];
+        btn.setAttribute("aria-pressed", String(state.category === category.id));
       });
-      el.categoryFilters.appendChild(btn);
-    });
+    } else {
+      el.categoryFilters.innerHTML = "";
+      categories.forEach((category) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip-btn";
+        btn.dataset.categoryId = category.id;
+        btn.textContent = category.label;
+        btn.setAttribute("aria-pressed", String(state.category === category.id));
+        btn.addEventListener("click", () => {
+          triggerHaptic("light");
+          state.category = category.id;
+          saveState();
+          renderFilterChips();
+          renderGrainList();
+        });
+        el.categoryFilters.appendChild(btn);
+      });
+    }
 
-    // Vessel selector (slim horizontal swipeable strip on main screen)
-    el.vesselFilters.innerHTML = "";
-    state.data.meta.vessels.forEach((vessel) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "vessel-btn";
-      btn.textContent = vessel.label;
-      btn.title = vessel.fullLabel;
-      btn.setAttribute("aria-pressed", String(state.vessel === vessel.id));
-      btn.addEventListener("click", () => {
-        triggerHaptic("light");
-        state.vessel = vessel.id;
-        syncTimerToSelection(false);
-        saveState();
-        renderAll();
+    // Vessel selector (slim horizontal swipeable strip; update in place to preserve focus)
+    const vessels = state.data.meta.vessels;
+    if (hasMatchingChildIds(el.vesselFilters, "vesselId", vessels)) {
+      vessels.forEach((vessel, idx) => {
+        const btn = el.vesselFilters.children[idx];
+        btn.setAttribute("aria-pressed", String(state.vessel === vessel.id));
       });
-      el.vesselFilters.appendChild(btn);
-    });
+    } else {
+      el.vesselFilters.innerHTML = "";
+      vessels.forEach((vessel) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "vessel-btn";
+        btn.dataset.vesselId = vessel.id;
+        btn.textContent = vessel.label;
+        btn.title = vessel.fullLabel;
+        btn.setAttribute("aria-pressed", String(state.vessel === vessel.id));
+        btn.addEventListener("click", () => {
+          triggerHaptic("light");
+          state.vessel = vessel.id;
+          syncTimerToSelection(false);
+          saveState();
+          renderAll();
+          scheduleScalerAnnouncement();
+        });
+        el.vesselFilters.appendChild(btn);
+      });
+    }
     ensureVesselStripObservers();
     scrollSelectedVesselIntoView();
   }
@@ -2839,17 +3247,25 @@
     return svg;
   }
 
-  function createGrainOptionElement(grain) {
+  function createGrainOptionElement(grain, section = "all") {
     const starred = isFavorite(grain.id);
     const isSelected = grain.id === state.grainId;
     const card = document.createElement("div");
     card.className = "grain-option";
-    card.setAttribute("role", "option");
-    card.setAttribute("aria-selected", String(isSelected));
+    card.setAttribute("role", "listitem");
+    card.dataset.selected = String(isSelected);
+    card.dataset.grainId = grain.id;
+    card.dataset.section = section;
 
     const selectBtn = document.createElement("button");
     selectBtn.type = "button";
     selectBtn.className = "grain-option-select";
+    selectBtn.dataset.role = "grain-select";
+    selectBtn.dataset.grainId = grain.id;
+    selectBtn.dataset.section = section;
+    if (isSelected) {
+      selectBtn.setAttribute("aria-current", "true");
+    }
 
     const thumb = document.createElement("div");
     thumb.className = "grain-thumb grain-thumb-md";
@@ -2881,6 +3297,7 @@
       saveState();
       renderAll();
       closeGrainPicker();
+      scheduleScalerAnnouncement();
     });
 
     const trailingWrap = document.createElement("div");
@@ -2897,21 +3314,37 @@
     const starBtn = document.createElement("button");
     starBtn.type = "button";
     starBtn.className = "fav-star-btn";
-    starBtn.setAttribute("aria-pressed", String(starred));
-    starBtn.setAttribute(
-      "aria-label",
-      starred ? `Remove ${grain.name} from favorites` : `Add ${grain.name} to favorites`
-    );
-    starBtn.title = starred ? "Remove from favorites" : "Add to favorites";
+    starBtn.dataset.role = "grain-fav";
+    starBtn.dataset.grainId = grain.id;
+    starBtn.dataset.section = section;
+    syncFavoriteStarButton(starBtn, grain.name, starred);
     starBtn.appendChild(createStarSvg(16));
     starBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      toggleFavorite(grain.id);
+      toggleFavorite(grain.id, starBtn);
     });
 
     trailingWrap.appendChild(starBtn);
     card.append(selectBtn, trailingWrap);
     return card;
+  }
+
+  function createGrainGroupSection(headingId, headingText, grains, sectionKey) {
+    const group = document.createElement("div");
+    group.className = "picker-group";
+    const heading = document.createElement("h3");
+    heading.id = headingId;
+    heading.className = "picker-group-label";
+    heading.textContent = headingText;
+    const list = document.createElement("div");
+    list.className = "picker-grain-group-list";
+    list.setAttribute("role", "list");
+    list.setAttribute("aria-labelledby", headingId);
+    grains.forEach((grain) => {
+      list.appendChild(createGrainOptionElement(grain, sectionKey));
+    });
+    group.append(heading, list);
+    return group;
   }
 
   function renderGrainList() {
@@ -2950,26 +3383,26 @@
         .filter(Boolean)
         .slice(0, RECENT_GRAINS_LIMIT);
       if (recentList.length > 0) {
-        const label = document.createElement("div");
-        label.className = "picker-group-label";
-        label.textContent = "Recent";
-        el.grainList.appendChild(label);
-        recentList.forEach((grain) => {
-          el.grainList.appendChild(createGrainOptionElement(grain));
-        });
+        if (typeof el.grainList.removeAttribute === "function") {
+          el.grainList.removeAttribute("role");
+        }
+        el.grainList.appendChild(
+          createGrainGroupSection("pickerRecentHeading", "Recent", recentList, "recent")
+        );
         const divider = document.createElement("div");
         divider.className = "picker-group-divider";
         divider.setAttribute("aria-hidden", "true");
         el.grainList.appendChild(divider);
-        const allLabel = document.createElement("div");
-        allLabel.className = "picker-group-label";
-        allLabel.textContent = "All varieties";
-        el.grainList.appendChild(allLabel);
+        el.grainList.appendChild(
+          createGrainGroupSection("pickerAllHeading", "All varieties", filtered, "all")
+        );
+        return;
       }
     }
 
+    el.grainList.setAttribute("role", "list");
     filtered.forEach((grain) => {
-      el.grainList.appendChild(createGrainOptionElement(grain));
+      el.grainList.appendChild(createGrainOptionElement(grain, "all"));
     });
   }
 
@@ -3068,7 +3501,7 @@
 
   function commitCupValue(
     nextValue,
-    { persist = true, haptic = false, scroll = false, smooth = true } = {}
+    { persist = true, haptic = false, scroll = false, smooth = true, limitNote = "" } = {}
   ) {
     const snapped = Math.max(
       MIN_CUPS,
@@ -3082,6 +3515,7 @@
     updateCupDialSelection();
     if (changed) {
       renderScaler();
+      scheduleScalerAnnouncement(limitNote);
     }
     if (persist && changed) {
       saveState();
@@ -3281,37 +3715,47 @@
     }
     updateCupDialFades();
 
-    el.cupStandardSwitcher.innerHTML = "";
-    state.data.meta.cupStandards.forEach((std) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "segment-btn";
-      btn.title = std.fullLabel;
-      btn.setAttribute("aria-pressed", String(state.cupStandardId === std.id));
-
-      const primary = document.createElement("span");
-      primary.className = "seg-primary";
-      primary.textContent = std.pillLabel || std.label;
-
-      const sub = document.createElement("span");
-      sub.className = "seg-sub";
-      sub.textContent = std.sublabel || "";
-
-      btn.append(primary);
-      if (sub.textContent) {
-        btn.append(sub);
-      }
-
-      btn.addEventListener("click", () => {
-        triggerHaptic("light");
-        state.cupStandardId = std.id;
-        saveState();
-        persistCupStandardToDurableStorage(std.id);
-        renderCupControls();
-        renderScaler();
+    const cupStandards = state.data.meta.cupStandards;
+    if (hasMatchingChildIds(el.cupStandardSwitcher, "cupStandardId", cupStandards)) {
+      cupStandards.forEach((std, idx) => {
+        const btn = el.cupStandardSwitcher.children[idx];
+        btn.setAttribute("aria-pressed", String(state.cupStandardId === std.id));
       });
-      el.cupStandardSwitcher.appendChild(btn);
-    });
+    } else {
+      el.cupStandardSwitcher.innerHTML = "";
+      cupStandards.forEach((std) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "segment-btn";
+        btn.dataset.cupStandardId = std.id;
+        btn.title = std.fullLabel;
+        btn.setAttribute("aria-pressed", String(state.cupStandardId === std.id));
+
+        const primary = document.createElement("span");
+        primary.className = "seg-primary";
+        primary.textContent = std.pillLabel || std.label;
+
+        const sub = document.createElement("span");
+        sub.className = "seg-sub";
+        sub.textContent = std.sublabel || "";
+
+        btn.append(primary);
+        if (sub.textContent) {
+          btn.append(sub);
+        }
+
+        btn.addEventListener("click", () => {
+          triggerHaptic("light");
+          state.cupStandardId = std.id;
+          saveState();
+          persistCupStandardToDurableStorage(std.id);
+          renderCupControls();
+          renderScaler();
+          scheduleScalerAnnouncement();
+        });
+        el.cupStandardSwitcher.appendChild(btn);
+      });
+    }
   }
 
   function computeWaterJarFillRatio(waterCups) {
@@ -3898,9 +4342,18 @@
       toggleTheme();
     });
 
-    el.openGrainPickerBtn.addEventListener("click", openGrainPicker);
+    el.openGrainPickerBtn.addEventListener("click", () => openGrainPicker(el.openGrainPickerBtn));
     el.closeGrainPickerBtn.addEventListener("click", () => closeGrainPicker());
     el.grainPickerBackdrop.addEventListener("click", () => closeGrainPicker());
+
+    if (window.matchMedia) {
+      const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
+      if (darkMedia && typeof darkMedia.addEventListener === "function") {
+        darkMedia.addEventListener("change", () => {
+          if (state.theme === "auto") updateThemeToggleLabel();
+        });
+      }
+    }
 
     if (el.closeInfoModalBtn) {
       el.closeInfoModalBtn.addEventListener("click", () => closeInfoModal());
@@ -3937,28 +4390,30 @@
     });
 
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        trapDialogFocus(e);
+        return;
+      }
       if (e.key !== "Escape") return;
-      if (el.infoModal && !el.infoModal.hidden) {
+      dialogStack = dialogStack.filter((id) => isModalOpen(id));
+      const topId = dialogStack.length > 0 ? dialogStack[dialogStack.length - 1] : null;
+      if (pendingConfirmAction && topId === "cookingModeOverlay") {
+        clearSkipConfirmation({ restoreFocus: true });
+      } else if (topId === "infoModal") {
         closeInfoModal();
-      } else if (isNotesSheetOpen()) {
+      } else if (topId === "notesSheetModal") {
         closeNotesSheet();
-      } else if (el.grainPickerModal && !el.grainPickerModal.hidden) {
+      } else if (topId === "grainPickerModal") {
         closeGrainPicker();
       } else if (pendingConfirmAction) {
-        clearSkipConfirmation();
-      } else if (isCookingModeOpen()) {
+        clearSkipConfirmation({ restoreFocus: true });
+      } else if (topId === "cookingModeOverlay") {
         closeCookingMode();
       }
     });
 
     if (typeof window.addEventListener === "function") {
-      window.addEventListener("popstate", () => {
-        if (isNotesSheetOpen()) {
-          closeNotesSheet({ fromPopstate: true });
-        } else if (isCookingModeOpen()) {
-          closeCookingMode({ fromPopstate: true });
-        }
-      });
+      window.addEventListener("popstate", handleDialogPopstate);
     }
 
     el.favoritesFilterBtn.addEventListener("click", () => {
@@ -3969,7 +4424,7 @@
     });
 
     el.selectedFavBtn.addEventListener("click", () => {
-      toggleFavorite(state.grainId);
+      toggleFavorite(state.grainId, el.selectedFavBtn);
     });
 
     el.resetFiltersBtn.addEventListener("click", () => {
@@ -3982,19 +4437,52 @@
       saveState();
       renderFilterChips();
       renderGrainList();
+      if (el.grainSearchInput && typeof el.grainSearchInput.focus === "function") {
+        el.grainSearchInput.focus();
+      }
     });
 
     el.cupMinusBtn.addEventListener("click", () => {
       const next = Math.max(MIN_CUPS, Math.round((state.cups - CUP_STEP) / CUP_STEP) * CUP_STEP);
       if (next < state.cups - 1e-6) {
-        commitCupValue(next, { persist: true, haptic: true, scroll: true, smooth: true });
+        const hitMin = next <= MIN_CUPS + 1e-6;
+        commitCupValue(next, {
+          persist: true,
+          haptic: true,
+          scroll: true,
+          smooth: true,
+          limitNote: hitMin ? "Minimum ½ cup reached." : ""
+        });
+        if (
+          hitMin &&
+          document.activeElement === el.cupMinusBtn &&
+          el.cupPlusBtn &&
+          typeof el.cupPlusBtn.focus === "function"
+        ) {
+          el.cupPlusBtn.focus();
+        }
       }
     });
 
     el.cupPlusBtn.addEventListener("click", () => {
       const next = Math.min(MAX_CUPS, Math.round((state.cups + CUP_STEP) / CUP_STEP) * CUP_STEP);
       if (next > state.cups + 1e-6) {
-        commitCupValue(next, { persist: true, haptic: true, scroll: true, smooth: true });
+        const hitMax = next >= MAX_CUPS - 1e-6;
+        commitCupValue(next, {
+          persist: true,
+          haptic: true,
+          scroll: true,
+          smooth: true,
+          limitNote: hitMax ? "Maximum 8 cups reached." : ""
+        });
+        if (
+          hitMax &&
+          document.activeElement === el.cupPlusBtn &&
+          el.cupMinusBtn &&
+          typeof el.cupMinusBtn.focus === "function"
+        ) {
+          el.cupMinusBtn.focus();
+        }
       }
     });
 
@@ -4020,6 +4508,10 @@
       noteStatusTimeoutId = window.setTimeout(() => {
         el.personalNoteStatus.textContent = NOTE_HELPER_TEXT;
       }, 1200);
+      window.clearTimeout(noteAnnounceTimeoutId);
+      noteAnnounceTimeoutId = window.setTimeout(() => {
+        announce(hasContent ? "Cooking note saved." : "Cooking note cleared.");
+      }, 600);
     });
 
     const handleWakeLockToggle = () => {
@@ -4123,7 +4615,7 @@
 
     const handleConfirmCancel = () => {
       triggerHaptic("light");
-      clearSkipConfirmation();
+      clearSkipConfirmation({ restoreFocus: true });
     };
     if (el.cmConfirmCancelBtn) {
       el.cmConfirmCancelBtn.addEventListener("click", handleConfirmCancel);
@@ -4136,7 +4628,7 @@
       } else if (action === "reset") {
         executeResetTimer();
       } else {
-        clearSkipConfirmation();
+        clearSkipConfirmation({ restoreFocus: true });
       }
     };
     if (el.cmConfirmProceedBtn) {
@@ -4154,6 +4646,14 @@
         syncTimerToSelection(false);
         saveState();
         renderAll();
+        scheduleScalerAnnouncement();
+        if (
+          el.openCookingModeBtn &&
+          !el.openCookingModeBtn.disabled &&
+          typeof el.openCookingModeBtn.focus === "function"
+        ) {
+          el.openCookingModeBtn.focus();
+        }
       });
     }
     if (el.openCookingModeBtn) {
@@ -4165,11 +4665,6 @@
       el.timerMiniOpenBtn.addEventListener("click", (event) => {
         if (event && typeof event.stopPropagation === "function") event.stopPropagation();
         openCookingMode(el.timerMiniOpenBtn);
-      });
-    }
-    if (el.timerMiniBar) {
-      el.timerMiniBar.addEventListener("click", () => {
-        openCookingMode(el.timerMiniOpenBtn || el.timerMiniBar);
       });
     }
     if (el.closeCookingModeBtn) {

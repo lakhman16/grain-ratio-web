@@ -15,7 +15,7 @@
 
   --text: #18221c;
   --text-muted: #4d5e53;
-  --text-soft: #6c7d72;
+  --text-soft: #5d6e63;
 
   --accent: #2e6f40;
   --accent-hover: #255a34;
@@ -72,7 +72,7 @@
 
     --text: #edf2ee;
     --text-muted: #a9b8ad;
-    --text-soft: #7e9083;
+    --text-soft: #889a8d;
 
     --accent: #6bbf82;
     --accent-hover: #7ecd94;
@@ -121,7 +121,7 @@
 
   --text: #edf2ee;
   --text-muted: #a9b8ad;
-  --text-soft: #7e9083;
+  --text-soft: #889a8d;
 
   --accent: #6bbf82;
   --accent-hover: #7ecd94;
@@ -312,8 +312,8 @@ body.mini-bar-visible .app-shell {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -445,8 +445,8 @@ body.mini-bar-visible .app-shell {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border-radius: 50%;
   border: none;
@@ -464,12 +464,12 @@ body.mini-bar-visible .app-shell {
 .info-btn::after {
   content: "";
   position: absolute;
-  inset: -7px;
+  inset: -6px;
 }
 
 .info-btn-xs {
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
 }
 
 .info-btn:hover,
@@ -597,9 +597,16 @@ body.mini-bar-visible .app-shell {
 }
 
 .fav-star-btn-inline {
-  width: 28px;
-  height: 28px;
-  margin-top: -3px;
+  position: relative;
+  width: 32px;
+  height: 32px;
+  margin-top: -5px;
+}
+
+.fav-star-btn-inline::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }
 
 .btn-change {
@@ -660,8 +667,8 @@ body.mini-bar-visible .app-shell {
 
 .vessel-btn {
   flex: 1 0 auto;
-  min-height: 34px;
-  padding: 6px 11px;
+  min-height: 38px;
+  padding: 7px 11px;
   border-radius: var(--radius-pill);
   border: 1px solid transparent;
   background: var(--surface-inset);
@@ -737,9 +744,9 @@ body.mini-bar-visible .app-shell {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  min-width: 42px;
-  min-height: 42px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
   height: auto;
   border-radius: var(--radius-md);
   border: 1px solid transparent;
@@ -774,7 +781,7 @@ body.mini-bar-visible .app-shell {
   display: flex;
   flex: 1;
   min-width: 0;
-  min-height: 42px;
+  min-height: 46px;
   height: auto;
   border-radius: var(--radius-md);
   background: var(--surface-inset);
@@ -848,7 +855,7 @@ body.mini-bar-visible .app-shell {
 .cup-dial-pill {
   flex: 0 0 auto;
   min-width: var(--dial-pill-w);
-  min-height: 36px;
+  min-height: 40px;
   height: auto;
   padding: 6px 6px;
   border-radius: var(--radius-sm);
@@ -904,7 +911,7 @@ body.mini-bar-visible .app-shell {
   justify-content: center;
   gap: 1px;
   min-width: 0;
-  min-height: 42px;
+  min-height: 44px;
   padding: 5px 4px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -2046,7 +2053,6 @@ body.mini-bar-visible .app-shell {
   border: 1px solid var(--border-strong);
   border-bottom: none;
   box-shadow: 0 -4px 18px rgba(24, 34, 28, 0.08);
-  cursor: pointer;
   animation: mini-bar-in 180ms cubic-bezier(0.2, 0.85, 0.25, 1);
 }
 
@@ -2080,8 +2086,8 @@ body.mini-bar-visible .app-shell {
 }
 
 .timer-mini-notes-btn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: var(--surface-inset);
@@ -2155,8 +2161,9 @@ body.mini-bar-visible .app-shell {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 36px;
-  padding: 6px 14px;
+  min-height: 44px;
+  min-width: 68px;
+  padding: 6px 16px;
   border-radius: var(--radius-pill);
   border: 1px solid transparent;
   background: var(--accent);
@@ -2262,7 +2269,7 @@ body.mini-bar-visible .app-shell {
 }
 
 .cm-toggle-btn {
-  min-height: 40px;
+  min-height: 44px;
   padding: 7px 14px;
   font-size: 0.82rem;
 }
@@ -2438,8 +2445,8 @@ body.mini-bar-visible .app-shell {
 }
 
 .picker-close-btn {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-pill);
   background: var(--surface-inset);
 }
@@ -2507,8 +2514,8 @@ body.mini-bar-visible .app-shell {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 31px;
-  padding: 4px 11px;
+  min-height: 40px;
+  padding: 6px 12px;
   border-radius: var(--radius-pill);
   border: 1px solid transparent;
   background: var(--surface-inset);
@@ -2551,13 +2558,16 @@ body.mini-bar-visible .app-shell {
   -webkit-overflow-scrolling: touch;
 }
 
-.picker-grain-list {
+.picker-grain-list,
+.picker-group,
+.picker-grain-group-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .picker-group-label {
+  margin: 0;
   font-size: 0.68rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -2586,6 +2596,7 @@ body.mini-bar-visible .app-shell {
   background: var(--surface-inset);
 }
 
+.grain-option[data-selected="true"],
 .grain-option[aria-selected="true"] {
   border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
   background: var(--accent-soft);
@@ -2645,7 +2656,7 @@ body.mini-bar-visible .app-shell {
 }
 
 .grain-option .fav-star-btn {
-  width: 38px;
+  width: 44px;
   height: 48px;
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
 }
@@ -2766,6 +2777,18 @@ body.mini-bar-visible .app-shell {
 /* Utility */
 [hidden] {
   display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Tablet & Desktop enhancements */
@@ -2950,6 +2973,7 @@ body.mini-bar-visible .app-shell {
 
   .step-btn {
     width: 36px;
+    min-width: 36px;
   }
 
   .readout-body {
