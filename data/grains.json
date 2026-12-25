@@ -77,7 +77,7 @@
           "Follow your model manual for when timing starts. Whistle counts are estimates, not a doneness test or universal pressure signal.",
           "Turn off heat and let pressure drop completely. A timer reaching 00:00 does not confirm depressurization."
         ],
-        "safetyNote": "Before cooking, check your model manual for minimum liquid, fill limit for expanding/foaming foods, and approved release method. The scaled amount is not a cooker capacity check. Whistle counts are estimates, not a doneness test or universal pressure signal."
+        "safetyNote": "Before cooking, check your model manual for vent/weight care, minimum liquid, fill limit for expanding/foaming foods, and approved release method. The scaled amount is not a cooker capacity check. Whistle counts are estimates, not a doneness test or universal pressure signal."
       },
       {
         "id": "rice_cooker",
@@ -124,7 +124,8 @@
           "Rinse well and soak, then drain before adding fresh cooking water.",
           "Bring to a gentle boil, reduce to lowest simmer, and cover with a tight lid.",
           "Turn off heat and keep covered so remaining steam finishes the texture."
-        ]
+        ],
+        "safetyNote": "Bring to a gentle boil, reduce to a low simmer, and keep covered to limit evaporation; check water near the end if needed. Follow grain-specific soaking and boiling preparation."
       }
     ]
   },
