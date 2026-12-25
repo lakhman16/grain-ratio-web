@@ -225,6 +225,13 @@
         </div>
       </section>
 
+      <div id="preCookSafetyCard" class="pre-cook-safety-card" role="note" aria-live="polite" hidden>
+        <p id="preCookSafetyText" class="pre-cook-safety-text"></p>
+        <button id="switchToOpenPotBtn" class="btn btn-secondary btn-sm pre-cook-safety-action" type="button" hidden>
+          Use Open Pot guidance
+        </button>
+      </div>
+
       <button id="openCookingModeBtn" class="btn btn-primary start-cooking-cta" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
         <span id="openCookingModeLabel">Start Cooking</span>
       </button>
@@ -488,6 +495,7 @@
         <p class="note-line"><strong>Soak:</strong> <span id="soakNoteText">—</span></p>
         <p class="note-line"><strong id="vesselTipLabel">Method tip:</strong> <span id="vesselTipText">—</span></p>
         <p class="note-line note-texture"><strong>Texture:</strong> <span id="textureNoteText">—</span></p>
+        <p id="safetyNoteLine" class="note-line note-safety" hidden><strong>Safety:</strong> <span id="safetyNoteText"></span></p>
         <p id="selectedGrainSubtitle" class="note-subtitle"></p>
 
         <div class="personal-note-block">
