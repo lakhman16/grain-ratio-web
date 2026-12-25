@@ -174,5 +174,7 @@ test("IzzyOnDroid metadata, license, and release workflow files are valid", () =
   assert.match(workflow, /KEY_PASSWORD/);
   assert.match(workflow, /assembleRelease/);
   assert.match(workflow, /GrainCue-\$\{GITHUB_REF_NAME\}\.apk/);
+  assert.match(workflow, /APP_VERSION_CODE/);
+  assert.match(workflow, /sha256sum/);
   assert.match(workflow, /softprops\/action-gh-release@v2/);
 });

@@ -1,6 +1,6 @@
 {
   "name": "grain-ratio-web",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Offline country-specific rice, dal, and legume water-ratio scaler and multi-stage timer.",
   "scripts": {
