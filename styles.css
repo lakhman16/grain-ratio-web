@@ -3275,6 +3275,79 @@ body.a11y-layout .notes-dock-right {
   grid-template-columns: 1fr;
 }
 
+/* ==========================================================================
+   Compact / Normal-Mode Tall-Viewport Polish
+   Eliminates dead vertical voids below Cooking Mode controls and offline
+   footer at smallest Android Font/Display settings without enlarging text
+   or altering the accessibility layout flow.
+   ========================================================================== */
+
+body:not(.a11y-layout) .app-main {
+  flex: 1 0 auto;
+}
+
+body:not(.a11y-layout) .bottom-dock {
+  margin-top: auto;
+}
+
+body:not(.a11y-layout) .mindful-quote-banner {
+  margin: auto 0;
+}
+
+.cooking-mode-overlay:not(.cm-a11y-mode) .cm-timer-center {
+  flex: 1 0 auto;
+  justify-content: center;
+  gap: clamp(12px, 2svh, 24px);
+  padding: clamp(10px, 2svh, 22px) 0;
+}
+
+.cooking-mode-overlay:not(.cm-a11y-mode) .cm-bottom-controls {
+  margin-top: auto;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-timer-center {
+  flex: 0 1 auto;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-bottom-controls {
+  margin-top: 0;
+}
+
+.alarm-banner-btn,
+.alarm-banner-dismiss-btn {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+@media (min-height: 880px) {
+  body:not(.a11y-layout) .app-main {
+    gap: clamp(14px, 2svh, 22px);
+    padding-bottom: clamp(14px, 2svh, 22px);
+  }
+
+  body:not(.a11y-layout) .selector-bar {
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  body:not(.a11y-layout) .scaler-section {
+    gap: 15px;
+    padding: 16px;
+  }
+
+  body:not(.a11y-layout) .controls-bar {
+    gap: 12px;
+  }
+
+  body:not(.a11y-layout) .readout-half {
+    padding: 13px 14px 12px;
+  }
+
+  body:not(.a11y-layout) .start-cooking-cta {
+    min-height: 50px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .jar-fill-rect,
   .jar-surface-line,
