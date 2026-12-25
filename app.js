@@ -104,6 +104,9 @@
   let lastDialScrollWidth = 0;
   let vesselStripBound = false;
   let vesselResizeObserver = null;
+  let layoutResizeObserver = null;
+  let layoutUpdateRafId = null;
+  let lastRootFontPx = 0;
 
   const el = {};
 
@@ -2433,6 +2436,7 @@
     triggerHaptic("light");
     el.cookingModeOverlay.hidden = false;
     document.body.classList.add("cooking-mode-open");
+    updateAdaptiveLayoutModes();
     renderTimer();
     if (
       typeof window !== "undefined" &&
@@ -2591,20 +2595,121 @@
   }
 
   function ensureVesselStripObservers() {
-    if (!el.vesselFilters || vesselStripBound) return;
-    vesselStripBound = true;
-    el.vesselFilters.addEventListener(
-      "scroll",
-      () => {
-        updateVesselStripFades();
-      },
-      { passive: true }
-    );
-    if (typeof ResizeObserver === "function") {
-      vesselResizeObserver = new ResizeObserver(() => {
-        scrollSelectedVesselIntoView();
+    if (!el.vesselFilters) return;
+    if (!vesselStripBound) {
+      vesselStripBound = true;
+      el.vesselFilters.addEventListener(
+        "scroll",
+        () => {
+          updateVesselStripFades();
+        },
+        { passive: true }
+      );
+      if (typeof ResizeObserver === "function") {
+        vesselResizeObserver = new ResizeObserver(() => {
+          scrollSelectedVesselIntoView();
+          scheduleAdaptiveLayoutUpdate();
+        });
+        vesselResizeObserver.observe(el.vesselFilters);
+      }
+    }
+    if (vesselResizeObserver) {
+      const buttons = el.vesselFilters.querySelectorAll(".vessel-btn");
+      for (let i = 0; i < buttons.length; i += 1) {
+        vesselResizeObserver.observe(buttons[i]);
+      }
+    }
+  }
+
+  function getRootFontSizePx() {
+    if (typeof window === "undefined" || typeof window.getComputedStyle !== "function") {
+      return 16;
+    }
+    const root = document.documentElement;
+    if (!root) return 16;
+    const raw = window.getComputedStyle(root).fontSize;
+    const parsed = parseFloat(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 16;
+  }
+
+  function updateAdaptiveLayoutModes() {
+    const rootPx = getRootFontSizePx();
+    const fontChanged = Math.abs(rootPx - lastRootFontPx) > 0.25;
+    lastRootFontPx = rootPx;
+
+    // Main screen mode: based strictly on container width / root font size (zero oscillation).
+    if (document.body && document.body.classList && typeof document.body.classList.toggle === "function") {
+      const scalerW =
+        (el.scalerSection && el.scalerSection.clientWidth > 0 ? el.scalerSection.clientWidth : 0) ||
+        (typeof window !== "undefined" && window.innerWidth ? window.innerWidth - 28 : 360);
+      const readoutHalfEm = ((scalerW - 28) / 2) / rootPx;
+      const needsMainA11y = readoutHalfEm < 7.8;
+      document.body.classList.toggle("a11y-layout", needsMainA11y);
+    }
+
+    // Re-reveal active vessel / cup when root font size changes (even if container width is unchanged).
+    if (fontChanged) {
+      scrollSelectedVesselIntoView();
+      if (dialInitialized && el.cupDial && el.cupDial.clientWidth > 0) {
+        scrollCupDialTo(state.cups, { smooth: false });
+      }
+    }
+
+    // Cooking Mode: based on ring inner chord vs scaled readout & 3-column stage width.
+    if (
+      el.cookingModeOverlay &&
+      !el.cookingModeOverlay.hidden &&
+      el.cookingModeOverlay.classList &&
+      typeof el.cookingModeOverlay.classList.toggle === "function"
+    ) {
+      const shellW =
+        el.cookingModeOverlay.clientWidth > 0
+          ? el.cookingModeOverlay.clientWidth
+          : typeof window !== "undefined" && window.innerWidth
+            ? window.innerWidth
+            : 360;
+      const vh = typeof window !== "undefined" && window.innerHeight ? window.innerHeight : 740;
+      const ringDia = vh <= 700 ? Math.min(210, shellW * 0.6) : Math.min(286, shellW * 0.72);
+      const innerChordPx = ringDia * 0.64;
+      const ringNeededPx = 9.4 * rootPx;
+      const needsLinearTimer = innerChordPx < ringNeededPx;
+
+      const stageColW = (Math.min(shellW, 560) - 52) / 3;
+      const needsStackedStages = stageColW / rootPx < 5.8;
+
+      el.cookingModeOverlay.classList.toggle("cm-a11y-mode", needsLinearTimer);
+      el.cookingModeOverlay.classList.toggle("cm-stages-stacked", needsStackedStages);
+    }
+  }
+
+  function scheduleAdaptiveLayoutUpdate() {
+    if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+      updateAdaptiveLayoutModes();
+      return;
+    }
+    if (layoutUpdateRafId !== null) return;
+    layoutUpdateRafId = window.requestAnimationFrame(() => {
+      layoutUpdateRafId = null;
+      updateAdaptiveLayoutModes();
+    });
+  }
+
+  function initAdaptiveLayoutObservers() {
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("resize", scheduleAdaptiveLayoutUpdate, { passive: true });
+    }
+    if (typeof ResizeObserver === "function" && !layoutResizeObserver) {
+      layoutResizeObserver = new ResizeObserver(() => {
+        scheduleAdaptiveLayoutUpdate();
       });
-      vesselResizeObserver.observe(el.vesselFilters);
+      if (document.documentElement) layoutResizeObserver.observe(document.documentElement);
+      if (el.scalerSection) layoutResizeObserver.observe(el.scalerSection);
+      if (el.cookingModeOverlay) layoutResizeObserver.observe(el.cookingModeOverlay);
+    }
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
+      document.fonts.ready.then(() => {
+        scheduleAdaptiveLayoutUpdate();
+      });
     }
   }
 
@@ -3076,6 +3181,9 @@
         updateCupDialFades();
       });
       dialResizeObserver.observe(el.cupDial);
+      if (el.cupDial.children && el.cupDial.children.length > 0) {
+        dialResizeObserver.observe(el.cupDial.children[0]);
+      }
     }
   }
 
@@ -3566,6 +3674,16 @@
       el.cmProgressRingFill.style.strokeDashoffset = String(dashOffset);
       el.cmProgressRingFill.dataset.complete = String(isCompleteState);
       el.cmProgressRingFill.dataset.alarm = String(Boolean(t.alarmRinging));
+      const ringWrap =
+        typeof el.cmProgressRingFill.closest === "function"
+          ? el.cmProgressRingFill.closest(".cm-ring-wrap")
+          : null;
+      if (ringWrap) {
+        const pct = Math.max(0, Math.min(100, (t.allDone || t.awaitingNext ? 1 : ratio) * 100));
+        ringWrap.style.setProperty("--cm-progress", `${pct.toFixed(1)}%`);
+        ringWrap.dataset.complete = String(isCompleteState);
+        ringWrap.dataset.alarm = String(Boolean(t.alarmRinging));
+      }
     }
     if (el.cmActiveStageLabel) {
       el.cmActiveStageLabel.dataset.complete = String(isCompleteState);
@@ -4065,6 +4183,8 @@
         });
       }
       renderAll();
+      initAdaptiveLayoutObservers();
+      updateAdaptiveLayoutModes();
     } catch (err) {
       el.loadError.hidden = false;
       el.selectorCard.hidden = true;

@@ -240,11 +240,11 @@ body.mini-bar-visible .app-shell {
 }
 
 .app-main {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  padding-bottom: 10px;
+  gap: clamp(10px, 1.4svh, 16px);
+  padding-bottom: clamp(10px, 1.4svh, 16px);
 }
 
 /* Header */
@@ -628,6 +628,7 @@ body.mini-bar-visible .app-shell {
 
 /* Slim horizontal swipeable vessel pill bar (single row at all phone widths) */
 .vessel-strip {
+  position: relative;
   display: flex;
   flex-wrap: nowrap;
   gap: 6px;
@@ -737,7 +738,9 @@ body.mini-bar-visible .app-shell {
   align-items: center;
   justify-content: center;
   width: 42px;
-  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  height: auto;
   border-radius: var(--radius-md);
   border: 1px solid transparent;
   background: var(--surface-inset);
@@ -768,9 +771,11 @@ body.mini-bar-visible .app-shell {
   --dial-pad-x: 4px;
   --dial-fade-w: 24px;
   position: relative;
+  display: flex;
   flex: 1;
   min-width: 0;
-  height: 42px;
+  min-height: 42px;
+  height: auto;
   border-radius: var(--radius-md);
   background: var(--surface-inset);
   overflow: hidden;
@@ -819,10 +824,12 @@ body.mini-bar-visible .app-shell {
 
 .cup-dial {
   position: relative;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--dial-gap);
-  height: 100%;
+  height: auto;
   padding: 3px var(--dial-pad-x);
   overflow-x: auto;
   overflow-y: hidden;
@@ -839,10 +846,11 @@ body.mini-bar-visible .app-shell {
 }
 
 .cup-dial-pill {
-  flex: 0 0 var(--dial-pill-w);
+  flex: 0 0 auto;
   min-width: var(--dial-pill-w);
-  height: 36px;
-  padding: 0 4px;
+  min-height: 36px;
+  height: auto;
+  padding: 6px 6px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
@@ -850,7 +858,7 @@ body.mini-bar-visible .app-shell {
   font-size: 0.88rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  line-height: 1.1;
   scroll-margin-inline: calc(var(--dial-fade-w) + var(--dial-pad-x));
   white-space: nowrap;
   flex-shrink: 0;
@@ -1264,8 +1272,8 @@ body.mini-bar-visible .app-shell {
 
 /* Subtle mindful cooking & hunger awareness quote banner */
 .mindful-quote-banner {
-  margin: auto 0;
-  padding: 4px 14px 4px;
+  margin: 0;
+  padding: 2px 14px 2px;
   text-align: center;
   font-size: 0.74rem;
   line-height: 1.4;
@@ -1300,7 +1308,7 @@ body.mini-bar-visible .app-shell {
 .bottom-dock {
   position: static;
   z-index: 90;
-  margin-top: auto;
+  margin-top: 0;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -2277,13 +2285,13 @@ body.mini-bar-visible .app-shell {
 }
 
 .cm-timer-center {
-  flex: 1 0 auto;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: clamp(10px, 1.8svh, 20px);
-  padding: 6px 0;
+  padding: clamp(10px, 2.2svh, 26px) 0;
 }
 
 .cm-ring-wrap {
@@ -3010,6 +3018,263 @@ body.mini-bar-visible .app-shell {
   }
 }
 
+/* ==========================================================================
+   Two-Mode Accessibility Layout
+   Activated dynamically by app.js when container-width-to-font-size ratio
+   indicates enlarged Android Font size or reduced Display size width.
+   Uses identical design tokens, colors, and controls.
+   ========================================================================== */
+
+body.a11y-layout .icon-btn,
+body.a11y-layout .fav-star-btn-inline,
+body.a11y-layout .btn-change,
+body.a11y-layout .vessel-btn,
+body.a11y-layout .step-btn,
+body.a11y-layout .cup-dial-pill,
+body.a11y-layout .segment-btn,
+body.a11y-layout .icon-pill-btn,
+body.a11y-layout .start-cooking-cta {
+  min-height: 44px;
+}
+
+body.a11y-layout .icon-btn,
+body.a11y-layout .fav-star-btn-inline,
+body.a11y-layout .step-btn {
+  min-width: 44px;
+}
+
+body.a11y-layout .vessel-btn {
+  max-width: calc(100% - 4px);
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+}
+
+body.a11y-layout .active-grain-row {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.a11y-layout .active-grain-main {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+body.a11y-layout .btn-change {
+  align-self: flex-end;
+  margin-left: 0;
+  max-width: 100%;
+}
+
+body.a11y-layout .segmented-control {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+body.a11y-layout .segment-btn {
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 8px 12px;
+  text-align: left;
+  gap: 8px;
+}
+
+body.a11y-layout .readout-panel {
+  grid-template-columns: 1fr;
+}
+
+body.a11y-layout .readout-half {
+  padding: 12px 14px;
+}
+
+body.a11y-layout .readout-half-water {
+  border-right: none;
+  border-bottom: 1px solid var(--border);
+}
+
+body.a11y-layout .readout-body {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+body.a11y-layout .ratio-visual-svg {
+  align-self: center;
+}
+
+body.a11y-layout .notes-dock-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+body.a11y-layout .notes-dock-right {
+  width: 100%;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Cooking Mode: stacked vertical stage tracker when 3 narrow columns cannot fit cleanly */
+.cooking-mode-overlay.cm-stages-stacked .cm-stage-stepper {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.cooking-mode-overlay.cm-stages-stacked .stage-tab {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  padding: 8px 12px;
+  border-top: none;
+  border-left: 4px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.cooking-mode-overlay.cm-stages-stacked .stage-tab[data-status="active"] {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cooking-mode-overlay.cm-stages-stacked .stage-tab[data-status="completed"] {
+  border-left-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+
+.cooking-mode-overlay.cm-stages-stacked .stage-tab-step {
+  font-size: 0.72rem;
+}
+
+.cooking-mode-overlay.cm-stages-stacked .stage-tab-name {
+  font-size: 0.9rem;
+  flex: 1 1 auto;
+}
+
+.cooking-mode-overlay.cm-stages-stacked .stage-tab-time {
+  font-size: 0.8rem;
+  margin-left: auto;
+}
+
+/* Cooking Mode: accessible linear-progress mode (countdown outside ring) */
+.cooking-mode-overlay.cm-a11y-mode .cm-timer-center {
+  width: 100%;
+  align-items: stretch;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-ring-wrap {
+  width: 100%;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.cooking-mode-overlay.cm-a11y-mode .progress-ring {
+  display: none;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .timer-readout {
+  position: static;
+  inset: auto;
+  padding: 0;
+  gap: 4px;
+  align-items: flex-start;
+  text-align: left;
+  width: 100%;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-stage-pill {
+  font-size: 0.78rem;
+  max-width: 100%;
+  margin-bottom: 0;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-digits {
+  font-size: 2.6rem;
+  line-height: 1.05;
+  overflow-wrap: break-word;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-sub-status {
+  font-size: 0.84rem;
+  max-width: 100%;
+  margin-top: 2px;
+}
+
+/* Linear progress track + fill rendered purely in CSS via --cm-progress */
+.cooking-mode-overlay.cm-a11y-mode .cm-ring-wrap::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--cm-progress, 0%),
+    var(--surface-inset) var(--cm-progress, 0%),
+    var(--surface-inset) 100%
+  );
+  border: 1px solid var(--border);
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-ring-wrap[data-complete="true"]::after {
+  background: linear-gradient(
+    to right,
+    var(--sage) 0%,
+    var(--sage) var(--cm-progress, 100%),
+    var(--surface-inset) var(--cm-progress, 100%),
+    var(--surface-inset) 100%
+  );
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-ring-wrap[data-alarm="true"]::after {
+  animation: ring-pulse 1.2s ease-in-out infinite;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-stage-hint {
+  width: 100%;
+  max-width: none;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-close-btn,
+.cooking-mode-overlay.cm-a11y-mode .cm-toggle-btn,
+.cooking-mode-overlay.cm-a11y-mode .cm-whistle-btn,
+.cooking-mode-overlay.cm-a11y-mode .cm-primary-btn,
+.cooking-mode-overlay.cm-a11y-mode .cm-secondary-btn {
+  min-height: 48px;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-close-btn {
+  min-width: 48px;
+}
+
+.cooking-mode-overlay.cm-a11y-mode .cm-secondary-actions {
+  grid-template-columns: 1fr;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .jar-fill-rect,
   .jar-surface-line,
@@ -3020,6 +3285,7 @@ body.mini-bar-visible .app-shell {
 
   .alarm-banner,
   .progress-ring-fill[data-alarm="true"],
+  .cooking-mode-overlay.cm-a11y-mode .cm-ring-wrap[data-alarm="true"]::after,
   .timer-mini-bar,
   .timer-mini-dot[data-running="true"],
   .timer-mini-dot[data-alarm="true"] {
