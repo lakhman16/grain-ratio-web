@@ -229,6 +229,8 @@
       "timerLockText",
       "syncTimerBtn",
       "preCookSafetyCard",
+      "preCookSafetyIcon",
+      "preCookSafetyBadge",
       "preCookSafetyText",
       "switchToOpenPotBtn",
       "openCookingModeBtn",
@@ -5133,22 +5135,43 @@
 
     if (el.preCookSafetyCard && el.preCookSafetyText) {
       const blockedRajma = isUnvalidatedRajmaPreset(grain, state.vessel);
+      let severity = "info";
+      let badgeLabel = "Information";
+      let guidanceText = "";
+      let showOpenPotAction = false;
+
       if (blockedRajma) {
-        el.preCookSafetyCard.hidden = false;
-        el.preCookSafetyCard.dataset.severity = "warning";
-        el.preCookSafetyText.textContent =
+        severity = "critical";
+        badgeLabel = "Critical";
+        guidanceText =
           `Not validated for dried Rajma (kidney beans). Use Open Pot: ${grain.safetyNote || ""}`.trim();
-        if (el.switchToOpenPotBtn) el.switchToOpenPotBtn.hidden = false;
+        showOpenPotAction = true;
       } else if (grain.id === RAJMA_ID && state.vessel === "open_pot") {
+        severity = "caution";
+        badgeLabel = "Caution";
+        guidanceText = [grain.safetyNote, vesselMeta && vesselMeta.safetyNote]
+          .filter(Boolean)
+          .join(" ");
+      } else if (isPressureVessel(state.vessel)) {
+        severity = "caution";
+        badgeLabel = "Caution";
+        guidanceText = [grain.safetyNote, vesselMeta && vesselMeta.safetyNote]
+          .filter(Boolean)
+          .join(" ");
+      } else {
+        severity = "info";
+        badgeLabel = "Information";
+        guidanceText = [grain.safetyNote, vesselMeta && vesselMeta.safetyNote]
+          .filter(Boolean)
+          .join(" ");
+      }
+
+      if (guidanceText) {
         el.preCookSafetyCard.hidden = false;
-        el.preCookSafetyCard.dataset.severity = "info";
-        el.preCookSafetyText.textContent = grain.safetyNote || "";
-        if (el.switchToOpenPotBtn) el.switchToOpenPotBtn.hidden = true;
-      } else if (isPressureVessel(state.vessel) && vesselMeta.safetyNote) {
-        el.preCookSafetyCard.hidden = false;
-        el.preCookSafetyCard.dataset.severity = "info";
-        el.preCookSafetyText.textContent = vesselMeta.safetyNote;
-        if (el.switchToOpenPotBtn) el.switchToOpenPotBtn.hidden = true;
+        el.preCookSafetyCard.dataset.severity = severity;
+        if (el.preCookSafetyBadge) el.preCookSafetyBadge.textContent = badgeLabel;
+        el.preCookSafetyText.textContent = guidanceText;
+        if (el.switchToOpenPotBtn) el.switchToOpenPotBtn.hidden = !showOpenPotAction;
       } else {
         el.preCookSafetyCard.hidden = true;
         el.preCookSafetyCard.removeAttribute("data-severity");

@@ -3373,8 +3373,8 @@ body:not(.a11y-layout) .mindful-quote-banner {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  padding: 9px 12px;
+  gap: 6px;
+  padding: 10px 12px;
   border-radius: var(--radius-md);
   background: var(--surface-inset);
   border: 1px solid var(--border);
@@ -3383,10 +3383,62 @@ body:not(.a11y-layout) .mindful-quote-banner {
   color: var(--text-muted);
 }
 
-.pre-cook-safety-card[data-severity="warning"] {
-  background: var(--danger-soft);
-  border-color: color-mix(in srgb, var(--danger) 48%, var(--border-strong));
+.pre-cook-safety-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pre-cook-safety-icon {
+  display: none;
+  flex-shrink: 0;
+}
+
+.pre-cook-safety-card[data-severity="info"] .pre-cook-safety-icon[data-icon="info"],
+.pre-cook-safety-card[data-severity="caution"] .pre-cook-safety-icon[data-icon="caution"],
+.pre-cook-safety-card[data-severity="critical"] .pre-cook-safety-icon[data-icon="critical"] {
+  display: block;
+}
+
+.pre-cook-safety-badge {
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.pre-cook-safety-card[data-severity="info"] .pre-cook-safety-header {
+  color: var(--accent);
+}
+
+.pre-cook-safety-card[data-severity="caution"] {
+  background: color-mix(in srgb, #d97706 9%, var(--surface-inset));
+  border-color: color-mix(in srgb, #b45309 42%, var(--border-strong));
   color: var(--text);
+}
+
+.pre-cook-safety-card[data-severity="caution"] .pre-cook-safety-header {
+  color: #92400e;
+}
+
+:root[data-theme="dark"] .pre-cook-safety-card[data-severity="caution"] .pre-cook-safety-header {
+  color: #fbbf24;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pre-cook-safety-card[data-severity="caution"] .pre-cook-safety-header {
+    color: #fbbf24;
+  }
+}
+
+.pre-cook-safety-card[data-severity="critical"] {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border-strong));
+  color: var(--text);
+}
+
+.pre-cook-safety-card[data-severity="critical"] .pre-cook-safety-header {
+  color: var(--danger);
 }
 
 .pre-cook-safety-text {

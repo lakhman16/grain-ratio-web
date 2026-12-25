@@ -319,7 +319,8 @@ test("Rajma presets are blocked before cooking except Open Pot, soak modal drops
   for (const label of ["Stovetop Cooker", "Rice Cooker", "Instant Pot"]) {
     app.clickVessel(label);
     assert.equal(app.getEl("preCookSafetyCard").hidden, false, label);
-    assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "warning", label);
+    assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "critical", label);
+    assert.equal(app.getEl("preCookSafetyBadge").textContent, "Critical", label);
     assert.equal(app.getEl("switchToOpenPotBtn").hidden, false, label);
     assert.equal(app.getEl("openCookingModeBtn").disabled, true, label);
     app.getEl("openCookingModeBtn").click();
@@ -346,6 +347,8 @@ test("Rajma presets are blocked before cooking except Open Pot, soak modal drops
   assert.equal(app.getEl("openCookingModeBtn").disabled, false);
   assert.equal(app.getEl("switchToOpenPotBtn").hidden, true);
   assert.equal(app.getEl("preCookSafetyCard").hidden, false);
+  assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "caution");
+  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Caution");
   assert.match(app.getEl("preCookSafetyText").textContent, /at least 30 minutes/i);
   assert.equal(app.getEl("releaseSpecLabel").textContent, "Rest");
   assert.equal(app.getEl("safetyNoteLine").hidden, false);
@@ -360,31 +363,42 @@ test("Rajma presets are blocked before cooking except Open Pot, soak modal drops
   assert.equal(app.getEl("cookingModeOverlay").hidden, false);
 });
 
-test("Rest/Release labels, pressure pre-cook reminder, Open Pot Stage 2 copy, and pressure-release completion copy", async () => {
+test("Rest/Release labels, unified 4-vessel guidance severities, Open Pot Stage 2 copy, and pressure-release completion copy", async () => {
   const app = await mountApp({
     initialState: { grainId: "sona-masoori-ponni", vessel: "pressure_cooker", cups: 1, cupStandardId: "standard_240" },
   });
 
-  // Stovetop Cooker -> Release + pre-cook reminder
+  // Stovetop Cooker -> Release + Caution guidance
   assert.equal(app.getEl("releaseSpecLabel").textContent, "Release");
   assert.equal(app.getEl("preCookSafetyCard").hidden, false);
+  assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "caution");
+  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Caution");
+  assert.match(app.getEl("preCookSafetyText").textContent, /vent\/weight care/i);
   assert.match(app.getEl("preCookSafetyText").textContent, /not a cooker capacity check/i);
 
-  // Instant Pot -> Release + pre-cook reminder
+  // Instant Pot -> Release + Caution guidance
   app.clickVessel("Instant Pot");
   assert.equal(app.getEl("releaseSpecLabel").textContent, "Release");
   assert.equal(app.getEl("preCookSafetyCard").hidden, false);
+  assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "caution");
+  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Caution");
 
-  // Rice Cooker -> Rest + no main-screen banner
+  // Rice Cooker -> Rest + Information guidance
   app.clickVessel("Rice Cooker");
   assert.equal(app.getEl("releaseSpecLabel").textContent, "Rest");
-  assert.equal(app.getEl("preCookSafetyCard").hidden, true);
+  assert.equal(app.getEl("preCookSafetyCard").hidden, false);
+  assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "info");
+  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Information");
+  assert.match(app.getEl("preCookSafetyText").textContent, /supplied measuring cup/i);
   assert.equal(app.getEl("safetyNoteLine").hidden, false);
 
-  // Open Pot -> Rest + Stage 2 completion uses rest covered, not Start release / Heat is off
+  // Open Pot -> Rest + Information guidance + Stage 2 completion uses rest covered
   app.clickVessel("Open Pot");
   assert.equal(app.getEl("releaseSpecLabel").textContent, "Rest");
-  assert.equal(app.getEl("preCookSafetyCard").hidden, true);
+  assert.equal(app.getEl("preCookSafetyCard").hidden, false);
+  assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "info");
+  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Information");
+  assert.match(app.getEl("preCookSafetyText").textContent, /low simmer/i);
 
   app.getEl("openCookingModeBtn").click();
   assert.match(appSource, /Simmer done — turn off heat and rest covered/);
@@ -501,4 +515,39 @@ test("Safety notice CSS keeps readable wrapping in adaptive accessibility layout
   assert.match(stylesSource, /\.note-safety\s*\{/);
   assert.match(stylesSource, /body\.a11y-layout\s+\.pre-cook-safety-action\s*\{/);
   assert.match(stylesSource, /\.start-cooking-cta:disabled\s*\{/);
+});
+
+test("All 16 grains x 4 vessels render unified guidance with correct severity and non-empty text", async () => {
+  const vesselLabels = {
+    pressure_cooker: "Stovetop Cooker",
+    rice_cooker: "Rice Cooker",
+    instant_pot: "Instant Pot",
+    open_pot: "Open Pot",
+  };
+  let checked = 0;
+  for (const grain of grainsData.grains) {
+    const app = await mountApp({
+      initialState: { grainId: grain.id, vessel: "pressure_cooker", cups: 1, cupStandardId: "standard_240" },
+    });
+    for (const [vesselId, label] of Object.entries(vesselLabels)) {
+      app.clickVessel(label);
+      const card = app.getEl("preCookSafetyCard");
+      const badge = app.getEl("preCookSafetyBadge");
+      const text = app.getEl("preCookSafetyText");
+      assert.equal(card.hidden, false, `${grain.id}.${vesselId} guidance must be visible`);
+      assert.ok(text.textContent.trim().length > 20, `${grain.id}.${vesselId} guidance must be non-empty`);
+      if (grain.id === "rajma-kidney-beans" && vesselId !== "open_pot") {
+        assert.equal(card.dataset.severity, "critical", `${grain.id}.${vesselId}`);
+        assert.equal(badge.textContent, "Critical", `${grain.id}.${vesselId}`);
+      } else if (vesselId === "pressure_cooker" || vesselId === "instant_pot" || grain.id === "rajma-kidney-beans") {
+        assert.equal(card.dataset.severity, "caution", `${grain.id}.${vesselId}`);
+        assert.equal(badge.textContent, "Caution", `${grain.id}.${vesselId}`);
+      } else {
+        assert.equal(card.dataset.severity, "info", `${grain.id}.${vesselId}`);
+        assert.equal(badge.textContent, "Information", `${grain.id}.${vesselId}`);
+      }
+      checked += 1;
+    }
+  }
+  assert.equal(checked, 64);
 });
