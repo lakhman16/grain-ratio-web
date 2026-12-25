@@ -215,7 +215,8 @@ async function mountApp({
   localSetItemHook = null,
   nativePrefs = null,
   rawPrefsSetups = null,
-  prefsSetHook = null
+  prefsSetHook = null,
+  liveTimer = null
 } = {}) {
   const elements = new Map();
   const docListeners = new Map();
@@ -266,6 +267,9 @@ async function mountApp({
           id === "setupsModal" ||
           id === "setupsSaveForm" ||
           id === "setupsTimerNotice" ||
+          id === "setupsTimerError" ||
+          id === "setupsFinishSessionBtn" ||
+          id === "setupsFinishConfirmBox" ||
           id === "setupsStorageNotice" ||
           id === "setupsLimitNote" ||
           id === "cmConfirmBar" ||
@@ -290,24 +294,30 @@ async function mountApp({
   };
   doc.activeElement = doc.body;
 
-  const capacitorObj = nativePrefs
-    ? {
-        isNativePlatform: () => true,
-        Plugins: {
-          Preferences: {
-            async get({ key }) {
-              return { value: prefsStore.has(key) ? prefsStore.get(key) : null };
-            },
-            async set({ key, value }) {
-              if (prefsSetHook) {
-                await prefsSetHook(key, value, prefsStore);
-              }
-              prefsStore.set(key, String(value));
-            }
-          }
+  const plugins = {};
+  if (nativePrefs) {
+    plugins.Preferences = {
+      async get({ key }) {
+        return { value: prefsStore.has(key) ? prefsStore.get(key) : null };
+      },
+      async set({ key, value }) {
+        if (prefsSetHook) {
+          await prefsSetHook(key, value, prefsStore);
         }
+        prefsStore.set(key, String(value));
       }
-    : undefined;
+    };
+  }
+  if (liveTimer) {
+    plugins.LiveTimer = liveTimer;
+  }
+  const capacitorObj =
+    nativePrefs || liveTimer
+      ? {
+          isNativePlatform: () => true,
+          Plugins: plugins
+        }
+      : undefined;
 
   const sandbox = {
     window: null,
@@ -751,4 +761,271 @@ test("User-entered setup names with HTML are rendered safely via textContent, wi
   assert.equal(app.doc.activeElement, app.getEl("openSetupsBtn"));
   app.firePopstate({ grainCueDialog: "setupsModal", grainCueDepth: depth });
   assert.equal(app.getEl("setupsModal").hidden, true);
+});
+
+test("Skip stage, awaitingNext stage, and allDone+ringing keep Restore blocked without offering Finish Session", async () => {
+  const cases = [
+    {
+      label: "stage_skipped",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 1,
+        remainingMs: 600000,
+        durationMs: 600000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [true, false, false],
+        awaitingNext: false,
+        allDone: false,
+        alarmRinging: false
+      }
+    },
+    {
+      label: "awaiting_next",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 0,
+        remainingMs: 0,
+        durationMs: 1200000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [true, false, false],
+        awaitingNext: true,
+        allDone: false,
+        alarmRinging: false
+      }
+    },
+    {
+      label: "alarm_ringing",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 2,
+        remainingMs: 0,
+        durationMs: 600000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [true, true, true],
+        awaitingNext: false,
+        allDone: true,
+        alarmRinging: true
+      }
+    }
+  ];
+
+  for (const tc of cases) {
+    const app = await mountApp({
+      savedState: { timer: tc.timer },
+      rawLocalSetups: JSON.stringify({ version: 1, setups: [makeSetup({ id: "s1", name: "Dal" })] })
+    });
+    app.getEl("openSetupsBtn").click();
+    assert.equal(app.getEl("setupsTimerNotice").hidden, false, tc.label);
+    assert.equal(app.getEl("setupsTimerNotice").dataset.sessionState, tc.label);
+    assert.equal(app.getEl("setupsFinishSessionBtn").hidden, true, `${tc.label} must not show Finish Session`);
+    assert.equal(app.getEl("setupsList").querySelector('button[data-setup-action="restore"]').disabled, true, tc.label);
+  }
+});
+
+test("All done + dismissed offers Finish Session & Unlock Setups, confirms with Cancel focused first, cleans up native timer, unlocks Restore, and preserves setups", async () => {
+  const stopCalls = [];
+  const app = await mountApp({
+    savedState: {
+      grainId: "sona-masoori-ponni",
+      vessel: "rice_cooker",
+      cups: 1,
+      timer: {
+        grainId: "aged-basmati",
+        vessel: "pressure_cooker",
+        stageIndex: 2,
+        remainingMs: 0,
+        durationMs: 600000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [true, true, true],
+        awaitingNext: false,
+        allDone: true,
+        alarmRinging: false
+      }
+    },
+    rawLocalSetups: JSON.stringify({
+      version: 1,
+      setups: [
+        makeSetup({ id: "s1", name: "Weekday Dal", grainId: "toor-dal" }),
+        makeSetup({ id: "s2", name: "Rajma Cooker", grainId: "rajma-kidney-beans", vesselId: "pressure_cooker" })
+      ]
+    }),
+    liveTimer: {
+      async getNativeState() {
+        return { state: "IDLE", stageIndex: 2, pendingSync: false };
+      },
+      async stop(opts) {
+        stopCalls.push({ ...opts });
+      }
+    }
+  });
+
+  app.getEl("openSetupsBtn").click();
+  assert.equal(app.getEl("setupsTimerNotice").dataset.sessionState, "completed_dismissed");
+  assert.equal(
+    app.getEl("setupsTimerNoticeText").textContent,
+    "Cooking session completed. Finish this session to restore a saved setup."
+  );
+  assert.equal(app.getEl("setupsFinishSessionBtn").hidden, false);
+  assert.equal(app.getEl("setupsList").querySelector('button[data-setup-action="restore"]').disabled, true);
+
+  // Open confirmation -> Cancel focused first -> Escape cancels without unlocking
+  app.getEl("setupsFinishSessionBtn").click();
+  assert.equal(app.getEl("setupsFinishConfirmBox").hidden, false);
+  assert.equal(app.doc.activeElement, app.getEl("setupsFinishCancelBtn"));
+  app.fireKey("Escape");
+  assert.equal(app.getEl("setupsFinishConfirmBox").hidden, true);
+  assert.equal(app.getEl("setupsModal").hidden, false);
+  assert.equal(app.getEl("setupsList").querySelector('button[data-setup-action="restore"]').disabled, true);
+
+  // Confirm Finish Session -> awaits native stop -> resets timer -> unlocks Restore -> keeps both setups
+  app.getEl("setupsFinishSessionBtn").click();
+  app.getEl("setupsFinishConfirmBtn").click();
+  await app.flush();
+
+  assert.deepEqual(stopCalls, [{ clearAlarm: true }]);
+  assert.equal(app.getEl("setupsTimerNotice").hidden, true);
+  const restores = app.getEl("setupsList").querySelectorAll('button[data-setup-action="restore"]');
+  assert.equal(restores.length, 2);
+  assert.equal(restores[0].disabled, false);
+  assert.equal(restores[1].disabled, false);
+  assert.equal(JSON.parse(app.localStore.get("graincue_saved_setups_v1")).setups.length, 2);
+  const resetTimer = JSON.parse(app.localStore.get("grainratio_state_v1")).timer;
+  assert.equal(resetTimer.allDone, false);
+  assert.equal(resetTimer.stageIndex, 0);
+  assert.deepEqual(resetTimer.completedStages, [false, false, false]);
+
+  // Restoring Rajma preset after Finish Session still enforces PR #30 safety restrictions
+  restores[1].click();
+  assert.equal(app.getEl("openCookingModeBtn").disabled, true);
+  assert.equal(app.getEl("preCookSafetyCard").hidden, false);
+  assert.equal(app.doc.activeElement, app.getEl("switchToOpenPotBtn"));
+});
+
+test("Native cleanup failure keeps Restore blocked and preserves completed session and saved setups", async () => {
+  const app = await mountApp({
+    savedState: {
+      grainId: "sona-masoori-ponni",
+      vessel: "pressure_cooker",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 2,
+        remainingMs: 0,
+        durationMs: 600000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [true, true, true],
+        awaitingNext: false,
+        allDone: true,
+        alarmRinging: false
+      }
+    },
+    rawLocalSetups: JSON.stringify({
+      version: 1,
+      setups: [makeSetup({ id: "s1", name: "Weekday Dal" })]
+    }),
+    liveTimer: {
+      async getNativeState() {
+        return { state: "IDLE", stageIndex: 2, pendingSync: false };
+      },
+      async stop() {
+        throw new Error("Native stop failed");
+      }
+    }
+  });
+
+  app.getEl("openSetupsBtn").click();
+  app.getEl("setupsFinishSessionBtn").click();
+  app.getEl("setupsFinishConfirmBtn").click();
+  await app.flush();
+
+  assert.equal(app.getEl("setupsTimerError").hidden, false);
+  assert.match(app.getEl("setupsTimerError").textContent, /Could not clear/);
+  assert.equal(app.getEl("setupsList").querySelector('button[data-setup-action="restore"]').disabled, true);
+  const timerState = JSON.parse(app.localStore.get("grainratio_state_v1")).timer;
+  assert.equal(timerState.allDone, true);
+  assert.equal(JSON.parse(app.localStore.get("graincue_saved_setups_v1")).setups.length, 1);
+});
+
+test("Reset / Start Over in Cooking Mode immediately unlocks Restore in My Setups, and app restart reconciles active native state", async () => {
+  // Start Over from completed-dismissed state
+  const app = await mountApp({
+    savedState: {
+      grainId: "sona-masoori-ponni",
+      vessel: "pressure_cooker",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 2,
+        remainingMs: 0,
+        durationMs: 600000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [true, true, true],
+        awaitingNext: false,
+        allDone: true,
+        alarmRinging: false
+      }
+    },
+    rawLocalSetups: JSON.stringify({
+      version: 1,
+      setups: [makeSetup({ id: "s1", name: "Weekday Dal" })]
+    })
+  });
+
+  app.getEl("openCookingModeBtn").click();
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Over");
+  app.getEl("cmPrimaryBtn").click();
+  app.getEl("closeCookingModeBtn").click();
+
+  app.getEl("openSetupsBtn").click();
+  assert.equal(app.getEl("setupsTimerNotice").hidden, true);
+  assert.equal(app.getEl("setupsList").querySelector('button[data-setup-action="restore"]').disabled, false);
+
+  // App restart where native reports RUNNING keeps Restore blocked even if JS saved allDone
+  const restartApp = await mountApp({
+    savedState: {
+      grainId: "sona-masoori-ponni",
+      vessel: "pressure_cooker",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 2,
+        remainingMs: 0,
+        durationMs: 600000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [true, true, true],
+        awaitingNext: false,
+        allDone: true,
+        alarmRinging: false
+      }
+    },
+    rawLocalSetups: JSON.stringify({
+      version: 1,
+      setups: [makeSetup({ id: "s1", name: "Weekday Dal" })]
+    }),
+    liveTimer: {
+      async getNativeState() {
+        return {
+          state: "RUNNING",
+          stageIndex: 1,
+          endTimeMs: Date.now() + 180000,
+          pendingSync: true
+        };
+      }
+    }
+  });
+
+  restartApp.getEl("openSetupsBtn").click();
+  assert.equal(restartApp.getEl("setupsTimerNotice").dataset.sessionState, "running");
+  assert.equal(restartApp.getEl("setupsFinishSessionBtn").hidden, true);
+  assert.equal(restartApp.getEl("setupsList").querySelector('button[data-setup-action="restore"]').disabled, true);
 });

@@ -3525,9 +3525,28 @@ body.a11y-layout #themeToggle {
   margin: 0;
 }
 
+.setups-timer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .setups-notice-btn {
   align-self: flex-start;
   min-height: 44px;
+  white-space: normal;
+  text-align: center;
+}
+
+.setups-finish-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
 }
 
 .setups-current-card {

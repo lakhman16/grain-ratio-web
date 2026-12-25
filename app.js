@@ -106,9 +106,10 @@
   let setupsReadOnly = false;
   let setupsStorageError = "";
   let setupsWriteQueue = Promise.resolve();
-  let setupsUiMode = null; // null | { type: "save" } | { type: "rename", id } | { type: "delete", id }
+  let setupsUiMode = null; // null | { type: "save" } | { type: "rename", id } | { type: "delete", id } | { type: "finish-session" }
   let setupsSaveError = "";
   let setupsInlineError = "";
+  let setupsTimerError = "";
   let dialogStack = [];
   let dialogHistoryDepths = new Map();
   let dialogHistorySeq = 0;
@@ -274,7 +275,13 @@
       "setupsStorageNotice",
       "setupsTimerNotice",
       "setupsTimerNoticeText",
+      "setupsTimerError",
+      "setupsTimerActions",
+      "setupsFinishSessionBtn",
       "setupsViewTimerBtn",
+      "setupsFinishConfirmBox",
+      "setupsFinishCancelBtn",
+      "setupsFinishConfirmBtn",
       "setupsCurrentSummary",
       "setupsCurrentSafetyNote",
       "setupsShowSaveBtn",
@@ -1196,8 +1203,97 @@
 
   /* -------------------- My Cooking Setups -------------------- */
 
+  function getTimerSessionState() {
+    const t = state.timer;
+    if (!t) return "idle";
+    if (t.alarmRinging) return "alarm_ringing";
+    if (t.running) return "running";
+    if (t.awaitingNext) return "awaiting_next";
+    if (t.allDone) return "completed_dismissed";
+    if (t.durationMs > 0 && t.remainingMs < t.durationMs) return "paused";
+    if (
+      t.stageIndex > 0 ||
+      (Array.isArray(t.completedStages) && t.completedStages.some(Boolean))
+    ) {
+      return "stage_skipped";
+    }
+    return "idle";
+  }
+
   function isSetupRestoreBlockedByTimer() {
-    return Boolean((state.timer && state.timer.alarmRinging) || isTimerEngaged());
+    return getTimerSessionState() !== "idle";
+  }
+
+  async function finishCompletedSession() {
+    setupsTimerError = "";
+    const sessionState = getTimerSessionState();
+    if (sessionState !== "completed_dismissed") {
+      setupsUiMode = null;
+      lastSetupsInlineTrigger = null;
+      renderSetupsModal();
+      return { ok: false, reason: "not-completed" };
+    }
+
+    // Re-check native timer/alarm state when running on Android before clearing anything.
+    const plugin = getLiveTimerPlugin();
+    if (plugin && typeof plugin.getNativeState === "function") {
+      let native;
+      try {
+        native = await plugin.getNativeState();
+      } catch (err) {
+        console.error("Failed to verify native timer state before finishing session:", err);
+        setupsTimerError = "Could not verify native timer state. Try again or reset in Cooking Mode.";
+        renderSetupsModal();
+        announce(setupsTimerError);
+        return { ok: false, reason: "native-check-failed" };
+      }
+      if (native && typeof native === "object" && typeof native.state === "string") {
+        const nativeState = native.state;
+        const rawStageIndex = Number(native.stageIndex);
+        const isActiveNative =
+          nativeState === "RUNNING" ||
+          nativeState === "RINGING" ||
+          (nativeState === "NEXT_READY" && Number.isInteger(rawStageIndex) && rawStageIndex < 2);
+        if (isActiveNative) {
+          await reconcileNativeTimerState({ allowStartLoop: true });
+          setupsUiMode = null;
+          lastSetupsInlineTrigger = null;
+          setupsTimerError = "An active timer or alarm was detected. Finish or dismiss it first.";
+          renderSetupsModal();
+          announce(setupsTimerError);
+          return { ok: false, reason: "native-active" };
+        }
+      }
+    }
+
+    // Clean up notifications belonging to this completed session before resetting JS state.
+    await cancelTimerNotification();
+    const stopRes = await stopLiveTimerNotificationAsync({ clearAlarm: true });
+    if (!stopRes.ok) {
+      setupsTimerError = "Could not clear the completed session notification. Try again or reset in Cooking Mode.";
+      renderSetupsModal();
+      announce(setupsTimerError);
+      return { ok: false, reason: "native-cleanup-failed" };
+    }
+
+    // Reuse existing safe Reset / Start Over path (preserves all saved setups, notes, favorites).
+    syncTimerToSelection(true, { skipNativeStop: true });
+    setupsUiMode = null;
+    setupsTimerError = "";
+    lastSetupsInlineTrigger = null;
+    renderTimer();
+    renderSetupsModal();
+    announce("Session finished. Saved setups are ready to restore.");
+
+    if (el.setupsList && typeof el.setupsList.querySelector === "function") {
+      const firstRestore = el.setupsList.querySelector('button[data-setup-action="restore"]');
+      if (firstRestore && !firstRestore.disabled && typeof firstRestore.focus === "function") {
+        firstRestore.focus();
+        return { ok: true };
+      }
+    }
+    restoreTriggerFocus(el.setupsShowSaveBtn, el.closeSetupsModalBtn);
+    return { ok: true };
   }
 
   function generateSetupId() {
@@ -1635,16 +1731,22 @@
     return fallbackLabel;
   }
 
-  function stopLiveTimerNotification({ clearAlarm = true } = {}) {
+  async function stopLiveTimerNotificationAsync({ clearAlarm = true } = {}) {
     const plugin = getLiveTimerPlugin();
-    if (!plugin || typeof plugin.stop !== "function") return;
+    if (!plugin || typeof plugin.stop !== "function") {
+      return { ok: true };
+    }
     try {
-      Promise.resolve(plugin.stop({ clearAlarm: Boolean(clearAlarm) })).catch((err) => {
-        console.error("LiveTimer stop failed:", err);
-      });
+      await plugin.stop({ clearAlarm: Boolean(clearAlarm) });
+      return { ok: true };
     } catch (err) {
       console.error("LiveTimer stop failed:", err);
+      return { ok: false, error: err };
     }
+  }
+
+  function stopLiveTimerNotification({ clearAlarm = true } = {}) {
+    stopLiveTimerNotificationAsync({ clearAlarm });
   }
 
   function scheduleStageAlarm(endTimeMs, grain, vessel, stageIndex, { allowPrompt = true } = {}) {
@@ -2406,7 +2508,7 @@
     }
   }
 
-  function syncTimerToSelection(force = false) {
+  function syncTimerToSelection(force = false, { skipNativeStop = false } = {}) {
     const grain = getGrainById(state.grainId);
     if (!grain) return;
 
@@ -2417,8 +2519,10 @@
     stopTimerLoop();
     stopAlarmLoop();
     clearSkipConfirmation();
-    cancelTimerNotification();
-    stopLiveTimerNotification();
+    if (!skipNativeStop) {
+      cancelTimerNotification();
+      stopLiveTimerNotification();
+    }
     const durations = getStageDurationsMs(grain, state.vessel);
     state.timer = {
       grainId: grain.id,
@@ -2659,6 +2763,11 @@
       }
       syncTimerToSelection(true);
       renderTimer();
+      if (isSetupsModalOpen()) {
+        if (setupsUiMode && setupsUiMode.type === "finish-session") setupsUiMode = null;
+        setupsTimerError = "";
+        renderSetupsModal();
+      }
       announce("Timer reset.");
       return;
     }
@@ -2761,6 +2870,11 @@
     triggerHaptic("light");
     syncTimerToSelection(true);
     renderTimer();
+    if (isSetupsModalOpen()) {
+      if (setupsUiMode && setupsUiMode.type === "finish-session") setupsUiMode = null;
+      setupsTimerError = "";
+      renderSetupsModal();
+    }
     announce("Timer reset.");
     if (el.cmPrimaryBtn && typeof el.cmPrimaryBtn.focus === "function") {
       el.cmPrimaryBtn.focus();
@@ -2935,6 +3049,14 @@
       activeContainer = el.cmConfirmBar;
     } else if (
       setupsUiMode &&
+      setupsUiMode.type === "finish-session" &&
+      isSetupsModalOpen() &&
+      el.setupsFinishConfirmBox &&
+      !el.setupsFinishConfirmBox.hidden
+    ) {
+      activeContainer = el.setupsFinishConfirmBox;
+    } else if (
+      setupsUiMode &&
       setupsUiMode.type === "delete" &&
       isSetupsModalOpen() &&
       el.setupsList &&
@@ -3072,6 +3194,7 @@
     setupsUiMode = null;
     setupsSaveError = "";
     setupsInlineError = "";
+    setupsTimerError = "";
     lastSetupsInlineTrigger = null;
     renderSetupsModal();
     if (restoreFocus) {
@@ -3085,6 +3208,7 @@
     setupsUiMode = null;
     setupsSaveError = "";
     setupsInlineError = "";
+    setupsTimerError = "";
     lastSetupsInlineTrigger = null;
     triggerHaptic("light");
     el.setupsModal.hidden = false;
@@ -3101,6 +3225,7 @@
     setupsUiMode = null;
     setupsSaveError = "";
     setupsInlineError = "";
+    setupsTimerError = "";
     lastSetupsInlineTrigger = null;
     el.setupsModal.hidden = true;
     if (el.openSetupsBtn) el.openSetupsBtn.setAttribute("aria-expanded", "false");
@@ -3416,7 +3541,12 @@
   function renderSetupsModal() {
     if (!el.setupsModal) return;
 
-    const timerBlocked = isSetupRestoreBlockedByTimer();
+    const sessionState = getTimerSessionState();
+    const timerBlocked = sessionState !== "idle";
+    const isCompletedDismissed = sessionState === "completed_dismissed";
+    const isConfirmingFinish = Boolean(
+      isCompletedDismissed && setupsUiMode && setupsUiMode.type === "finish-session"
+    );
     const atLimit = state.savedSetups.length >= MAX_SAVED_SETUPS;
     const currentSummary = formatSetupMetaSummary(
       state.grainId,
@@ -3455,12 +3585,43 @@
             ? `${timerGrain.name} (${timerVessel.label})`
             : "your active cooking session";
         el.setupsTimerNotice.hidden = false;
-        el.setupsTimerNoticeText.textContent =
-          `Timer session engaged for ${label}. Finish or reset it before restoring a setup. Saving below captures the current calculator selection.`;
+        el.setupsTimerNotice.dataset.sessionState = sessionState;
+        if (isCompletedDismissed) {
+          el.setupsTimerNoticeText.textContent =
+            "Cooking session completed. Finish this session to restore a saved setup.";
+        } else if (sessionState === "alarm_ringing") {
+          el.setupsTimerNoticeText.textContent =
+            `Alarm ringing for ${label}. Dismiss it and finish or reset the session before restoring a setup.`;
+        } else if (sessionState === "stage_skipped") {
+          el.setupsTimerNoticeText.textContent =
+            `Cooking session in progress for ${label} (stage skipped). Finish or reset it before restoring a setup. Saving below captures the current calculator selection.`;
+        } else {
+          el.setupsTimerNoticeText.textContent =
+            `Timer session engaged for ${label}. Finish or reset it before restoring a setup. Saving below captures the current calculator selection.`;
+        }
       } else {
         el.setupsTimerNotice.hidden = true;
+        el.setupsTimerNotice.removeAttribute("data-session-state");
         el.setupsTimerNoticeText.textContent = "";
       }
+    }
+    if (el.setupsTimerError) {
+      if (timerBlocked && setupsTimerError) {
+        el.setupsTimerError.hidden = false;
+        el.setupsTimerError.textContent = setupsTimerError;
+      } else {
+        el.setupsTimerError.hidden = true;
+        el.setupsTimerError.textContent = "";
+      }
+    }
+    if (el.setupsFinishSessionBtn) {
+      el.setupsFinishSessionBtn.hidden = !isCompletedDismissed || isConfirmingFinish;
+    }
+    if (el.setupsTimerActions) {
+      el.setupsTimerActions.hidden = !timerBlocked || isConfirmingFinish;
+    }
+    if (el.setupsFinishConfirmBox) {
+      el.setupsFinishConfirmBox.hidden = !isConfirmingFinish;
     }
 
     if (el.setupsCurrentSummary) {
@@ -5303,6 +5464,36 @@
       el.setupsViewTimerBtn.addEventListener("click", () => {
         closeSetupsModal({ restoreFocus: false });
         openCookingMode(el.openCookingModeBtn || el.timerMiniOpenBtn);
+      });
+    }
+    if (el.setupsFinishSessionBtn) {
+      el.setupsFinishSessionBtn.addEventListener("click", () => {
+        if (getTimerSessionState() !== "completed_dismissed") {
+          renderSetupsModal();
+          return;
+        }
+        lastSetupsInlineTrigger = el.setupsFinishSessionBtn;
+        setupsTimerError = "";
+        setupsUiMode = { type: "finish-session" };
+        renderSetupsModal();
+        if (el.setupsFinishCancelBtn && typeof el.setupsFinishCancelBtn.focus === "function") {
+          el.setupsFinishCancelBtn.focus();
+        }
+      });
+    }
+    if (el.setupsFinishCancelBtn) {
+      el.setupsFinishCancelBtn.addEventListener("click", () => {
+        closeSetupsInlineMode({ restoreFocus: true });
+      });
+    }
+    if (el.setupsFinishConfirmBtn) {
+      el.setupsFinishConfirmBtn.addEventListener("click", async () => {
+        el.setupsFinishConfirmBtn.disabled = true;
+        try {
+          await finishCompletedSession();
+        } finally {
+          el.setupsFinishConfirmBtn.disabled = false;
+        }
       });
     }
     if (el.setupsShowSaveBtn) {

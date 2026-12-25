@@ -544,7 +544,18 @@
 
         <div id="setupsTimerNotice" class="setups-notice setups-notice-timer" role="note" hidden>
           <p id="setupsTimerNoticeText" class="setups-notice-text"></p>
-          <button id="setupsViewTimerBtn" class="btn btn-secondary btn-sm setups-notice-btn" type="button">View Active Timer</button>
+          <p id="setupsTimerError" class="setups-form-feedback" data-severity="error" hidden></p>
+          <div id="setupsTimerActions" class="setups-timer-actions">
+            <button id="setupsFinishSessionBtn" class="btn btn-primary btn-sm setups-notice-btn" type="button" hidden>Finish Session &amp; Unlock Setups</button>
+            <button id="setupsViewTimerBtn" class="btn btn-secondary btn-sm setups-notice-btn" type="button">View Active Timer</button>
+          </div>
+          <div id="setupsFinishConfirmBox" class="setups-finish-confirm" role="alertdialog" aria-labelledby="setupsFinishConfirmText" hidden>
+            <p id="setupsFinishConfirmText" class="setups-delete-text">Finish this completed session and reset the timer? All saved setups stay preserved.</p>
+            <div class="setups-form-actions">
+              <button id="setupsFinishCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+              <button id="setupsFinishConfirmBtn" class="btn btn-primary btn-sm" type="button">Finish Session</button>
+            </div>
+          </div>
         </div>
 
         <section class="setups-current-card" aria-label="Current calculator configuration">
