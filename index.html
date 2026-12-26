@@ -64,17 +64,19 @@
           <div class="active-grain-main">
             <div id="selectedGrainThumb" class="grain-thumb grain-thumb-sm" aria-hidden="true"></div>
             <div class="active-grain-info">
-              <h2 id="selectedGrainName" class="active-grain-name">Loading…</h2>
+              <div class="active-grain-title-row">
+                <h2 id="selectedGrainName" class="active-grain-name">Loading…</h2>
+                <button id="selectedFavBtn" class="fav-star-btn fav-star-btn-inline" type="button" aria-pressed="false" aria-label="Toggle favorite" title="Add to favorites">
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/>
+                  </svg>
+                </button>
+              </div>
               <p id="selectedGrainMeta" class="active-grain-meta">—</p>
             </div>
           </div>
 
           <div class="active-grain-actions">
-            <button id="selectedFavBtn" class="fav-star-btn fav-star-btn-inline" type="button" aria-pressed="false" aria-label="Toggle favorite" title="Add to favorites">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/>
-              </svg>
-            </button>
             <button id="openGrainPickerBtn" class="btn-change" type="button" aria-haspopup="dialog" aria-controls="grainPickerModal" aria-expanded="false">
               <span>Change</span>
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -394,12 +396,17 @@
 
       <div class="cm-timer-center">
         <div class="progress-ring-wrap cm-ring-wrap">
-          <svg class="progress-ring" viewBox="0 0 180 180" aria-hidden="true">
-            <circle class="progress-ring-track" cx="90" cy="90" r="80"/>
-            <circle id="cmProgressRingFill" class="progress-ring-fill" cx="90" cy="90" r="80"/>
+          <svg class="progress-ring" viewBox="0 0 220 220" aria-hidden="true">
+            <circle class="progress-ring-track" cx="110" cy="110" r="98"/>
+            <circle id="cmProgressRingFill" class="progress-ring-fill" cx="110" cy="110" r="98"/>
+            <g id="cmDotRing" class="cm-dot-ring"></g>
           </svg>
           <div class="timer-readout cm-readout">
-            <span id="cmActiveStageLabel" class="timer-stage-pill cm-stage-pill">Stage 1 · Soak</span>
+            <div class="cm-stage-status-row">
+              <span id="cmAccentDot" class="cm-accent-dot" aria-hidden="true"></span>
+              <span id="cmActiveStageLabel" class="timer-stage-pill cm-stage-pill">SOAK</span>
+            </div>
+            <div id="cmDotMatrixDigits" class="cm-dot-matrix" aria-hidden="true"></div>
             <div id="cmTimerDigits" class="timer-digits cm-digits" aria-live="off">00:00</div>
             <span id="cmTimerSubStatus" class="timer-sub-status cm-sub-status">Pauses between stages</span>
           </div>
@@ -426,9 +433,13 @@
 
         <button id="cmPrimaryBtn" class="btn btn-primary cm-primary-btn" type="button">Start Soak</button>
 
-        <div class="cm-secondary-actions">
-          <button id="cmSkipBtn" class="btn btn-ghost cm-secondary-btn" type="button">Skip Stage</button>
+        <div class="cm-wet-hand-actions">
+          <button id="cmAddMinuteBtn" class="btn btn-ghost cm-add-min-btn" type="button" aria-label="Add 1 minute">+1 min</button>
           <button id="cmResetBtn" class="btn btn-ghost cm-secondary-btn" type="button" aria-label="Reset timer and start over">Reset</button>
+        </div>
+
+        <div class="cm-secondary-actions cm-secondary-actions-single">
+          <button id="cmSkipBtn" class="btn btn-ghost cm-secondary-btn" type="button">Skip Stage</button>
         </div>
       </div>
     </div>

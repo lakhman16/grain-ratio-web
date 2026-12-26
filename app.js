@@ -25,7 +25,7 @@
   })();
   const DIAL_DRAG_THRESHOLD_PX = 8;
   const DIAL_SCROLL_DRAG_PX = 4;
-  const RING_RADIUS = 80;
+  const RING_RADIUS = 98;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
   const NOTIF_CHANNEL_ID = "grainratio-timer-v3";
   const TIMER_NOTIF_ID = 1001;
@@ -52,7 +52,7 @@
     cupStandardId: "standard_240",
     theme: "auto",
     muted: false,
-    keepAwake: false,
+    keepAwake: true,
     favorites: [],
     recentGrains: [],
     favoritesOnly: false,
@@ -255,7 +255,10 @@
       "cmAlarmPrimaryBtn",
       "cmAlarmDismissOnlyBtn",
       "cmProgressRingFill",
+      "cmDotRing",
+      "cmAccentDot",
       "cmActiveStageLabel",
+      "cmDotMatrixDigits",
       "cmTimerDigits",
       "cmTimerSubStatus",
       "cmStageHintText",
@@ -267,6 +270,7 @@
       "cmConfirmCancelBtn",
       "cmConfirmProceedBtn",
       "cmPrimaryBtn",
+      "cmAddMinuteBtn",
       "cmSkipBtn",
       "cmResetBtn",
       "openSetupsBtn",
@@ -1835,7 +1839,7 @@
         typeof navigator.vibrate === "function" &&
         (!navigator.userActivation || navigator.userActivation.hasBeenActive)
       ) {
-        navigator.vibrate(15);
+        navigator.vibrate(10);
       }
     } catch {
       // Haptics are optional
@@ -1977,7 +1981,8 @@
 
   async function syncWakeLock() {
     const supported = isWakeLockSupported();
-    const shouldHold = supported && state.keepAwake && state.timer.running && !document.hidden;
+    const shouldHold =
+      supported && state.keepAwake && state.timer.running && !document.hidden && isCookingModeOpen();
     const seq = ++wakeLockSeq;
 
     if (!shouldHold) {
@@ -2001,7 +2006,13 @@
 
     try {
       const sentinel = await navigator.wakeLock.request("screen");
-      if (seq !== wakeLockSeq || !state.keepAwake || !state.timer.running || document.hidden) {
+      if (
+        seq !== wakeLockSeq ||
+        !state.keepAwake ||
+        !state.timer.running ||
+        document.hidden ||
+        !isCookingModeOpen()
+      ) {
         await sentinel.release().catch(() => {});
         return;
       }
@@ -2871,6 +2882,38 @@
     syncWakeLock();
     renderTimer();
     announce(transitionMessage);
+  }
+
+  function handleAddMinute() {
+    const t = state.timer;
+    if (t.allDone || t.awaitingNext) return;
+    const grain = getGrainById(t.grainId || state.grainId);
+    if (!grain) return;
+    const vesselId = t.vessel || state.vessel;
+    if (!t.running && !isTimerEngaged() && isUnvalidatedRajmaPreset(grain, vesselId)) {
+      return;
+    }
+    const vessel = getVesselMeta(vesselId);
+    const ONE_MIN_MS = 60000;
+
+    triggerHaptic("light");
+    clearSkipConfirmation({ restoreFocus: false });
+
+    const baseRemaining =
+      t.running && t.endTimeMs !== null ? Math.max(0, t.endTimeMs - Date.now()) : t.remainingMs;
+    t.remainingMs = baseRemaining + ONE_MIN_MS;
+    t.durationMs = Math.max(t.durationMs + ONE_MIN_MS, t.remainingMs);
+
+    if (t.running) {
+      t.endTimeMs = Date.now() + t.remainingMs;
+      scheduleStageAlarm(t.endTimeMs, grain, vessel, t.stageIndex, {
+        allowPrompt: false
+      });
+    }
+
+    saveState();
+    renderTimer();
+    announce("Added 1 minute.");
   }
 
   function jumpToStage(index, { silent = false } = {}) {
@@ -4086,6 +4129,7 @@
     el.cookingModeOverlay.hidden = false;
     pushDialogLayer("cookingModeOverlay");
     updateAdaptiveLayoutModes();
+    syncWakeLock();
     renderTimer();
     if (el.closeCookingModeBtn && typeof el.closeCookingModeBtn.focus === "function") {
       el.closeCookingModeBtn.focus();
@@ -4099,6 +4143,7 @@
     }
     el.cookingModeOverlay.hidden = true;
     popDialogLayer("cookingModeOverlay", { fromPopstate });
+    syncWakeLock();
     syncCookingLaunchers();
 
     if (restoreFocus) {
@@ -5146,18 +5191,6 @@
         guidanceText =
           `Not validated for dried Rajma (kidney beans). Use Open Pot: ${grain.safetyNote || ""}`.trim();
         showOpenPotAction = true;
-      } else if (grain.id === RAJMA_ID && state.vessel === "open_pot") {
-        severity = "caution";
-        badgeLabel = "Caution";
-        guidanceText = [grain.safetyNote, vesselMeta && vesselMeta.safetyNote]
-          .filter(Boolean)
-          .join(" ");
-      } else if (isPressureVessel(state.vessel)) {
-        severity = "caution";
-        badgeLabel = "Caution";
-        guidanceText = [grain.safetyNote, vesselMeta && vesselMeta.safetyNote]
-          .filter(Boolean)
-          .join(" ");
       } else {
         severity = "info";
         badgeLabel = "Information";
@@ -5386,6 +5419,9 @@
         el.cmPrimaryBtn.removeAttribute("data-state");
       }
     }
+    if (el.cmAddMinuteBtn) {
+      el.cmAddMinuteBtn.disabled = Boolean(t.allDone || t.awaitingNext);
+    }
     if (el.cmSkipBtn) {
       el.cmSkipBtn.disabled = skipDisabled;
       el.cmSkipBtn.textContent = skipLabel;
@@ -5408,6 +5444,120 @@
     }
 
     renderPendingConfirm();
+  }
+
+  // Ultra-lightweight 5×7 dot-matrix glyphs (numeric + colon only, ~250 bytes, zero external fonts)
+  const DOT_MATRIX_GLYPHS = {
+    "0": [14, 17, 17, 17, 17, 17, 14],
+    "1": [4, 12, 4, 4, 4, 4, 14],
+    "2": [14, 17, 1, 6, 8, 16, 31],
+    "3": [30, 1, 1, 14, 1, 1, 30],
+    "4": [2, 6, 10, 18, 31, 2, 2],
+    "5": [31, 16, 30, 1, 1, 17, 14],
+    "6": [14, 16, 16, 30, 17, 17, 14],
+    "7": [31, 1, 2, 4, 8, 8, 8],
+    "8": [14, 17, 17, 14, 17, 17, 14],
+    "9": [14, 17, 17, 15, 1, 1, 14],
+    ":": [0, 0, 1, 0, 1, 0, 0]
+  };
+  const DOT_RING_SEGMENTS = 60;
+  let lastDotMatrixText = "";
+  let dotRingDots = null;
+
+  function renderDotMatrixDigits(text) {
+    const container = el.cmDotMatrixDigits;
+    if (!container || text === lastDotMatrixText) return;
+    if (typeof document.createElementNS !== "function") return;
+    lastDotMatrixText = text;
+
+    const svgNs = "http://www.w3.org/2000/svg";
+    const pitch = 5;
+    const radius = 1.95;
+    const charGap = 5;
+    const chars = String(text || "00:00").split("");
+    let cursorX = 0;
+    const positions = chars.map((ch) => {
+      const cols = ch === ":" ? 1 : 5;
+      const x = cursorX;
+      cursorX += cols * pitch + charGap;
+      return { ch, cols, x };
+    });
+    const totalW = Math.max(1, cursorX - charGap);
+    const totalH = 7 * pitch;
+
+    const svg = document.createElementNS(svgNs, "svg");
+    svg.setAttribute("viewBox", `0 0 ${totalW} ${totalH}`);
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+
+    for (const item of positions) {
+      const rows = DOT_MATRIX_GLYPHS[item.ch];
+      if (!rows) continue;
+      for (let r = 0; r < 7; r += 1) {
+        for (let c = 0; c < item.cols; c += 1) {
+          const bit = 1 << (item.cols - 1 - c);
+          const isOn = Boolean(rows[r] & bit);
+          const dot = document.createElementNS(svgNs, "circle");
+          dot.setAttribute("cx", (item.x + c * pitch + pitch / 2).toFixed(2));
+          dot.setAttribute("cy", (r * pitch + pitch / 2).toFixed(2));
+          dot.setAttribute("r", String(isOn ? radius : radius * 0.72));
+          dot.setAttribute("class", isOn ? "dm-on" : "dm-off");
+          svg.appendChild(dot);
+        }
+      }
+    }
+
+    container.innerHTML = "";
+    container.appendChild(svg);
+  }
+
+  function ensureDotProgressRing() {
+    const group = el.cmDotRing;
+    if (!group || typeof document.createElementNS !== "function") return null;
+    if (dotRingDots && dotRingDots.length === DOT_RING_SEGMENTS && group.children && group.children.length === DOT_RING_SEGMENTS) {
+      return dotRingDots;
+    }
+    const svgNs = "http://www.w3.org/2000/svg";
+    group.innerHTML = "";
+    const dots = [];
+    for (let i = 0; i < DOT_RING_SEGMENTS; i += 1) {
+      const angle = (i / DOT_RING_SEGMENTS) * Math.PI * 2;
+      const cx = 110 + Math.cos(angle) * RING_RADIUS;
+      const cy = 110 + Math.sin(angle) * RING_RADIUS;
+      const isQuarter = i % 15 === 0;
+      const dot = document.createElementNS(svgNs, "circle");
+      dot.setAttribute("cx", cx.toFixed(2));
+      dot.setAttribute("cy", cy.toFixed(2));
+      dot.setAttribute("r", isQuarter ? "3.2" : "2.35");
+      group.appendChild(dot);
+      dots.push(dot);
+    }
+    dotRingDots = dots;
+    return dots;
+  }
+
+  function updateDotProgressRing(ratio, { isRunning, isCompleteState, isAlarm }) {
+    const group = el.cmDotRing;
+    if (!group) return;
+    const dots = ensureDotProgressRing();
+    if (!dots) return;
+    group.dataset.alarm = String(Boolean(isAlarm));
+    group.dataset.complete = String(Boolean(isCompleteState));
+    const litCount = isCompleteState
+      ? DOT_RING_SEGMENTS
+      : Math.max(0, Math.min(DOT_RING_SEGMENTS, Math.ceil(ratio * DOT_RING_SEGMENTS)));
+    const headIdx = isRunning && litCount > 0 ? litCount - 1 : -1;
+    for (let i = 0; i < DOT_RING_SEGMENTS; i += 1) {
+      const dot = dots[i];
+      if (!dot || !dot.dataset) continue;
+      if (i === headIdx) {
+        dot.dataset.state = "head";
+      } else if (i < litCount) {
+        dot.dataset.state = "active";
+      } else {
+        dot.dataset.state = "elapsed";
+      }
+    }
   }
 
   function updateTimerDisplay() {
@@ -5443,20 +5593,22 @@
         ? completionCopy.headline
         : `Paused · ${completionCopy.primaryActionLabel}`;
     } else {
-      stageLabelText = `Stage ${t.stageIndex + 1} · ${
-        t.stageIndex === 0 && timerGrain.soakOptional
-          ? "Optional Soak"
-          : timerVessel.stageLabels[t.stageIndex]
-      }`;
+      if (t.stageIndex === 0) {
+        stageLabelText = timerGrain.soakOptional ? "Optional Soak" : "Soak";
+      } else if (t.stageIndex === 1) {
+        stageLabelText = "Cooking";
+      } else {
+        stageLabelText = isPressureVessel(timerVesselId) ? "Rest / Release" : "Steam & Rest";
+      }
       digitsText = formatClock(t.remainingMs);
       if (whistleCue) {
         subStatusText = whistleCue.subStatusText;
       } else if (t.running) {
-        subStatusText = "Counting down…";
+        subStatusText = "Counting down";
       } else if (t.remainingMs < t.durationMs) {
         subStatusText = "Paused";
       } else {
-        subStatusText = "Pauses between stages";
+        subStatusText = "Ready";
       }
     }
 
@@ -5476,10 +5628,20 @@
         ringWrap.dataset.alarm = String(Boolean(t.alarmRinging));
       }
     }
+    updateDotProgressRing(ratio, {
+      isRunning: Boolean(t.running),
+      isCompleteState,
+      isAlarm: Boolean(t.alarmRinging)
+    });
+    if (el.cmAccentDot && el.cmAccentDot.dataset) {
+      el.cmAccentDot.dataset.active = String(Boolean(t.running));
+      el.cmAccentDot.dataset.alarm = String(Boolean(t.alarmRinging));
+    }
     if (el.cmActiveStageLabel) {
       el.cmActiveStageLabel.dataset.complete = String(isCompleteState);
       el.cmActiveStageLabel.textContent = stageLabelText;
     }
+    renderDotMatrixDigits(digitsText);
     if (el.cmTimerDigits) {
       el.cmTimerDigits.textContent = digitsText;
     }
@@ -6032,6 +6194,9 @@
     }
     if (el.cmPrimaryBtn) {
       el.cmPrimaryBtn.addEventListener("click", handleTimerPrimaryAction);
+    }
+    if (el.cmAddMinuteBtn) {
+      el.cmAddMinuteBtn.addEventListener("click", handleAddMinute);
     }
     if (el.cmSkipBtn) {
       el.cmSkipBtn.addEventListener("click", handleSkipStage);
