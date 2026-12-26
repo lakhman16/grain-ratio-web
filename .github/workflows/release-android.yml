@@ -66,9 +66,19 @@ jobs:
         run: npx cap sync android
 
       - name: Configure Android release signing and verify app metadata
+        shell: bash
         env:
           APP_VERSION_NAME: ${{ github.ref_name }}
-        run: node scripts/configure-android-release.js
+        run: |
+          clean_ver="${APP_VERSION_NAME#v}"
+          if [[ "$clean_ver" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            APP_VERSION_CODE=$(( ${BASH_REMATCH[1]} * 10000 + ${BASH_REMATCH[2]} * 100 + ${BASH_REMATCH[3]} ))
+          else
+            echo "::error::Expected semver tag vMAJOR.MINOR.PATCH, got '${APP_VERSION_NAME}'."
+            exit 1
+          fi
+          echo "Using APP_VERSION_NAME=${APP_VERSION_NAME}, APP_VERSION_CODE=${APP_VERSION_CODE}"
+          APP_VERSION_CODE="$APP_VERSION_CODE" node scripts/configure-android-release.js
 
       # android/ is generated during CI rather than checked in, so configure
       # Gradle caching after `cap sync android` creates the wrapper and project files.
@@ -151,15 +161,19 @@ jobs:
 
           apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
           if [ -n "$apksigner" ]; then
-            "$apksigner" verify "$dest"
+            "$apksigner" verify --print-certs "$dest"
           else
             echo "::warning::apksigner not found; skipping signature verification step."
           fi
 
+          sha256sum "$dest" | tee "${dest}.sha256"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: GrainCue-${{ github.ref_name }}.apk
+          files: |
+            GrainCue-${{ github.ref_name }}.apk
+            GrainCue-${{ github.ref_name }}.apk.sha256
           generate_release_notes: true
 
       - name: Remove temporary keystore
