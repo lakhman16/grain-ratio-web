@@ -1,0 +1,6 @@
+GrainCue v1.0.1:
+
+• Added My Cooking Setups to save, restore, rename, and delete up to 20 presets with active-timer protection.
+• Added adaptive two-mode layout for Android font/display scaling, improved TalkBack support, and keyboard navigation.
+• Unified Information, Caution, and Critical vessel safety cards with Rajma (kidney bean) safeguards.
+• Refined the 0.5–8 cup dial, Cooking Mode timer, Finish Cooking / Start Over cleanup, and cross-grain timer guards.
