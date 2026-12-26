@@ -77,7 +77,7 @@
           "Follow your model manual for when timing starts. Whistle counts are estimates, not a doneness test or universal pressure signal.",
           "Turn off heat and let pressure drop completely. A timer reaching 00:00 does not confirm depressurization."
         ],
-        "safetyNote": "Before cooking, check your model manual for vent/weight care, minimum liquid, fill limit for expanding/foaming foods, and approved release method. The scaled amount is not a cooker capacity check. Whistle counts are estimates, not a doneness test or universal pressure signal."
+        "safetyNote": "Check manual for vent/weight care, minimum liquid, fill limit & approved release method. Not a cooker capacity check; whistles are estimates."
       },
       {
         "id": "rice_cooker",
@@ -93,7 +93,7 @@
           "Select a manufacturer-supported program and keep the lid closed throughout the automatic cycle. Cycle times are estimates.",
           "Rest undisturbed as directed by your manual before gently fluffing with a paddle."
         ],
-        "safetyNote": "Use only manufacturer-supported ingredients and programs, with the supplied measuring cup and applicable water-level lines. Keep the lid closed during cooking; do not prop it ajar. Cycle times are estimates."
+        "safetyNote": "Use supported programs, the supplied measuring cup, and water lines. Keep lid closed during cooking; cycle times are estimates."
       },
       {
         "id": "instant_pot",
@@ -109,7 +109,7 @@
           "Lock lid, seal valve, and follow your model manual for pressure cooking and when timing starts.",
           "Let pressure release using your model’s approved release method. Do not open until pressure has fully dropped, as indicated by your cooker."
         ],
-        "safetyNote": "Before cooking, check your model manual for minimum liquid, fill limit for expanding/foaming foods, and approved release method. The scaled amount is not a cooker capacity check."
+        "safetyNote": "Check manual for minimum liquid, fill limit for foaming foods, and approved release method. Scaled amount is not a cooker capacity check."
       },
       {
         "id": "open_pot",
@@ -125,7 +125,7 @@
           "Bring to a gentle boil, reduce to lowest simmer, and cover with a tight lid.",
           "Turn off heat and keep covered so remaining steam finishes the texture."
         ],
-        "safetyNote": "Bring to a gentle boil, reduce to a low simmer, and keep covered to limit evaporation; check water near the end if needed. Follow grain-specific soaking and boiling preparation."
+        "safetyNote": "Bring to a gentle boil, reduce to a low simmer, and cover tightly. Check water near the end; follow grain-specific soaking guidance."
       }
     ]
   },
