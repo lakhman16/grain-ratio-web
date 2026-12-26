@@ -233,6 +233,13 @@
       "preCookSafetyBadge",
       "preCookSafetyText",
       "switchToOpenPotBtn",
+      "quickCookPreview",
+      "quickStepSoakLabel",
+      "quickStepSoakText",
+      "quickStepCookLabel",
+      "quickStepCookText",
+      "quickStepReleaseLabel",
+      "quickStepReleaseText",
       "openCookingModeBtn",
       "openCookingModeLabel",
       "timerMiniBar",
@@ -347,7 +354,7 @@
       if (typeof saved.grainId === "string") state.grainId = saved.grainId;
       if (isValidCupAmount(saved.cups)) state.cups = Math.round(saved.cups / CUP_STEP) * CUP_STEP;
       if (typeof saved.cupStandardId === "string") state.cupStandardId = saved.cupStandardId;
-      if (["auto", "light", "dark"].includes(saved.theme)) state.theme = saved.theme;
+      if (["auto", "light", "dark", "matrix"].includes(saved.theme)) state.theme = saved.theme;
       if (typeof saved.muted === "boolean") state.muted = saved.muted;
       if (typeof saved.keepAwake === "boolean") state.keepAwake = saved.keepAwake;
       if (Array.isArray(saved.favorites)) {
@@ -401,32 +408,74 @@
 
   /* -------------------- Theme & Audio -------------------- */
 
+  function isMatrixTheme() {
+    return state.theme === "matrix";
+  }
+
   function getResolvedIsDark() {
     const prefersDark =
       window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
     return state.theme === "dark" || (state.theme === "auto" && prefersDark);
   }
 
+  function getNextTheme() {
+    if (state.theme === "matrix") return "light";
+    if (state.theme === "dark") return "matrix";
+    if (state.theme === "light") return "dark";
+    return getResolvedIsDark() ? "matrix" : "dark";
+  }
+
   function updateThemeToggleLabel() {
     if (!el.themeToggle) return;
-    const isDark = getResolvedIsDark();
-    const label = isDark ? "Switch to light theme" : "Switch to dark theme";
+    const next = getNextTheme();
+    const label =
+      next === "matrix"
+        ? "Switch to AMOLED Dot theme"
+        : next === "dark"
+          ? "Switch to dark theme"
+          : "Switch to light theme";
     el.themeToggle.setAttribute("aria-label", label);
     el.themeToggle.title = label;
   }
 
+  function updateThemeColorMeta() {
+    if (!document || typeof document.querySelectorAll !== "function") return;
+    const metas = document.querySelectorAll('meta[name="theme-color"]');
+    if (!metas || !metas.length) return;
+    const explicitColor =
+      state.theme === "matrix"
+        ? "#000000"
+        : state.theme === "dark"
+          ? "#111613"
+          : state.theme === "light"
+            ? "#F7F9F6"
+            : null;
+    metas.forEach((meta) => {
+      if (explicitColor) {
+        meta.setAttribute("content", explicitColor);
+      } else {
+        const media = meta.getAttribute("media") || "";
+        meta.setAttribute("content", media.includes("dark") ? "#111613" : "#F7F9F6");
+      }
+    });
+  }
+
   function applyTheme() {
-    if (state.theme === "light" || state.theme === "dark") {
+    if (state.theme === "light" || state.theme === "dark" || state.theme === "matrix") {
       document.documentElement.setAttribute("data-theme", state.theme);
     } else {
       document.documentElement.removeAttribute("data-theme");
     }
+    updateThemeColorMeta();
     updateThemeToggleLabel();
   }
 
   function toggleTheme() {
-    state.theme = getResolvedIsDark() ? "light" : "dark";
+    state.theme = getNextTheme();
     applyTheme();
+    if (state.data) {
+      updateTimerDisplay();
+    }
     saveState();
   }
 
@@ -3834,6 +3883,7 @@
     const val = String(Boolean(expanded));
     if (el.openNotesSheetBtn) el.openNotesSheetBtn.setAttribute("aria-expanded", val);
     if (el.miniBarNotesBtn) el.miniBarNotesBtn.setAttribute("aria-expanded", val);
+    if (el.quickCookPreview) el.quickCookPreview.setAttribute("aria-expanded", val);
   }
 
   function openNotesSheet(triggerEl = null) {
@@ -5092,6 +5142,35 @@
     }
   }
 
+  function syncQuickCookPreview(grain, vesselMeta, vesselData) {
+    if (!el.quickCookPreview || !grain || !vesselData) return;
+    if (el.quickStepSoakLabel) {
+      el.quickStepSoakLabel.textContent = grain.soakOptional ? "Opt. soak" : "Soak";
+    }
+    if (el.quickStepSoakText) {
+      el.quickStepSoakText.textContent =
+        grain.soakNote || formatShortMinutes(grain.soakMinutes);
+    }
+    if (el.quickStepCookLabel) {
+      el.quickStepCookLabel.textContent = "Cook";
+    }
+    if (el.quickStepCookText) {
+      const cookEst = formatCookEstimate(vesselData.cookMinutes);
+      el.quickStepCookText.textContent = vesselData.whistles
+        ? `${vesselData.whistles} · ${cookEst}`
+        : cookEst;
+    }
+    if (el.quickStepReleaseLabel) {
+      el.quickStepReleaseLabel.textContent = isPressureVessel(state.vessel) ? "Release" : "Rest";
+    }
+    if (el.quickStepReleaseText) {
+      const releaseEst = formatShortMinutes(vesselData.naturalReleaseMinutes);
+      el.quickStepReleaseText.textContent = vesselData.tip
+        ? `${releaseEst} · ${vesselData.tip}`
+        : releaseEst;
+    }
+  }
+
   function renderScaler() {
     const grain = getGrainById(state.grainId);
     if (!grain) return;
@@ -5219,6 +5298,7 @@
       el.personalNoteInput.value = savedNote;
     }
     syncNotesDockCue(grain, vesselMeta, vesselData, savedNote);
+    syncQuickCookPreview(grain, vesselMeta, vesselData);
     el.personalNoteStatus.textContent = NOTE_HELPER_TEXT;
     syncCookingLaunchers();
   }
@@ -5466,7 +5546,15 @@
 
   function renderDotMatrixDigits(text) {
     const container = el.cmDotMatrixDigits;
-    if (!container || text === lastDotMatrixText) return;
+    if (!container) return;
+    if (!isMatrixTheme()) {
+      if (lastDotMatrixText !== "" || (container.children && container.children.length > 0)) {
+        lastDotMatrixText = "";
+        container.innerHTML = "";
+      }
+      return;
+    }
+    if (text === lastDotMatrixText) return;
     if (typeof document.createElementNS !== "function") return;
     lastDotMatrixText = text;
 
@@ -5880,6 +5968,9 @@
 
     if (el.openNotesSheetBtn) {
       el.openNotesSheetBtn.addEventListener("click", () => openNotesSheet(el.openNotesSheetBtn));
+    }
+    if (el.quickCookPreview) {
+      el.quickCookPreview.addEventListener("click", () => openNotesSheet(el.quickCookPreview));
     }
     if (el.miniBarNotesBtn) {
       el.miniBarNotesBtn.addEventListener("click", (event) => {
