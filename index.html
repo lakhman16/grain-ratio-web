@@ -47,6 +47,17 @@
           <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
           </svg>
+          <svg class="icon-matrix" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+            <circle cx="6" cy="6" r="1.8"/>
+            <circle cx="12" cy="6" r="1.8"/>
+            <circle cx="18" cy="6" r="1.8"/>
+            <circle cx="6" cy="12" r="1.8"/>
+            <circle cx="12" cy="12" r="1.8"/>
+            <circle cx="18" cy="12" r="1.8"/>
+            <circle cx="6" cy="18" r="1.8"/>
+            <circle cx="12" cy="18" r="1.8"/>
+            <circle cx="18" cy="18" r="1.8"/>
+          </svg>
         </button>
       </div>
     </header>
@@ -233,10 +244,6 @@
         </div>
       </section>
 
-      <button id="openCookingModeBtn" class="btn btn-primary start-cooking-cta" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
-        <span id="openCookingModeLabel">Start Cooking</span>
-      </button>
-
       <div id="preCookSafetyCard" class="pre-cook-safety-card" role="note" hidden>
         <div class="pre-cook-safety-header">
           <svg class="pre-cook-safety-icon" data-icon="info" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -261,6 +268,36 @@
           Use Open Pot guidance
         </button>
       </div>
+
+      <button id="quickCookPreview" class="quick-cook-preview" type="button" aria-haspopup="dialog" aria-controls="notesSheetModal" aria-expanded="false">
+        <span class="quick-cook-preview-header">
+          <span class="quick-cook-preview-title">Quick cook steps</span>
+          <span class="quick-cook-preview-more">
+            <span>Full notes</span>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </span>
+        </span>
+        <span class="quick-cook-steps-list">
+          <span class="quick-cook-step-line">
+            <span id="quickStepSoakLabel" class="quick-cook-step-tag">Soak</span>
+            <span id="quickStepSoakText" class="quick-cook-step-text">—</span>
+          </span>
+          <span class="quick-cook-step-line">
+            <span id="quickStepCookLabel" class="quick-cook-step-tag">Cook</span>
+            <span id="quickStepCookText" class="quick-cook-step-text">—</span>
+          </span>
+          <span class="quick-cook-step-line">
+            <span id="quickStepReleaseLabel" class="quick-cook-step-tag">Release</span>
+            <span id="quickStepReleaseText" class="quick-cook-step-text">—</span>
+          </span>
+        </span>
+      </button>
+
+      <button id="openCookingModeBtn" class="btn btn-primary start-cooking-cta" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
+        <span id="openCookingModeLabel">Start Cooking</span>
+      </button>
 
       <blockquote id="mindfulQuoteBanner" class="mindful-quote-banner" aria-label="Mindful cooking quote">
         <span id="mindfulQuoteText" class="mindful-quote-text">“Cook mindfully, eat gratefully, waste nothing.”</span>

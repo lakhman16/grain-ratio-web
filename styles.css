@@ -60,7 +60,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) {
     color-scheme: dark;
 
     --bg: #111613;
@@ -155,6 +155,54 @@
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 10px 28px rgba(0, 0, 0, 0.28);
   --shadow-sheet: 0 -10px 44px rgba(0, 0, 0, 0.55);
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.32);
+}
+
+:root[data-theme="matrix"] {
+  color-scheme: dark;
+
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-inset: #121212;
+  --surface-hover: #1c1c1c;
+  --border: #333333;
+  --border-strong: #525252;
+
+  --text: #ffffff;
+  --text-muted: #b3b3b3;
+  --text-soft: #949494;
+
+  --accent: #d71921;
+  --accent-hover: #b8151c;
+  --accent-soft: #1c0809;
+  --accent-ink: #ffffff;
+
+  --active-soft-bg: #170809;
+  --active-soft-bg-hover: #240c0e;
+  --active-soft-border: #d71921;
+  --active-soft-text: #ffffff;
+
+  --toggle-active-bg: #1a1a1a;
+  --toggle-active-bg-hover: #242424;
+  --toggle-active-border: #ffffff;
+  --toggle-active-text: #ffffff;
+  --toggle-active-icon: #ffffff;
+
+  --sage: #e5e5e5;
+  --sage-soft: #141414;
+
+  --water-fill: rgba(255, 255, 255, 0.22);
+  --water-surface: #e0e0e0;
+  --grain-fill: rgba(255, 255, 255, 0.16);
+  --grain-thumb-bg: #161616;
+
+  --danger: #ff6b6e;
+  --danger-soft: #200a0b;
+
+  --brand-mark-stroke: #0a0a0a;
+
+  --shadow-card: none;
+  --shadow-sheet: none;
+  --shadow-float: none;
 }
 
 /* Base reset */
@@ -327,8 +375,9 @@ body.mini-bar-visible .app-shell {
   border-color: var(--border-strong);
 }
 
-/* Theme icon visibility */
-.icon-sun {
+/* Theme icon visibility (icon shows the next theme in Light -> Dark -> AMOLED Dot cycle) */
+.icon-sun,
+.icon-matrix {
   display: none;
 }
 
@@ -337,20 +386,31 @@ body.mini-bar-visible .app-shell {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .icon-sun {
-    display: block;
-  }
-  :root:not([data-theme="light"]) .icon-moon {
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) .icon-moon,
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) .icon-sun {
     display: none;
+  }
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) .icon-matrix {
+    display: block;
   }
 }
 
+:root[data-theme="dark"] .icon-moon,
 :root[data-theme="dark"] .icon-sun {
+  display: none;
+}
+
+:root[data-theme="dark"] .icon-matrix {
   display: block;
 }
 
-:root[data-theme="dark"] .icon-moon {
+:root[data-theme="matrix"] .icon-moon,
+:root[data-theme="matrix"] .icon-matrix {
   display: none;
+}
+
+:root[data-theme="matrix"] .icon-sun {
+  display: block;
 }
 
 /* Card surface */
@@ -1318,7 +1378,7 @@ body.mini-bar-visible .app-shell {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .mindful-quote-banner {
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) .mindful-quote-banner {
     color: color-mix(in srgb, var(--sage) 50%, var(--text-muted));
   }
 }
@@ -1367,7 +1427,7 @@ body.mini-bar-visible .app-shell {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .notes-dock-tab {
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) .notes-dock-tab {
     box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.34);
   }
 }
@@ -2085,7 +2145,7 @@ body.mini-bar-visible .app-shell {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .timer-mini-bar {
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) .timer-mini-bar {
     box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.4);
   }
 }
@@ -2203,28 +2263,56 @@ body.mini-bar-visible .app-shell {
   background: var(--accent-hover);
 }
 
-/* Full-screen Cooking Mode overlay — Nothing OS AMOLED Dot-Matrix Aesthetic */
+/* Full-screen Cooking Mode overlay — theme-matched in Light/Dark, AMOLED Dot-Matrix in matrix theme */
 .cooking-mode-overlay {
-  --cm-bg: #000000;
-  --cm-surface: #0e0e0e;
-  --cm-surface-elevated: #161616;
-  --cm-border: #262626;
-  --cm-border-strong: #3a3a3a;
-  --cm-ink: #ffffff;
-  --cm-ink-muted: #a3a3a3;
-  --cm-ink-soft: #737373;
-  --cm-dot-off: rgba(255, 255, 255, 0.12);
-  --cm-accent-red: #d71921;
+  --cm-bg: var(--bg);
+  --cm-surface: var(--surface);
+  --cm-surface-elevated: var(--surface-inset);
+  --cm-border: var(--border);
+  --cm-border-strong: var(--border-strong);
+  --cm-ink: var(--text);
+  --cm-ink-muted: var(--text-muted);
+  --cm-ink-soft: var(--text-soft);
+  --cm-dot-off: color-mix(in srgb, var(--text) 14%, transparent);
+  --cm-dot-active: var(--accent);
+  --cm-accent-red: var(--accent);
+  --cm-accent-off: var(--border-strong);
+  --cm-primary-bg: var(--accent);
+  --cm-primary-hover: var(--accent-hover);
+  --cm-primary-ink: var(--accent-ink);
+  --cm-confirm-bg: var(--danger-soft);
+  --cm-confirm-border: color-mix(in srgb, var(--danger) 55%, var(--border-strong));
 
   position: fixed;
   inset: 0;
   z-index: 150;
-  color-scheme: dark;
+  color-scheme: inherit;
   background: var(--cm-bg);
   color: var(--cm-ink);
   overflow-y: auto;
   overscroll-behavior: contain;
   animation: cm-fade-in 160ms ease-out;
+}
+
+:root[data-theme="matrix"] .cooking-mode-overlay {
+  --cm-bg: #000000;
+  --cm-surface: #0a0a0a;
+  --cm-surface-elevated: #121212;
+  --cm-border: #2c2c2c;
+  --cm-border-strong: #4a4a4a;
+  --cm-ink: #ffffff;
+  --cm-ink-muted: #b0b0b0;
+  --cm-ink-soft: #949494;
+  --cm-dot-off: rgba(255, 255, 255, 0.14);
+  --cm-dot-active: #ffffff;
+  --cm-accent-red: #d71921;
+  --cm-accent-off: #333333;
+  --cm-primary-bg: #ffffff;
+  --cm-primary-hover: #e5e5e5;
+  --cm-primary-ink: #000000;
+  --cm-confirm-bg: #1a0c0d;
+  --cm-confirm-border: #6b2427;
+  color-scheme: dark;
 }
 
 @keyframes cm-fade-in {
@@ -2303,7 +2391,7 @@ body.mini-bar-visible .app-shell {
 
 .cm-close-btn:hover {
   background: var(--cm-surface-elevated);
-  border-color: #525252;
+  border-color: var(--cm-ink-soft);
 }
 
 .cm-toggles {
@@ -2334,18 +2422,18 @@ body.mini-bar-visible .app-shell {
 .cooking-mode-overlay #cmWakeLockBtn[aria-pressed="true"]:not(:disabled),
 .cooking-mode-overlay #cmMuteBtn[aria-pressed="false"] {
   background: var(--cm-surface-elevated);
-  border-color: var(--cm-ink);
+  border-color: var(--cm-dot-active);
   color: var(--cm-ink);
 }
 
 .cooking-mode-overlay #cmWakeLockBtn[aria-pressed="true"]:not(:disabled) svg,
 .cooking-mode-overlay #cmMuteBtn[aria-pressed="false"] svg {
-  color: var(--cm-ink);
+  color: var(--cm-dot-active);
 }
 
 .cooking-mode-overlay #cmWakeLockBtn[aria-pressed="true"]:not(:disabled):hover,
 .cooking-mode-overlay #cmMuteBtn[aria-pressed="false"]:hover {
-  background: #222222;
+  background: var(--surface-hover);
   color: var(--cm-ink);
 }
 
@@ -2366,11 +2454,11 @@ body.mini-bar-visible .app-shell {
 }
 
 .cooking-mode-overlay .stage-tab[data-status="active"] {
-  border-top-color: var(--cm-ink);
+  border-top-color: var(--cm-dot-active);
 }
 
 .cooking-mode-overlay .stage-tab[data-status="completed"] {
-  border-top-color: #666666;
+  border-top-color: var(--cm-ink-soft);
 }
 
 .cooking-mode-overlay .stage-tab-step,
@@ -2399,17 +2487,17 @@ body.mini-bar-visible .app-shell {
 
 .cooking-mode-overlay .alarm-banner {
   background: var(--cm-surface-elevated);
-  border: 1.5px solid var(--cm-ink);
+  border: 1.5px solid var(--cm-dot-active);
   box-shadow: none;
   animation: cm-alarm-border-pulse 1.2s ease-in-out infinite;
 }
 
 @keyframes cm-alarm-border-pulse {
   0%, 100% {
-    border-color: #ffffff;
+    border-color: var(--cm-dot-active);
   }
   50% {
-    border-color: rgba(255, 255, 255, 0.35);
+    border-color: color-mix(in srgb, var(--cm-dot-active) 35%, transparent);
   }
 }
 
@@ -2456,13 +2544,13 @@ body.mini-bar-visible .app-shell {
 
 .cooking-mode-overlay .whistle-btn {
   background: var(--cm-surface-elevated);
-  border: 1.5px solid var(--cm-ink);
+  border: 1.5px solid var(--cm-dot-active);
   color: var(--cm-ink);
   border-radius: var(--radius-pill);
 }
 
 .cooking-mode-overlay .whistle-btn:hover:not(:disabled) {
-  background: #242424;
+  background: var(--surface-hover);
 }
 
 .cooking-mode-overlay .whistle-btn[data-anchored="true"] {
@@ -2472,8 +2560,8 @@ body.mini-bar-visible .app-shell {
 }
 
 .cooking-mode-overlay .timer-confirm-bar {
-  background: #1a0c0d;
-  border-color: #6b2427;
+  background: var(--cm-confirm-bg);
+  border-color: var(--cm-confirm-border);
 }
 
 .cooking-mode-overlay .timer-confirm-text {
@@ -2513,11 +2601,11 @@ body.mini-bar-visible .app-shell {
 }
 
 .cm-dot-ring circle[data-state="active"] {
-  fill: var(--cm-ink);
+  fill: var(--cm-dot-active);
 }
 
 .cm-dot-ring circle[data-state="head"] {
-  fill: var(--cm-ink);
+  fill: var(--cm-dot-active);
 }
 
 .cm-dot-ring[data-alarm="true"] circle[data-state="active"],
@@ -2538,12 +2626,12 @@ body.mini-bar-visible .app-shell {
   max-width: 86%;
 }
 
-/* Single iconic Nothing OS red accent dot (#D71921) */
+/* Status accent dot: theme accent in Light/Dark, iconic Nothing red (#D71921) in AMOLED Dot */
 .cm-accent-dot {
   width: 0.48rem;
   height: 0.48rem;
   border-radius: 50%;
-  background: #333333;
+  background: var(--cm-accent-off);
   flex-shrink: 0;
   transition: background-color 200ms ease, opacity 200ms ease;
 }
@@ -2588,13 +2676,18 @@ body.mini-bar-visible .app-shell {
   color: var(--cm-ink);
 }
 
+/* Dot-matrix SVG digits are reserved strictly for the AMOLED Dot (matrix) theme */
 .cm-dot-matrix {
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: center;
   width: 82%;
   max-width: 14rem;
   margin: 0.15rem 0;
+}
+
+:root[data-theme="matrix"] .cooking-mode-overlay:not(.cm-a11y-mode) .cm-dot-matrix {
+  display: flex;
 }
 
 .cm-dot-matrix svg {
@@ -2612,8 +2705,8 @@ body.mini-bar-visible .app-shell {
   fill: rgba(255, 255, 255, 0.08);
 }
 
-/* Keep #cmTimerDigits readable by assistive tech in AMOLED mode; visible directly in cm-a11y-mode */
-.cooking-mode-overlay:not(.cm-a11y-mode) .cm-digits {
+/* Keep #cmTimerDigits readable by assistive tech in AMOLED mode; visible directly in Light, Dark, and cm-a11y-mode */
+:root[data-theme="matrix"] .cooking-mode-overlay:not(.cm-a11y-mode) .cm-digits {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -2626,9 +2719,13 @@ body.mini-bar-visible .app-shell {
 }
 
 .cm-digits {
-  font-size: clamp(1.85rem, min(10vw, 5svh), 3.3rem);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(2.1rem, min(11vw, 5.4svh), 3.45rem);
   font-weight: 820;
+  letter-spacing: -0.02em;
   line-height: 1.02;
+  color: var(--cm-ink);
 }
 
 .cm-sub-status {
@@ -2675,14 +2772,14 @@ body.mini-bar-visible .app-shell {
 
 .cooking-mode-overlay .cm-primary-btn,
 .cooking-mode-overlay .btn-primary {
-  background: var(--cm-ink);
-  color: var(--cm-bg);
+  background: var(--cm-primary-bg);
+  color: var(--cm-primary-ink);
   border-color: transparent;
 }
 
 .cooking-mode-overlay .cm-primary-btn:hover:not(:disabled),
 .cooking-mode-overlay .btn-primary:hover:not(:disabled) {
-  background: #e5e5e5;
+  background: var(--cm-primary-hover);
 }
 
 .cooking-mode-overlay .btn-secondary {
@@ -2710,8 +2807,8 @@ body.mini-bar-visible .app-shell {
 }
 
 .cm-add-min-btn:hover:not(:disabled) {
-  background: #222222;
-  border-color: #5e5e5e;
+  background: var(--surface-hover);
+  border-color: var(--cm-ink-soft);
   color: var(--cm-ink);
 }
 
@@ -2726,7 +2823,7 @@ body.mini-bar-visible .app-shell {
 
 .cooking-mode-overlay .cm-wet-hand-actions .cm-secondary-btn:hover:not(:disabled) {
   background: var(--cm-surface-elevated);
-  border-color: #5e5e5e;
+  border-color: var(--cm-ink-soft);
   color: var(--cm-ink);
 }
 
@@ -3665,8 +3762,8 @@ body.a11y-layout .notes-dock-right {
   border-radius: var(--radius-pill);
   background: linear-gradient(
     to right,
-    var(--cm-ink) 0%,
-    var(--cm-ink) var(--cm-progress, 0%),
+    var(--cm-dot-active) 0%,
+    var(--cm-dot-active) var(--cm-progress, 0%),
     var(--cm-dot-off) var(--cm-progress, 0%),
     var(--cm-dot-off) 100%
   );
@@ -3676,8 +3773,8 @@ body.a11y-layout .notes-dock-right {
 .cooking-mode-overlay.cm-a11y-mode .cm-ring-wrap[data-complete="true"]::after {
   background: linear-gradient(
     to right,
-    var(--cm-ink) 0%,
-    var(--cm-ink) var(--cm-progress, 100%),
+    var(--cm-dot-active) 0%,
+    var(--cm-dot-active) var(--cm-progress, 100%),
     var(--cm-dot-off) var(--cm-progress, 100%),
     var(--cm-dot-off) 100%
   );
@@ -3761,32 +3858,145 @@ body:not(.a11y-layout) .mindful-quote-banner {
   overflow-wrap: break-word;
 }
 
+/* Height-gated Quick Cook Steps preview (tall screens only) */
+.quick-cook-preview {
+  display: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.24rem;
+  width: 100%;
+  padding: 0.44rem 0.65rem;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-align: left;
+  box-shadow: var(--shadow-card);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.quick-cook-preview:hover {
+  background: var(--surface-inset);
+  border-color: var(--border-strong);
+}
+
+.quick-cook-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.quick-cook-preview-title {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.15;
+  color: var(--text-muted);
+}
+
+.quick-cook-preview-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.quick-cook-steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  min-width: 0;
+}
+
+.quick-cook-step-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-width: 0;
+  font-size: 0.7rem;
+  line-height: 1.28;
+}
+
+.quick-cook-step-tag {
+  flex: 0 0 3.7rem;
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.quick-cook-step-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.a11y-layout .quick-cook-step-line {
+  flex-wrap: wrap;
+  gap: 0.1rem 0.45rem;
+}
+
+body.a11y-layout .quick-cook-step-tag {
+  flex: 0 0 auto;
+}
+
+body.a11y-layout .quick-cook-step-text {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: break-word;
+}
+
 @media (min-height: 820px) {
   body:not(.a11y-layout) .app-main {
-    gap: clamp(0.55rem, 1.25svh, 0.85rem);
-    padding-bottom: clamp(0.45rem, 1svh, 0.7rem);
+    gap: clamp(0.5rem, 1.05svh, 0.72rem);
+    padding-bottom: clamp(0.35rem, 0.75svh, 0.5rem);
   }
 
   body:not(.a11y-layout) .selector-bar {
-    gap: 0.55rem;
-    padding: 0.65rem 0.85rem;
+    gap: 0.5rem;
+    padding: 0.58rem 0.78rem;
   }
 
   body:not(.a11y-layout) .scaler-section {
-    gap: 0.7rem;
-    padding: 0.75rem 0.9rem;
+    gap: 0.58rem;
+    padding: 0.66rem 0.82rem;
   }
 
   body:not(.a11y-layout) .controls-bar {
-    gap: 0.55rem;
+    gap: 0.48rem;
   }
 
   body:not(.a11y-layout) .readout-half {
-    padding: 0.6rem 0.75rem 0.5rem;
+    padding: 0.56rem 0.72rem 0.48rem;
   }
 
   body:not(.a11y-layout) .start-cooking-cta {
-    min-height: 2.9rem;
+    min-height: 2.85rem;
+  }
+}
+
+@media (min-height: 860px) {
+  .quick-cook-preview {
+    display: flex;
+  }
+
+  /* Split remaining tall-screen slack evenly (~50% breathing room above the
+     lower thumb-zone stack and ~50% anchoring quote cleanly above the dock)
+     so future v1.2 scripts can expand without immediately forcing scroll. */
+  body:not(.a11y-layout) .pre-cook-safety-card {
+    margin-top: auto;
+  }
+
+  body:not(.a11y-layout) .mindful-quote-banner {
+    margin-top: auto;
   }
 }
 
@@ -3794,8 +4004,8 @@ body:not(.a11y-layout) .mindful-quote-banner {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.25rem;
-  padding: 0.42rem 0.65rem;
+  gap: 0.18rem;
+  padding: 0.34rem 0.62rem 0.3rem;
   border-radius: var(--radius-md);
   background: var(--surface-inset);
   border: 1px solid var(--border);
@@ -3808,7 +4018,7 @@ body:not(.a11y-layout) .mindful-quote-banner {
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
-  padding: 0.1rem 0.48rem;
+  padding: 0.08rem 0.46rem;
   border-radius: var(--radius-pill);
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -3859,6 +4069,10 @@ body:not(.a11y-layout) .mindful-quote-banner {
   min-height: calc(3 * 1.3em);
   line-height: 1.3;
   overflow-wrap: break-word;
+}
+
+body.a11y-layout .pre-cook-safety-text {
+  min-height: 0;
 }
 
 .pre-cook-safety-action {
@@ -4279,6 +4493,143 @@ body.a11y-layout .setups-form-actions .btn {
   .setups-save-trigger {
     width: 100%;
   }
+}
+
+/* ==========================================================================
+   AMOLED Dot (matrix) — Full-App Cohesive Nothing-Inspired Theme
+   Uses identical border widths (or zero-layout outline) so switching themes
+   never shifts element heights or triggers layout jump.
+   ========================================================================== */
+
+:root[data-theme="matrix"] .surface-card,
+:root[data-theme="matrix"] .readout-panel,
+:root[data-theme="matrix"] .pre-cook-safety-card,
+:root[data-theme="matrix"] .pre-cook-safety-header,
+:root[data-theme="matrix"] .quick-cook-preview,
+:root[data-theme="matrix"] .nutrition-pill,
+:root[data-theme="matrix"] .icon-btn,
+:root[data-theme="matrix"] .btn-change,
+:root[data-theme="matrix"] .icon-pill-btn,
+:root[data-theme="matrix"] .grain-thumb,
+:root[data-theme="matrix"] .vessel-btn,
+:root[data-theme="matrix"] .step-btn,
+:root[data-theme="matrix"] .cup-dial-pill,
+:root[data-theme="matrix"] .segment-btn,
+:root[data-theme="matrix"] .picker-search,
+:root[data-theme="matrix"] .fav-filter-pill,
+:root[data-theme="matrix"] .setup-card,
+:root[data-theme="matrix"] .setups-current-card,
+:root[data-theme="matrix"] .setups-notice,
+:root[data-theme="matrix"] .setup-badge,
+:root[data-theme="matrix"] .note-safety,
+:root[data-theme="matrix"] .personal-note-input,
+:root[data-theme="matrix"] .cm-close-btn,
+:root[data-theme="matrix"] .cm-toggle-btn,
+:root[data-theme="matrix"] .cm-add-min-btn,
+:root[data-theme="matrix"] .cm-secondary-btn,
+:root[data-theme="matrix"] .whistle-control-box,
+:root[data-theme="matrix"] .alarm-status-note,
+:root[data-theme="matrix"] .exact-alarm-notice,
+:root[data-theme="matrix"] .timer-lock-notice,
+:root[data-theme="matrix"] .cooking-mode-overlay.cm-a11y-mode .cm-ring-wrap,
+:root[data-theme="matrix"] .cooking-mode-overlay.cm-a11y-mode .cm-stage-hint {
+  border-style: dotted;
+}
+
+/* Preserve border-bottom: none on docked sheets/footer so switching themes causes 0px shift */
+:root[data-theme="matrix"] .notes-dock-tab,
+:root[data-theme="matrix"] .timer-mini-bar,
+:root[data-theme="matrix"] .app-footer,
+:root[data-theme="matrix"] .picker-sheet {
+  border-top-style: dotted;
+  border-right-style: dotted;
+  border-left-style: dotted;
+  border-bottom-style: none;
+}
+
+/* Zero-layout dotted chrome for containers that have border: none in Light/Dark */
+:root[data-theme="matrix"] .cup-dial-wrap,
+:root[data-theme="matrix"] .segmented-control {
+  outline: 1px dotted var(--border);
+  outline-offset: -1px;
+}
+
+:root[data-theme="matrix"] .notes-dock-tab,
+:root[data-theme="matrix"] .timer-mini-bar {
+  box-shadow: none;
+}
+
+:root[data-theme="matrix"] .picker-backdrop {
+  background: rgba(0, 0, 0, 0.82);
+}
+
+:root[data-theme="matrix"] .start-cooking-cta {
+  background: #d71921;
+  color: #ffffff;
+  border-color: #d71921;
+  box-shadow: none;
+}
+
+:root[data-theme="matrix"] .start-cooking-cta:hover:not(:disabled) {
+  background: #b8151c;
+  color: #ffffff;
+}
+
+:root[data-theme="matrix"] .vessel-btn[aria-pressed="true"],
+:root[data-theme="matrix"] .cup-dial-pill[aria-selected="true"],
+:root[data-theme="matrix"] .segment-btn[aria-pressed="true"] {
+  background: #170809;
+  border-color: #d71921;
+  color: #ffffff;
+}
+
+:root[data-theme="matrix"] .vessel-btn[aria-pressed="true"]:hover,
+:root[data-theme="matrix"] .cup-dial-pill[aria-selected="true"]:hover,
+:root[data-theme="matrix"] .segment-btn[aria-pressed="true"]:hover {
+  background: #240c0e;
+  color: #ffffff;
+}
+
+:root[data-theme="matrix"] .quick-cook-preview-title,
+:root[data-theme="matrix"] .pre-cook-safety-badge {
+  font-family: var(--font-mono);
+}
+
+:root[data-theme="matrix"] .mindful-quote-banner {
+  color: var(--text-soft);
+}
+
+/* Subtle tabular monospace numerals on main ratio readouts (zero height change) */
+:root[data-theme="matrix"] #waterCupsValue,
+:root[data-theme="matrix"] #grainCupsValue,
+:root[data-theme="matrix"] #waterMlValue,
+:root[data-theme="matrix"] #grainGramsValue,
+:root[data-theme="matrix"] .cups-header-readout {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep cup dial edge chevrons crisp on dark #121212 inset surface */
+:root[data-theme="matrix"] .cup-dial-wrap::before {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23b3b3b3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='7.5 2.5 4 6 7.5 9.5'/%3E%3C/svg%3E") left 5px center / 11px 11px no-repeat,
+    linear-gradient(
+      to right,
+      var(--surface-inset) 0%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 58%,
+      transparent 100%
+    );
+}
+
+:root[data-theme="matrix"] .cup-dial-wrap::after {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23b3b3b3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4.5 2.5 8 6 4.5 9.5'/%3E%3C/svg%3E") right 5px center / 11px 11px no-repeat,
+    linear-gradient(
+      to left,
+      var(--surface-inset) 0%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 58%,
+      transparent 100%
+    );
 }
 
 @media (prefers-reduced-motion: reduce) {

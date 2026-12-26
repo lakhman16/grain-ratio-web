@@ -434,12 +434,12 @@ test("Rest/Release labels, unified 4-vessel guidance severities, Open Pot Stage 
   assert.doesNotMatch(mountedDone.getEl("cmStageHintText").textContent, /ready to serve/i);
 });
 
-test("Offline packaging includes data/grains.json and sw.js v23 upgrades cleanly from v22 without clearing state or reloading", async () => {
+test("Offline packaging includes data/grains.json and sw.js v24 upgrades cleanly from v23 without clearing state or reloading", async () => {
   assert.match(buildWwwSource, /"data"/);
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v23";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v24";/);
   assert.match(swSource, /"\.\/data\/grains\.json"/);
 
-  const cachesStore = new Map([["grain-ratio-v22", new Map([["./index.html", "old-html"]])]]);
+  const cachesStore = new Map([["grain-ratio-v23", new Map([["./index.html", "old-html"]])]]);
   let claimed = false;
   let skipped = false;
   const listeners = new Map();
@@ -481,25 +481,25 @@ test("Offline packaging includes data/grains.json and sw.js v23 upgrades cleanly
 
   vm.runInContext(swSource, swCtx, { filename: "sw.js" });
 
-  // Install v23
+  // Install v24
   let installPromise;
   listeners.get("install")({ waitUntil: (p) => { installPromise = p; } });
   await installPromise;
   assert.equal(skipped, true);
-  assert.ok(cachesStore.has("grain-ratio-v23"));
-  assert.equal(cachesStore.get("grain-ratio-v23").get("./data/grains.json"), "fresh:./data/grains.json");
-  assert.equal(cachesStore.get("grain-ratio-v23").get("./app.js"), "fresh:./app.js");
-  assert.equal(cachesStore.get("grain-ratio-v23").get("./index.html"), "fresh:./index.html");
+  assert.ok(cachesStore.has("grain-ratio-v24"));
+  assert.equal(cachesStore.get("grain-ratio-v24").get("./data/grains.json"), "fresh:./data/grains.json");
+  assert.equal(cachesStore.get("grain-ratio-v24").get("./app.js"), "fresh:./app.js");
+  assert.equal(cachesStore.get("grain-ratio-v24").get("./index.html"), "fresh:./index.html");
 
-  // Activate v23 -> deletes v22 without touching localStorage or reloading
+  // Activate v24 -> deletes v23 without touching localStorage or reloading
   let activatePromise;
   listeners.get("activate")({ waitUntil: (p) => { activatePromise = p; } });
   await activatePromise;
   assert.equal(claimed, true);
-  assert.equal(cachesStore.has("grain-ratio-v22"), false);
-  assert.equal(cachesStore.has("grain-ratio-v23"), true);
+  assert.equal(cachesStore.has("grain-ratio-v23"), false);
+  assert.equal(cachesStore.has("grain-ratio-v24"), true);
 
-  // Offline fetch serves updated v23 asset
+  // Offline fetch serves updated v24 asset
   let fetchPromise;
   listeners.get("fetch")({
     request: { method: "GET", url: "https://example.test/data/grains.json", mode: "cors" },

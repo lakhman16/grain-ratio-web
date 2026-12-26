@@ -506,6 +506,8 @@ test("Cup stepper hands off focus at min/max bounds and theme toggle label refle
   const app = await mountApp({ savedState: { cups: 1, theme: "light" } });
   assert.equal(app.getEl("themeToggle").getAttribute("aria-label"), "Switch to dark theme");
   app.getEl("themeToggle").click();
+  assert.equal(app.getEl("themeToggle").getAttribute("aria-label"), "Switch to AMOLED Dot theme");
+  app.getEl("themeToggle").click();
   assert.equal(app.getEl("themeToggle").getAttribute("aria-label"), "Switch to light theme");
 
   app.getEl("cupMinusBtn").focus();

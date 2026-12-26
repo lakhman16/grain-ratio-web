@@ -87,6 +87,16 @@ async function mountApp({ savedState = null, initialNow = 1_700_000_000_000 } = 
   const storage = new Map();
   if (savedState) storage.set("grainratio_state_v1", JSON.stringify(savedState));
 
+  const metaLight = new FakeElement("meta");
+  metaLight.setAttribute("name", "theme-color");
+  metaLight.setAttribute("media", "(prefers-color-scheme: light)");
+  metaLight.setAttribute("content", "#F7F9F6");
+  const metaDark = new FakeElement("meta");
+  metaDark.setAttribute("name", "theme-color");
+  metaDark.setAttribute("media", "(prefers-color-scheme: dark)");
+  metaDark.setAttribute("content", "#111613");
+  const metaThemeTags = [metaLight, metaDark];
+
   const doc = {
     documentElement: new FakeElement("html"),
     body: new FakeElement("body"),
@@ -103,7 +113,7 @@ async function mountApp({ savedState = null, initialNow = 1_700_000_000_000 } = 
     createTextNode: (t) => ({ textContent: String(t) }),
     createDocumentFragment: () => new FakeElement("fragment"),
     querySelector: () => null,
-    querySelectorAll: () => [],
+    querySelectorAll: (sel) => (sel === 'meta[name="theme-color"]' ? metaThemeTags : []),
     addEventListener() {},
     removeEventListener() {},
   };
@@ -173,6 +183,8 @@ async function mountApp({ savedState = null, initialNow = 1_700_000_000_000 } = 
   }
 
   return {
+    doc,
+    metaThemeTags,
     getEl: (id) => doc.getElementById(id),
     vibrateCalls,
     getWakeLockStats: () => ({ requests: wakeLockRequests, releases: wakeLockReleases }),
@@ -189,8 +201,11 @@ test("v1.1 setup screen keeps favorite star grouped with grain title, unified ne
   assert.doesNotMatch(stylesSource, /@font-face/);
 });
 
-test("v1.1 Nothing-style AMOLED timer renders dot-matrix SVG, 60-dot ring, red accent dot, uppercase stage label, and +1 min control", async () => {
-  const app = await mountApp();
+test("v1.1 Nothing-style AMOLED Dot (matrix) timer renders dot-matrix SVG, 60-dot ring, red accent dot, uppercase stage label, and +1 min control", async () => {
+  const app = await mountApp({ savedState: { theme: "matrix" } });
+
+  assert.equal(app.doc.documentElement.getAttribute("data-theme"), "matrix");
+  assert.ok(app.metaThemeTags.every((m) => m.getAttribute("content") === "#000000"));
 
   app.getEl("openCookingModeBtn").click();
   assert.equal(app.getEl("cookingModeOverlay").hidden, false);
@@ -231,6 +246,88 @@ test("v1.1 Nothing-style AMOLED timer renders dot-matrix SVG, 60-dot ring, red a
   app.getEl("closeCookingModeBtn").click();
   await new Promise((r) => setImmediate(r));
   assert.equal(app.getWakeLockStats().releases, 2);
+});
+
+test("3-theme system cycles Light -> Dark -> AMOLED Dot -> Light, persists theme, updates meta theme-color, and scopes dot-matrix SVG strictly to matrix", async () => {
+  const app = await mountApp({ savedState: { theme: "light" } });
+  assert.equal(app.doc.documentElement.getAttribute("data-theme"), "light");
+  assert.ok(app.metaThemeTags.every((m) => m.getAttribute("content") === "#F7F9F6"));
+  assert.equal(app.getEl("themeToggle").getAttribute("aria-label"), "Switch to dark theme");
+
+  // Light Cooking Mode uses standard timer (short-circuits dot-matrix SVG)
+  app.getEl("openCookingModeBtn").click();
+  assert.equal(app.getEl("cmTimerDigits").textContent, "20:00");
+  assert.equal(app.getEl("cmDotMatrixDigits").children.length, 0);
+  app.getEl("cmAddMinuteBtn").click();
+  assert.equal(app.getEl("cmTimerDigits").textContent, "21:00");
+  assert.equal(app.getEl("cmDotMatrixDigits").children.length, 0);
+
+  // Light -> Dark
+  app.getEl("themeToggle").click();
+  assert.equal(app.doc.documentElement.getAttribute("data-theme"), "dark");
+  assert.ok(app.metaThemeTags.every((m) => m.getAttribute("content") === "#111613"));
+  assert.equal(app.getEl("themeToggle").getAttribute("aria-label"), "Switch to AMOLED Dot theme");
+  assert.equal(app.getEl("cmDotMatrixDigits").children.length, 0);
+  assert.equal(JSON.parse(app.storage.get("grainratio_state_v1")).theme, "dark");
+
+  // Dark -> AMOLED Dot (matrix) renders SVG live
+  app.getEl("themeToggle").click();
+  assert.equal(app.doc.documentElement.getAttribute("data-theme"), "matrix");
+  assert.ok(app.metaThemeTags.every((m) => m.getAttribute("content") === "#000000"));
+  assert.equal(app.getEl("themeToggle").getAttribute("aria-label"), "Switch to light theme");
+  assert.equal(app.getEl("cmDotMatrixDigits").children.length, 1);
+  assert.equal(app.getEl("cmDotMatrixDigits").children[0].tagName, "SVG");
+  assert.equal(JSON.parse(app.storage.get("grainratio_state_v1")).theme, "matrix");
+
+  // AMOLED Dot -> Light clears SVG and restores theme-color
+  app.getEl("themeToggle").click();
+  assert.equal(app.doc.documentElement.getAttribute("data-theme"), "light");
+  assert.ok(app.metaThemeTags.every((m) => m.getAttribute("content") === "#F7F9F6"));
+  assert.equal(app.getEl("cmDotMatrixDigits").children.length, 0);
+  assert.equal(JSON.parse(app.storage.get("grainratio_state_v1")).theme, "light");
+
+  // CSS strictly scopes AMOLED pure black, #D71921 accent, and dot-matrix visibility to data-theme="matrix"
+  assert.match(stylesSource, /:root\[data-theme="matrix"\]\s*\{[^}]*--bg:\s*#000000;/s);
+  assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.cooking-mode-overlay\s*\{[^}]*--cm-bg:\s*#000000;[^}]*--cm-accent-red:\s*#d71921;/s);
+  assert.match(stylesSource, /\.cooking-mode-overlay\s*\{[^}]*--cm-bg:\s*var\(--bg\);/s);
+  assert.match(stylesSource, /\.cm-dot-matrix\s*\{[^}]*display:\s*none;/s);
+  assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.cooking-mode-overlay:not\(\.cm-a11y-mode\)\s+\.cm-dot-matrix\s*\{[^}]*display:\s*flex;/s);
+  assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.cooking-mode-overlay:not\(\.cm-a11y-mode\)\s+\.cm-digits\s*\{[^}]*position:\s*absolute;/s);
+  assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.notes-dock-tab,[\s\S]*?\.app-footer,[\s\S]*?\.picker-sheet\s*\{[^}]*border-bottom-style:\s*none;/s);
+  assert.doesNotMatch(stylesSource, /prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)\s*\{/);
+  assert.match(htmlSource, /class="icon-matrix"/);
+});
+
+test("Quick Cook Steps preview uses existing data, opens How to cook & notes, and is height-gated cleanly", async () => {
+  const app = await mountApp();
+
+  assert.match(stylesSource, /\.quick-cook-preview\s*\{[^}]*display:\s*none;/s);
+  assert.match(stylesSource, /@media\s*\(min-height:\s*860px\)\s*\{[\s\S]*?\.quick-cook-preview\s*\{\s*display:\s*flex;/s);
+  assert.match(stylesSource, /body\.a11y-layout\s+\.quick-cook-step-text\s*\{[^}]*white-space:\s*normal;/s);
+  assert.match(stylesSource, /body\.a11y-layout\s+\.pre-cook-safety-text\s*\{[^}]*min-height:\s*0;/s);
+
+  const preview = app.getEl("quickCookPreview");
+  assert.equal(app.getEl("quickStepSoakLabel").textContent, "Soak");
+  assert.match(app.getEl("quickStepSoakText").textContent, /Rinse 2–3×/);
+  assert.equal(app.getEl("quickStepCookLabel").textContent, "Cook");
+  assert.match(app.getEl("quickStepCookText").textContent, /2–3 whistles/);
+  assert.equal(app.getEl("quickStepReleaseLabel").textContent, "Release");
+  assert.match(app.getEl("quickStepReleaseText").textContent, /10 min/);
+
+  // Tapping preview opens existing How to cook & notes modal
+  assert.equal(app.getEl("notesSheetModal").hidden, true);
+  preview.click();
+  assert.equal(app.getEl("notesSheetModal").hidden, false);
+  assert.equal(preview.getAttribute("aria-expanded"), "true");
+  app.getEl("closeNotesSheetBtn").click();
+  assert.equal(app.getEl("notesSheetModal").hidden, true);
+  assert.equal(preview.getAttribute("aria-expanded"), "false");
+
+  // Switching to Open Pot updates Release -> Rest and keeps preview in sync
+  const openPotBtn = app.getEl("vesselFilters").children.find((b) => b.textContent === "Open Pot");
+  assert.ok(openPotBtn);
+  openPotBtn.click();
+  assert.equal(app.getEl("quickStepReleaseLabel").textContent, "Rest");
 });
 
 test("v1.1 triggers light 10ms haptic pulse on vessel switch, cup size switch, and Start/Pause", async () => {
