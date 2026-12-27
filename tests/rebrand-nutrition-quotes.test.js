@@ -202,7 +202,7 @@ test("Nutrition snapshot bar renders neutrally between readout and timing meta a
   const snapIdx = htmlSource.indexOf('id="nutritionSnapshot"');
   const timingIdx = htmlSource.indexOf('class="timing-meta"');
   assert.ok(readoutIdx > 0 && snapIdx > readoutIdx && timingIdx > snapIdx);
-  assert.match(htmlSource, /class="nutrition-caption">per batch estimate<\/p>/);
+  assert.match(htmlSource, /class="nutrition-caption"[^>]*>per batch estimate<\/p>/);
   assert.match(stylesSource, /\.nutrition-pill\s*\{[^}]*background:\s*var\(--surface-inset\);/s);
 
   const app = await mountApp({
@@ -246,7 +246,7 @@ test("GrainCue rebrand updates all visible brand strings, tagline, and icons whi
   // Visible brand & tagline
   assert.match(htmlSource, /<title>GrainCue — Measure\. Cook\. Rest\.<\/title>/);
   assert.match(htmlSource, /<h1 class="brand-title">GrainCue<\/h1>/);
-  assert.match(htmlSource, /<span class="brand-subtitle">Measure\. Cook\. Rest\.<\/span>/);
+  assert.match(htmlSource, /<span class="brand-subtitle"[^>]*>Measure\. Cook\. Rest\.<\/span>/);
   assert.match(htmlSource, /GrainCue works fully offline/);
   assert.doesNotMatch(htmlSource, /GrainRatio/);
 

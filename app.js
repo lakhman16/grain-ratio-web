@@ -41,6 +41,22 @@
     { text: "Food is a blessing to be shared, not an excess to be discarded." }
   ];
 
+  // Minimal zero-dependency i18n registry (Batch 1: en, ta, ml, hi).
+  // Batch 2 (kn, te, ja) drops in here + data/i18n/*.json + sw.js precache with zero code rewrites:
+  // { code: "kn", nativeName: "ಕನ್ನಡ", shortLabel: "ಅ" },
+  // { code: "te", nativeName: "తెలుగు", shortLabel: "అ" },
+  // { code: "ja", nativeName: "日本語", shortLabel: "あ" }
+  const LANG_STORAGE_KEY = "graincue_lang_v1";
+  const SUPPORTED_LOCALES = [
+    { code: "en", nativeName: "English", shortLabel: "EN" },
+    { code: "ta", nativeName: "தமிழ்", shortLabel: "அ" },
+    { code: "ml", nativeName: "മലയാളം", shortLabel: "അ" },
+    { code: "hi", nativeName: "हिन्दी", shortLabel: "अ" }
+  ];
+  const i18nCache = new Map();
+  let currentLocale = "en";
+  let lastQuoteIndex = -1;
+
   const state = {
     data: null,
     region: "all",
@@ -51,6 +67,7 @@
     cups: 1,
     cupStandardId: "standard_240",
     theme: "auto",
+    lang: "en",
     muted: false,
     keepAwake: true,
     favorites: [],
@@ -305,7 +322,13 @@
       "setupSaveSubmitBtn",
       "setupsLimitNote",
       "setupsList",
-      "setupsEmptyState"
+      "setupsEmptyState",
+      "langToggleBtn",
+      "langToggleLabel",
+      "langModal",
+      "langModalBackdrop",
+      "closeLangModalBtn",
+      "langList"
     ];
     ids.forEach((id) => {
       el[id] = document.getElementById(id);
@@ -406,6 +429,215 @@
     }
   }
 
+  /* -------------------- Localization (i18n) -------------------- */
+
+  function isSupportedLocale(code) {
+    return SUPPORTED_LOCALES.some((l) => l.code === code);
+  }
+
+  function getLocaleMeta(code) {
+    return SUPPORTED_LOCALES.find((l) => l.code === code) || SUPPORTED_LOCALES[0];
+  }
+
+  function detectInitialLocale() {
+    try {
+      const saved = localStorage.getItem(LANG_STORAGE_KEY);
+      if (saved && isSupportedLocale(saved)) return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    try {
+      const navLang =
+        (typeof navigator !== "undefined" &&
+          (navigator.language || (Array.isArray(navigator.languages) && navigator.languages[0]))) ||
+        "";
+      const prefix = String(navLang).toLowerCase().split(/[-_]/)[0];
+      if (prefix && isSupportedLocale(prefix)) return prefix;
+    } catch {
+      // Ignore navigator errors
+    }
+    return "en";
+  }
+
+  function formatI18nTemplate(template, vars) {
+    if (!vars || typeof template !== "string") return template;
+    return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_match, key) =>
+      Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : `{${key}}`
+    );
+  }
+
+  function tOpt(key, fallback, vars = null) {
+    const active = i18nCache.get(currentLocale);
+    const en = i18nCache.get("en");
+    let raw = null;
+    if (active && Object.prototype.hasOwnProperty.call(active, key) && active[key] !== "") {
+      raw = active[key];
+    } else if (en && Object.prototype.hasOwnProperty.call(en, key) && en[key] !== "") {
+      raw = en[key];
+    } else {
+      raw = fallback;
+    }
+    return vars ? formatI18nTemplate(String(raw), vars) : String(raw);
+  }
+
+  function t(key, vars = null) {
+    return tOpt(key, key, vars);
+  }
+
+  function isValidLocaleDict(json) {
+    return Boolean(
+      json &&
+        typeof json === "object" &&
+        !Array.isArray(json) &&
+        typeof json["meta.locale"] === "string" &&
+        typeof json["header.tagline"] === "string"
+    );
+  }
+
+  async function loadLocaleDict(code) {
+    if (!isSupportedLocale(code)) return null;
+    if (i18nCache.has(code)) return i18nCache.get(code);
+    if (typeof fetch !== "function") return null;
+    try {
+      const res = await fetch(`./data/i18n/${code}.json`);
+      if (!res || !res.ok || typeof res.json !== "function") return null;
+      const dict = await res.json();
+      if (!isValidLocaleDict(dict)) return null;
+      i18nCache.set(code, dict);
+      return dict;
+    } catch {
+      return null;
+    }
+  }
+
+  function applyStaticTranslations() {
+    if (document && document.documentElement) {
+      document.documentElement.lang = currentLocale;
+      if (typeof document.documentElement.setAttribute === "function") {
+        document.documentElement.setAttribute("lang", currentLocale);
+      }
+    }
+    const meta = getLocaleMeta(currentLocale);
+    if (el.langToggleLabel) el.langToggleLabel.textContent = meta.shortLabel;
+    if (el.langToggleBtn) {
+      const langAria = tOpt("header.langAria", "Change language");
+      el.langToggleBtn.setAttribute("aria-label", langAria);
+      el.langToggleBtn.title = langAria;
+    }
+    if (document && typeof document.querySelectorAll === "function") {
+      document.querySelectorAll("[data-i18n]").forEach((node) => {
+        const key = node.getAttribute("data-i18n");
+        if (!key) return;
+        const val = tOpt(key, node.textContent);
+        if (val !== null) node.textContent = val;
+      });
+      document.querySelectorAll("[data-i18n-aria-label]").forEach((node) => {
+        const key = node.getAttribute("data-i18n-aria-label");
+        if (!key) return;
+        node.setAttribute("aria-label", tOpt(key, node.getAttribute("aria-label") || ""));
+      });
+      document.querySelectorAll("[data-i18n-title]").forEach((node) => {
+        const key = node.getAttribute("data-i18n-title");
+        if (!key) return;
+        node.setAttribute("title", tOpt(key, node.getAttribute("title") || ""));
+      });
+      document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
+        const key = node.getAttribute("data-i18n-placeholder");
+        if (!key) return;
+        node.setAttribute("placeholder", tOpt(key, node.getAttribute("placeholder") || ""));
+      });
+    }
+    updateThemeToggleLabel();
+  }
+
+  async function setLocale(code, { persist = true, reRender = true } = {}) {
+    const target = isSupportedLocale(code) ? code : "en";
+    if (target !== "en") {
+      await loadLocaleDict("en");
+    }
+    const loaded = await loadLocaleDict(target);
+    currentLocale = loaded || target === "en" ? target : "en";
+    state.lang = currentLocale;
+    if (persist) {
+      try {
+        localStorage.setItem(LANG_STORAGE_KEY, currentLocale);
+      } catch {
+        // Ignore quota / privacy mode errors
+      }
+    }
+    applyStaticTranslations();
+    if (reRender) {
+      renderMindfulQuote(lastQuoteIndex >= 0 ? lastQuoteIndex : undefined);
+      if (state.data) {
+        renderAll();
+      }
+      renderLangPicker();
+    }
+  }
+
+  // Domain translation helpers (fall back cleanly to data/grains.json English values)
+  function trGrainName(grain) {
+    return grain ? tOpt(`grain.${grain.id}.name`, grain.name) : "";
+  }
+  function trGrainSubtitle(grain) {
+    return grain ? tOpt(`grain.${grain.id}.subtitle`, grain.subtitle) : "";
+  }
+  function trGrainSoakNote(grain) {
+    return grain ? tOpt(`grain.${grain.id}.soakNote`, grain.soakNote) : "";
+  }
+  function trGrainTextureNote(grain) {
+    return grain ? tOpt(`grain.${grain.id}.textureNote`, grain.textureNote) : "";
+  }
+  function trGrainSafetyNote(grain) {
+    return grain && grain.safetyNote ? tOpt(`grain.${grain.id}.safetyNote`, grain.safetyNote) : "";
+  }
+  function trGrainWhistles(grain, vesselId, fallback) {
+    return grain && fallback ? tOpt(`grain.${grain.id}.whistles.${vesselId}`, fallback) : fallback;
+  }
+  function trGrainTip(grain, vesselId, fallback) {
+    return grain && fallback ? tOpt(`grain.${grain.id}.tip.${vesselId}`, fallback) : fallback;
+  }
+  function trVesselLabel(vessel) {
+    return vessel ? tOpt(`vessel.${vessel.id}.label`, vessel.label) : "";
+  }
+  function trVesselFullLabel(vessel) {
+    return vessel ? tOpt(`vessel.${vessel.id}.fullLabel`, vessel.fullLabel) : "";
+  }
+  function trVesselStage(vessel, idx) {
+    if (!vessel || !Array.isArray(vessel.stageLabels)) return "";
+    return tOpt(`vessel.${vessel.id}.stage${idx}`, vessel.stageLabels[idx] || "");
+  }
+  function trVesselHint(vessel, idx) {
+    if (!vessel || !Array.isArray(vessel.stageHints)) return "";
+    return tOpt(`vessel.${vessel.id}.hint${idx}`, vessel.stageHints[idx] || "");
+  }
+  function trVesselSafetyNote(vessel) {
+    return vessel && vessel.safetyNote
+      ? tOpt(`vessel.${vessel.id}.safetyNote`, vessel.safetyNote)
+      : "";
+  }
+  function trCupLabel(std) {
+    return std ? tOpt(`cup.${std.id}.label`, std.pillLabel || std.label) : "";
+  }
+  function trCupSublabel(std) {
+    return std ? tOpt(`cup.${std.id}.sublabel`, std.sublabel || "") : "";
+  }
+  function trCupFullLabel(std) {
+    return std ? tOpt(`cup.${std.id}.fullLabel`, std.fullLabel || std.label) : "";
+  }
+  function trRegionLabel(region) {
+    if (!region) return "";
+    return typeof region === "string"
+      ? tOpt(`region.${region}`, region)
+      : tOpt(`region.${region.id}`, region.label);
+  }
+  function trCategoryLabel(cat) {
+    if (!cat) return "";
+    return typeof cat === "string"
+      ? tOpt(`category.${cat}`, cat)
+      : tOpt(`category.${cat.id}`, cat.label);
+  }
+
   /* -------------------- Theme & Audio -------------------- */
 
   function isMatrixTheme() {
@@ -430,10 +662,10 @@
     const next = getNextTheme();
     const label =
       next === "matrix"
-        ? "Switch to AMOLED Dot theme"
+        ? tOpt("theme.toMatrix", "Switch to AMOLED Dot theme")
         : next === "dark"
-          ? "Switch to dark theme"
-          : "Switch to light theme";
+          ? tOpt("theme.toDark", "Switch to dark theme")
+          : tOpt("theme.toLight", "Switch to light theme");
     el.themeToggle.setAttribute("aria-label", label);
     el.themeToggle.title = label;
   }
@@ -615,12 +847,15 @@
 
   function getStageCompletionCopy(grain, vessel, stageIndex) {
     const vesselId = vessel && vessel.id ? vessel.id : "pressure_cooker";
-    const grainName = grain ? grain.name : "Timer";
-    const nextLabel = stageIndex < 2 && vessel ? vessel.stageLabels[stageIndex + 1] : null;
+    const grainName = grain ? trGrainName(grain) : "Timer";
+    const nextLabel = stageIndex < 2 && vessel ? trVesselStage(vessel, stageIndex + 1) : null;
+    const releaseDoneMsg = tOpt("cm.pressureReleaseDone", PRESSURE_RELEASE_DONE_MSG);
     if (stageIndex === 0) {
+      const headline = tOpt("cm.soakCompleteHeadline", "Soak complete — ready to cook");
+      const startNext = nextLabel ? tOpt("cm.startStage", `Start ${nextLabel}`, { stage: nextLabel }) : "Start Next";
       return {
-        headline: "Soak complete — ready to cook",
-        alarmTitle: `${grainName} · Soak complete — ready to cook`,
+        headline,
+        alarmTitle: `${grainName} · ${headline}`,
         alarmBody: nextLabel
           ? `Drain and transfer to pot, then tap to start ${nextLabel}.`
           : "Drain and get ready to cook.",
@@ -631,86 +866,99 @@
           ? `Alarm ringing — drain and get ready, then start ${nextLabel}.`
           : "Alarm ringing — ready to cook.",
         hintText: nextLabel
-          ? `Soak complete — ready to cook. Tap Start ${nextLabel} when the pot is ready.`
-          : "Soak complete — ready to cook.",
-        primaryActionLabel: nextLabel ? `Start ${nextLabel}` : "Start Next",
-        alarmPrimaryLabel: nextLabel ? `Start ${nextLabel}` : "Dismiss Alarm"
+          ? `${headline}. Tap ${startNext}.`
+          : headline,
+        primaryActionLabel: startNext,
+        alarmPrimaryLabel: nextLabel ? startNext : tOpt("cm.dismissAlarm", "Dismiss Alarm")
       };
     }
     if (stageIndex === 1) {
       if (vesselId === "rice_cooker") {
+        const headline = tOpt("cm.cookCompleteSteam", "Cook complete — let it steam & rest");
+        const startRest = tOpt("cm.startSteamRest", "Start steam & rest");
         return {
-          headline: "Cook complete — let it steam & rest",
-          alarmTitle: `${grainName} · Cook complete — let it steam & rest`,
+          headline,
+          alarmTitle: `${grainName} · ${headline}`,
           alarmBody: "Keep lid closed on Warm, then tap to start Steam & Rest.",
           bannerSubtitleMuted: "Sound muted — keep lid closed and let it steam & rest.",
           bannerSubtitleRinging: "Alarm ringing — keep lid closed, then start Steam & Rest.",
-          hintText: "Cook complete — let it steam & rest before opening the lid.",
-          primaryActionLabel: "Start steam & rest",
-          alarmPrimaryLabel: "Start steam & rest"
+          hintText: headline,
+          primaryActionLabel: startRest,
+          alarmPrimaryLabel: startRest
         };
       }
       if (vesselId === "open_pot") {
+        const headline = tOpt("cm.simmerDoneRest", "Simmer done — turn off heat and rest covered");
+        const startRest = tOpt("cm.startSteamRest", "Start steam & rest");
         return {
-          headline: "Simmer done — turn off heat and rest covered",
-          alarmTitle: `${grainName} · Simmer done — turn off heat and rest covered`,
+          headline,
+          alarmTitle: `${grainName} · ${headline}`,
           alarmBody: "Turn off heat, keep the pot covered, and tap to start Steam & Rest.",
           bannerSubtitleMuted: "Sound muted — turn off heat and rest covered.",
           bannerSubtitleRinging: "Alarm ringing — turn off heat, keep covered, and start Steam & Rest.",
-          hintText: "Simmer done — turn off heat, keep covered, and tap Start steam & rest.",
-          primaryActionLabel: "Start steam & rest",
-          alarmPrimaryLabel: "Start steam & rest"
+          hintText:
+            currentLocale === "en"
+              ? "Simmer done — turn off heat, keep covered, and tap Start steam & rest."
+              : headline,
+          primaryActionLabel: startRest,
+          alarmPrimaryLabel: startRest
         };
       }
       if (vesselId === "instant_pot") {
+        const headline = tOpt("cm.pressureCookDone", "Pressure cook done — start release");
+        const startRel = tOpt("cm.startRelease", "Start release");
         return {
-          headline: "Pressure cook done — start release",
-          alarmTitle: `${grainName} · Pressure cook done — start release`,
+          headline,
+          alarmTitle: `${grainName} · ${headline}`,
           alarmBody: "Let pressure release using your model’s approved method before opening.",
           bannerSubtitleMuted: "Sound muted — keep valve sealed and let pressure release.",
           bannerSubtitleRinging: "Alarm ringing — start natural release countdown.",
-          hintText: "Pressure cook done — start release and confirm pressure has fully dropped before opening.",
-          primaryActionLabel: "Start release",
-          alarmPrimaryLabel: "Start release"
+          hintText: headline,
+          primaryActionLabel: startRel,
+          alarmPrimaryLabel: startRel
         };
       }
-      const releaseAction = nextLabel ? "Heat is off · Start release" : "Heat is off";
+      const releaseAction = nextLabel ? tOpt("cm.heatOffStartRelease", "Heat is off · Start release") : "Heat is off";
+      const headline = tOpt("cm.timesUpHeatOff", "Time's up — turn off heat");
       return {
-        headline: "Time's up — turn off heat",
-        alarmTitle: `${grainName} · Time's up — turn off heat`,
+        headline,
+        alarmTitle: `${grainName} · ${headline}`,
         alarmBody: nextLabel
           ? `Turn off heat and tap to start ${nextLabel}.`
           : "Turn off heat immediately.",
         bannerSubtitleMuted: "Sound muted — turn off heat before starting release.",
         bannerSubtitleRinging: "Alarm ringing — turn off heat, then tap below.",
         hintText: nextLabel
-          ? `Time's up — turn off heat, then tap ${releaseAction}.`
-          : "Time's up — turn off heat.",
+          ? `${headline} · ${releaseAction}`
+          : headline,
         primaryActionLabel: releaseAction,
         alarmPrimaryLabel: releaseAction
       };
     }
     if (isPressureVessel(vesselId)) {
+      const dismissLbl = tOpt("cm.dismissAlarm", "Dismiss Alarm");
       return {
-        headline: PRESSURE_RELEASE_DONE_MSG,
-        alarmTitle: `${grainName} · Release timer ended`,
-        alarmBody: PRESSURE_RELEASE_DONE_MSG,
-        bannerSubtitleMuted: `Sound muted. ${PRESSURE_RELEASE_DONE_MSG}`,
-        bannerSubtitleRinging: PRESSURE_RELEASE_DONE_MSG,
-        hintText: PRESSURE_RELEASE_DONE_MSG,
-        primaryActionLabel: "Dismiss Alarm",
-        alarmPrimaryLabel: "Dismiss Alarm"
+        headline: releaseDoneMsg,
+        alarmTitle: `${grainName} · ${tOpt("cm.releaseEnded", "Release timer ended")}`,
+        alarmBody: releaseDoneMsg,
+        bannerSubtitleMuted: `Sound muted. ${releaseDoneMsg}`,
+        bannerSubtitleRinging: releaseDoneMsg,
+        hintText: releaseDoneMsg,
+        primaryActionLabel: dismissLbl,
+        alarmPrimaryLabel: dismissLbl
       };
     }
+    const readyLbl = tOpt("cm.readyToServe", "Ready to serve");
+    const dismissLbl = tOpt("cm.dismissAlarm", "Dismiss Alarm");
     return {
-      headline: "Ready to serve",
-      alarmTitle: `${grainName} · Ready to serve`,
+      headline: readyLbl,
+      alarmTitle: `${grainName} · ${readyLbl}`,
       alarmBody: "All stages done — tap to dismiss & fluff gently.",
       bannerSubtitleMuted: "All stages complete (sound muted). Ready to serve.",
       bannerSubtitleRinging: "Alarm ringing — fluff gently and serve.",
-      hintText: `Ready to serve — fluff ${grainName} gently.`,
-      primaryActionLabel: "Dismiss Alarm",
-      alarmPrimaryLabel: "Dismiss Alarm"
+      hintText: `${readyLbl} — ${grainName}`,
+      primaryActionLabel: dismissLbl,
+      alarmPrimaryLabel: dismissLbl
     };
   }
 
@@ -2096,11 +2344,14 @@
         : "Keep screen on while timer runs"
       : "Allow screen to sleep while timer runs";
     const pillText = state.keepAwake ? "Screen on" : "Screen off";
+    const localizedPillText = state.keepAwake
+      ? tOpt("cm.screenOn", pillText)
+      : tOpt("cm.screenOff", pillText);
     btn.disabled = false;
     btn.setAttribute("aria-pressed", String(state.keepAwake));
     btn.setAttribute("aria-label", label);
     btn.title = label;
-    if (labelNode) labelNode.textContent = pillText;
+    if (labelNode) labelNode.textContent = localizedPillText;
   }
 
   async function copyTextToClipboard(text) {
@@ -2550,8 +2801,16 @@
     }
     const proceedLabel = pendingConfirmAction === "skip" ? "Skip stage" : "Reset timer";
 
-    el.cmConfirmText.textContent = message;
-    el.cmConfirmProceedBtn.textContent = proceedLabel;
+    if (currentLocale !== "en") {
+      el.cmConfirmText.textContent =
+        pendingConfirmAction === "skip"
+          ? tOpt("cm.confirmSkip", message)
+          : tOpt("cm.confirmReset", message);
+      el.cmConfirmProceedBtn.textContent = tOpt("cm.confirmBtn", proceedLabel);
+    } else {
+      el.cmConfirmText.textContent = message;
+      el.cmConfirmProceedBtn.textContent = proceedLabel;
+    }
     if (pendingConfirmAction === "skip") {
       if (el.cmSkipBtn) el.cmSkipBtn.dataset.confirming = "true";
       if (el.cmResetBtn) delete el.cmResetBtn.dataset.confirming;
@@ -3119,7 +3378,8 @@
     "grainPickerModal",
     "notesSheetModal",
     "infoModal",
-    "setupsModal"
+    "setupsModal",
+    "langModal"
   ];
 
   function getModalElement(id) {
@@ -3153,7 +3413,8 @@
         isModalOpen("grainPickerModal") ||
         isModalOpen("infoModal") ||
         isModalOpen("notesSheetModal") ||
-        isModalOpen("setupsModal");
+        isModalOpen("setupsModal") ||
+        isModalOpen("langModal");
       if (anyDrawerOpen) {
         document.body.classList.add("drawer-open");
       } else {
@@ -3325,6 +3586,8 @@
       closeGrainPicker({ fromPopstate: true });
     } else if (topId === "setupsModal") {
       closeSetupsModal({ fromPopstate: true });
+    } else if (topId === "langModal") {
+      closeLangModal({ fromPopstate: true });
     } else if (topId === "cookingModeOverlay") {
       if (pendingConfirmAction) {
         clearSkipConfirmation({ restoreFocus: false });
@@ -3335,6 +3598,65 @@
 
   function syncDrawerOpenClass() {
     syncModalLayers();
+  }
+
+  /* -------------------- Language Picker Modal -------------------- */
+
+  let lastLangTrigger = null;
+
+  function renderLangPicker() {
+    if (!el.langList) return;
+    el.langList.innerHTML = "";
+    SUPPORTED_LOCALES.forEach((loc) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "lang-option-btn";
+      btn.setAttribute("role", "radio");
+      btn.setAttribute("aria-checked", String(currentLocale === loc.code));
+      btn.setAttribute("lang", loc.code);
+
+      const codeBadge = document.createElement("span");
+      codeBadge.className = "lang-option-badge";
+      codeBadge.setAttribute("aria-hidden", "true");
+      codeBadge.textContent = loc.shortLabel;
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "lang-option-name";
+      nameSpan.textContent = loc.nativeName;
+
+      btn.append(codeBadge, nameSpan);
+      btn.addEventListener("click", async () => {
+        triggerHaptic("light");
+        await setLocale(loc.code, { persist: true, reRender: true });
+        closeLangModal();
+        announce(loc.nativeName);
+      });
+      el.langList.appendChild(btn);
+    });
+  }
+
+  function openLangModal(triggerEl = null) {
+    if (!el.langModal || isModalOpen("langModal")) return;
+    lastLangTrigger = triggerEl || document.activeElement;
+    triggerHaptic("light");
+    renderLangPicker();
+    el.langModal.hidden = false;
+    if (el.langToggleBtn) el.langToggleBtn.setAttribute("aria-expanded", "true");
+    pushDialogLayer("langModal");
+    if (el.closeLangModalBtn && typeof el.closeLangModalBtn.focus === "function") {
+      el.closeLangModalBtn.focus();
+    }
+  }
+
+  function closeLangModal({ fromPopstate = false, restoreFocus = true } = {}) {
+    if (!el.langModal || el.langModal.hidden) return;
+    el.langModal.hidden = true;
+    if (el.langToggleBtn) el.langToggleBtn.setAttribute("aria-expanded", "false");
+    popDialogLayer("langModal", { fromPopstate });
+    if (restoreFocus) {
+      restoreTriggerFocus(lastLangTrigger, el.langToggleBtn);
+      lastLangTrigger = null;
+    }
   }
 
   /* -------------------- My Cooking Setups Modal -------------------- */
@@ -4110,11 +4432,11 @@
       );
       el.openCookingModeLabel.textContent = engaged
         ? timerMismatch
-          ? `Open ${timerGrain.name} Timer`
-          : "Open Cooking Mode"
+          ? `${tOpt("dock.open", "Open")} ${trGrainName(timerGrain)}`
+          : tOpt("setup.openCookingMode", "Open Cooking Mode")
         : blockedRajma
-          ? "Not validated — use Open Pot"
-          : "Start Cooking";
+          ? tOpt("setup.useOpenPot", "Not validated — use Open Pot")
+          : tOpt("setup.startCooking", "Start Cooking");
     }
     [el.openCookingModeBtn, el.timerMiniOpenBtn]
       .filter(Boolean)
@@ -4151,9 +4473,12 @@
       if (el.timerMiniStage && timerVessel && timerVessel.stageLabels) {
         const rawLabel =
           t.stageIndex === 0 && timerGrain && timerGrain.soakOptional
-            ? "Optional Soak"
-            : timerVessel.stageLabels[t.stageIndex] || `Stage ${t.stageIndex + 1}`;
-        el.timerMiniStage.textContent = t.awaitingNext ? `${rawLabel} Done` : rawLabel;
+            ? tOpt("cm.stageOptSoak", "Optional Soak")
+            : trVesselStage(timerVessel, t.stageIndex) ||
+              tOpt("cm.stageNum", `Stage ${t.stageIndex + 1}`, { num: t.stageIndex + 1 });
+        el.timerMiniStage.textContent = t.awaitingNext
+          ? tOpt("cm.stageDoneSuffix", `${rawLabel} Done`, { stage: rawLabel })
+          : rawLabel;
       }
       if (el.timerMiniDigits) {
         el.timerMiniDigits.textContent = t.awaitingNext ? "00:00" : formatClock(t.remainingMs);
@@ -4220,11 +4545,12 @@
   }
 
   function renderFilterChips() {
-    // Region chips (update aria-pressed in place to preserve focus)
+    // Region chips (update aria-pressed and text in place to preserve focus across locale changes)
     const regions = state.data.meta.regions;
     if (hasMatchingChildIds(el.regionFilters, "regionId", regions)) {
       regions.forEach((region, idx) => {
         const btn = el.regionFilters.children[idx];
+        btn.textContent = trRegionLabel(region);
         btn.setAttribute("aria-pressed", String(state.region === region.id));
       });
     } else {
@@ -4234,7 +4560,7 @@
         btn.type = "button";
         btn.className = "chip-btn";
         btn.dataset.regionId = region.id;
-        btn.textContent = region.label;
+        btn.textContent = trRegionLabel(region);
         btn.setAttribute("aria-pressed", String(state.region === region.id));
         btn.addEventListener("click", () => {
           triggerHaptic("light");
@@ -4247,11 +4573,12 @@
       });
     }
 
-    // Category chips (update aria-pressed in place to preserve focus)
+    // Category chips (update aria-pressed and text in place to preserve focus)
     const categories = state.data.meta.categories;
     if (hasMatchingChildIds(el.categoryFilters, "categoryId", categories)) {
       categories.forEach((category, idx) => {
         const btn = el.categoryFilters.children[idx];
+        btn.textContent = trCategoryLabel(category);
         btn.setAttribute("aria-pressed", String(state.category === category.id));
       });
     } else {
@@ -4261,7 +4588,7 @@
         btn.type = "button";
         btn.className = "chip-btn";
         btn.dataset.categoryId = category.id;
-        btn.textContent = category.label;
+        btn.textContent = trCategoryLabel(category);
         btn.setAttribute("aria-pressed", String(state.category === category.id));
         btn.addEventListener("click", () => {
           triggerHaptic("light");
@@ -4279,6 +4606,8 @@
     if (hasMatchingChildIds(el.vesselFilters, "vesselId", vessels)) {
       vessels.forEach((vessel, idx) => {
         const btn = el.vesselFilters.children[idx];
+        btn.textContent = trVesselLabel(vessel);
+        btn.title = trVesselFullLabel(vessel);
         btn.setAttribute("aria-pressed", String(state.vessel === vessel.id));
       });
     } else {
@@ -4288,8 +4617,8 @@
         btn.type = "button";
         btn.className = "vessel-btn";
         btn.dataset.vesselId = vessel.id;
-        btn.textContent = vessel.label;
-        btn.title = vessel.fullLabel;
+        btn.textContent = trVesselLabel(vessel);
+        btn.title = trVesselFullLabel(vessel);
         btn.setAttribute("aria-pressed", String(state.vessel === vessel.id));
         btn.addEventListener("click", () => {
           triggerHaptic("light");
@@ -4554,14 +4883,14 @@
 
     const name = document.createElement("span");
     name.className = "grain-option-name";
-    name.textContent = grain.name;
+    name.textContent = trGrainName(grain);
 
     const soakMeta = grain.soakOptional
-      ? getSoakStageLabel(grain)
-      : `${formatShortMinutes(grain.soakMinutes)} soak`;
+      ? tOpt("setup.optSoak", getSoakStageLabel(grain))
+      : `${formatShortMinutes(grain.soakMinutes)} ${tOpt("setup.soak", "soak")}`;
     const meta = document.createElement("span");
     meta.className = "grain-option-meta";
-    meta.textContent = `${grain.region} · ${getCategoryLabel(grain.category)} · ${soakMeta}`;
+    meta.textContent = `${trRegionLabel(grain.region)} · ${trCategoryLabel(grain.category)} · ${soakMeta}`;
 
     textWrap.append(name, meta);
     selectBtn.append(thumb, textWrap);
@@ -4627,9 +4956,10 @@
   function renderGrainList() {
     renderFavoritesFilterPill();
     const filtered = getFilteredGrains();
-    el.varietyCount.textContent = `${filtered.length} ${
-      filtered.length === 1 ? "variety" : "varieties"
-    }`;
+    el.varietyCount.textContent =
+      filtered.length === 1
+        ? tOpt("picker.varietyCountOne", "1 variety")
+        : tOpt("picker.varietyCount", `${filtered.length} varieties`, { count: filtered.length });
 
     el.grainList.innerHTML = "";
 
@@ -4640,7 +4970,10 @@
         el.emptyStateMessage.textContent =
           "No favorite varieties match this filter yet. Tap the star on any variety to pin it here.";
       } else {
-        el.emptyStateMessage.textContent = "No varieties match your search or filter.";
+        el.emptyStateMessage.textContent = tOpt(
+          "picker.empty",
+          "No varieties match your search or filter."
+        );
       }
       return;
     }
@@ -4999,7 +5332,12 @@
     if (hasMatchingChildIds(el.cupStandardSwitcher, "cupStandardId", cupStandards)) {
       cupStandards.forEach((std, idx) => {
         const btn = el.cupStandardSwitcher.children[idx];
+        btn.title = trCupFullLabel(std);
         btn.setAttribute("aria-pressed", String(state.cupStandardId === std.id));
+        const primaryEl = btn.children && btn.children[0];
+        if (primaryEl) primaryEl.textContent = trCupLabel(std);
+        const subEl = btn.children && btn.children[1];
+        if (subEl) subEl.textContent = trCupSublabel(std);
       });
     } else {
       el.cupStandardSwitcher.innerHTML = "";
@@ -5008,16 +5346,16 @@
         btn.type = "button";
         btn.className = "segment-btn";
         btn.dataset.cupStandardId = std.id;
-        btn.title = std.fullLabel;
+        btn.title = trCupFullLabel(std);
         btn.setAttribute("aria-pressed", String(state.cupStandardId === std.id));
 
         const primary = document.createElement("span");
         primary.className = "seg-primary";
-        primary.textContent = std.pillLabel || std.label;
+        primary.textContent = trCupLabel(std);
 
         const sub = document.createElement("span");
         sub.className = "seg-sub";
-        sub.textContent = std.sublabel || "";
+        sub.textContent = trCupSublabel(std);
 
         btn.append(primary);
         if (sub.textContent) {
@@ -5104,13 +5442,13 @@
 
   function getNotesDockCueText(grain, vesselMeta, vesselData) {
     if (vesselData && typeof vesselData.whistles === "string" && vesselData.whistles.trim()) {
-      return vesselData.whistles.trim();
+      return trGrainWhistles(grain, state.vessel, vesselData.whistles.trim());
     }
     if (vesselMeta && vesselData && Array.isArray(vesselMeta.stageLabels) && vesselMeta.stageLabels[1]) {
-      return `${vesselMeta.stageLabels[1]} ${formatCookEstimate(vesselData.cookMinutes)}`;
+      return `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(vesselData.cookMinutes)}`;
     }
     if (grain && grain.soakOptional) {
-      return "Optional soak";
+      return tOpt("setup.optSoak", "Optional soak");
     }
     return "";
   }
@@ -5121,7 +5459,7 @@
     if (el.noteSavedBadge) {
       if (hasNote) {
         const oneLine = trimmedNote.replace(/\s+/g, " ");
-        el.noteSavedBadge.textContent = "Note saved";
+        el.noteSavedBadge.textContent = tOpt("dock.noteSaved", "Note saved");
         el.noteSavedBadge.title = oneLine;
         el.noteSavedBadge.hidden = false;
       } else {
@@ -5145,29 +5483,32 @@
   function syncQuickCookPreview(grain, vesselMeta, vesselData) {
     if (!el.quickCookPreview || !grain || !vesselData) return;
     if (el.quickStepSoakLabel) {
-      el.quickStepSoakLabel.textContent = grain.soakOptional ? "Opt. soak" : "Soak";
+      el.quickStepSoakLabel.textContent = grain.soakOptional
+        ? tOpt("setup.optSoak", "Opt. soak")
+        : tOpt("setup.soak", "Soak");
     }
     if (el.quickStepSoakText) {
       el.quickStepSoakText.textContent =
-        grain.soakNote || formatShortMinutes(grain.soakMinutes);
+        trGrainSoakNote(grain) || formatShortMinutes(grain.soakMinutes);
     }
     if (el.quickStepCookLabel) {
-      el.quickStepCookLabel.textContent = "Cook";
+      el.quickStepCookLabel.textContent = tOpt("setup.cook", "Cook");
     }
     if (el.quickStepCookText) {
       const cookEst = formatCookEstimate(vesselData.cookMinutes);
       el.quickStepCookText.textContent = vesselData.whistles
-        ? `${vesselData.whistles} · ${cookEst}`
+        ? `${trGrainWhistles(grain, state.vessel, vesselData.whistles)} · ${cookEst}`
         : cookEst;
     }
     if (el.quickStepReleaseLabel) {
-      el.quickStepReleaseLabel.textContent = isPressureVessel(state.vessel) ? "Release" : "Rest";
+      el.quickStepReleaseLabel.textContent = isPressureVessel(state.vessel)
+        ? tOpt("setup.release", "Release")
+        : tOpt("setup.rest", "Rest");
     }
     if (el.quickStepReleaseText) {
       const releaseEst = formatShortMinutes(vesselData.naturalReleaseMinutes);
-      el.quickStepReleaseText.textContent = vesselData.tip
-        ? `${releaseEst} · ${vesselData.tip}`
-        : releaseEst;
+      const tipText = trGrainTip(grain, state.vessel, vesselData.tip);
+      el.quickStepReleaseText.textContent = tipText ? `${releaseEst} · ${tipText}` : releaseEst;
     }
   }
 
@@ -5178,17 +5519,23 @@
     const vesselData = grain.vessels[state.vessel];
     const cupStandard = getCupStandard(state.cupStandardId);
     const starred = isFavorite(grain.id);
+    const grainName = trGrainName(grain);
+    const vesselLabel = trVesselLabel(vesselMeta);
 
     populateGrainThumb(el.selectedGrainThumb, grain, { lazy: false });
-    el.selectedGrainName.textContent = grain.name;
-    el.selectedGrainMeta.textContent = `${grain.region} · ${getCategoryLabel(grain.category)} · ${vesselMeta.label}`;
+    el.selectedGrainName.textContent = grainName;
+    el.selectedGrainMeta.textContent = `${trRegionLabel(grain.region)} · ${trCategoryLabel(grain.category)} · ${vesselLabel}`;
     el.selectedFavBtn.setAttribute("aria-pressed", String(starred));
     el.selectedFavBtn.setAttribute(
       "aria-label",
-      starred ? `Remove ${grain.name} from favorites` : `Add ${grain.name} to favorites`
+      starred
+        ? tOpt("setup.removeFavAria", `Remove ${grainName} from favorites`, { grain: grainName })
+        : tOpt("setup.addFavAria", `Add ${grainName} to favorites`, { grain: grainName })
     );
-    el.selectedFavBtn.title = starred ? "Remove from favorites" : "Add to favorites";
-    el.selectedGrainSubtitle.textContent = grain.subtitle;
+    el.selectedFavBtn.title = starred
+      ? tOpt("setup.removeFavAria", "Remove from favorites", { grain: grainName })
+      : tOpt("setup.addFavAria", "Add to favorites", { grain: grainName });
+    el.selectedGrainSubtitle.textContent = trGrainSubtitle(grain);
 
     const waterCups = state.cups * vesselData.waterRatio;
     const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
@@ -5197,7 +5544,12 @@
     );
 
     el.waterCupsValue.textContent = waterDisplay.heroValue;
-    el.waterUnitLabel.textContent = waterDisplay.heroUnit;
+    el.waterUnitLabel.textContent =
+      waterDisplay.heroUnit === "cup"
+        ? tOpt("setup.cupSingular", "cup")
+        : waterDisplay.heroUnit === "cups"
+          ? tOpt("setup.cupPlural", "cups")
+          : waterDisplay.heroUnit;
     el.waterFractionHint.textContent = "";
     if (el.waterSecondaryValue) {
       el.waterSecondaryValue.textContent = waterDisplay.secondaryText;
@@ -5208,9 +5560,17 @@
     updateGrainBowlVisual(state.cups);
     const dryGrainDisplay = formatDryGrainCups(state.cups);
     el.grainCupsValue.textContent = dryGrainDisplay.value;
-    el.grainUnitLabel.textContent = dryGrainDisplay.unit;
+    el.grainUnitLabel.textContent =
+      dryGrainDisplay.unit === "cup"
+        ? tOpt("setup.cupSingular", "cup")
+        : tOpt("setup.cupPlural", "cups");
+    if (el.cupsReadout) {
+      el.cupsReadout.textContent = `${dryGrainDisplay.value} ${el.grainUnitLabel.textContent}`;
+    }
     el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
-    el.cupStandardNote.textContent = formatCupStandardLabel(cupStandard);
+    el.cupStandardNote.textContent = tOpt("setup.cupNote", formatCupStandardLabel(cupStandard), {
+      ml: cupStandard.ml
+    });
 
     if (el.nutritionSnapshot) {
       const batchNutrition =
@@ -5220,9 +5580,23 @@
           ? window.GrainRatioMeasurements.calculateBatchNutrition(grainGrams, grain.nutrition)
           : null;
       if (batchNutrition) {
-        if (el.servingsPill) el.servingsPill.textContent = batchNutrition.servingsText;
-        if (el.kcalPill) el.kcalPill.textContent = batchNutrition.kcalText;
-        if (el.proteinPill) el.proteinPill.textContent = batchNutrition.proteinText;
+        const roundedServings = Math.max(1, Math.round(batchNutrition.servingsRaw));
+        if (el.servingsPill) {
+          el.servingsPill.textContent =
+            currentLocale === "en"
+              ? batchNutrition.servingsText
+              : tOpt("setup.servings", batchNutrition.servingsText, { count: roundedServings });
+        }
+        if (el.kcalPill) {
+          el.kcalPill.textContent = tOpt("setup.kcal", batchNutrition.kcalText, {
+            kcal: batchNutrition.kcal.toLocaleString("en-US")
+          });
+        }
+        if (el.proteinPill) {
+          el.proteinPill.textContent = tOpt("setup.protein", batchNutrition.proteinText, {
+            g: Math.round(batchNutrition.proteinGrams)
+          });
+        }
         el.nutritionSnapshot.hidden = false;
       } else {
         el.nutritionSnapshot.hidden = true;
@@ -5230,28 +5604,38 @@
     }
 
     el.soakTimeValue.textContent = grain.soakOptional
-      ? `${formatShortMinutes(grain.soakMinutes)} (optional)`
+      ? `${formatShortMinutes(grain.soakMinutes)} (${tOpt("setup.optional", "optional")})`
       : formatShortMinutes(grain.soakMinutes);
     if (el.soakInfoBtn) {
       el.soakInfoBtn.hidden = !(grain.soakMinutes > 0);
     }
-    el.cookSpecLabel.textContent = "Cook";
+    el.cookSpecLabel.textContent = tOpt("setup.cook", "Cook");
     el.cookEstimateValue.textContent = formatCookEstimate(vesselData.cookMinutes);
 
-    el.releaseSpecLabel.textContent = isPressureVessel(state.vessel) ? "Release" : "Rest";
+    el.releaseSpecLabel.textContent = isPressureVessel(state.vessel)
+      ? tOpt("setup.release", "Release")
+      : tOpt("setup.rest", "Rest");
     el.releaseTimeValue.textContent = formatShortMinutes(vesselData.naturalReleaseMinutes);
 
-    el.soakNoteText.textContent = grain.soakNote;
-    el.vesselTipLabel.textContent = `${vesselMeta.label} tip:`;
-    el.vesselTipText.textContent = vesselData.whistles
-      ? `${vesselData.whistles}${isPressureVessel(state.vessel) ? " (estimate)" : ""}. ${vesselData.tip}`
-      : vesselData.tip;
-    el.textureNoteText.textContent = grain.textureNote;
+    el.soakNoteText.textContent = trGrainSoakNote(grain);
+    el.vesselTipLabel.textContent = tOpt("notes.tipLabel", `${vesselLabel} tip:`, {
+      vessel: vesselLabel
+    });
+    const localizedTip = trGrainTip(grain, state.vessel, vesselData.tip);
+    const localizedWhistles = vesselData.whistles
+      ? trGrainWhistles(grain, state.vessel, vesselData.whistles)
+      : null;
+    el.vesselTipText.textContent = localizedWhistles
+      ? `${localizedWhistles}${isPressureVessel(state.vessel) ? " (estimate)" : ""}. ${localizedTip}`
+      : localizedTip;
+    el.textureNoteText.textContent = trGrainTextureNote(grain);
 
+    const localizedGrainSafety = trGrainSafetyNote(grain);
+    const localizedVesselSafety = trVesselSafetyNote(vesselMeta);
     if (el.safetyNoteLine && el.safetyNoteText) {
       const safetyParts = [];
-      if (grain.safetyNote) safetyParts.push(grain.safetyNote);
-      if (vesselMeta.safetyNote) safetyParts.push(vesselMeta.safetyNote);
+      if (localizedGrainSafety) safetyParts.push(localizedGrainSafety);
+      if (localizedVesselSafety) safetyParts.push(localizedVesselSafety);
       const combinedSafety = safetyParts.join(" ");
       el.safetyNoteText.textContent = combinedSafety;
       el.safetyNoteLine.hidden = !combinedSafety;
@@ -5260,22 +5644,23 @@
     if (el.preCookSafetyCard && el.preCookSafetyText) {
       const blockedRajma = isUnvalidatedRajmaPreset(grain, state.vessel);
       let severity = "info";
-      let badgeLabel = "Information";
+      let badgeLabel = tOpt("setup.badgeInfo", "Information");
       let guidanceText = "";
       let showOpenPotAction = false;
 
       if (blockedRajma) {
         severity = "critical";
-        badgeLabel = "Critical";
-        guidanceText =
-          `Not validated for dried Rajma (kidney beans). Use Open Pot: ${grain.safetyNote || ""}`.trim();
+        badgeLabel = tOpt("setup.badgeCritical", "Critical");
+        guidanceText = tOpt(
+          "setup.rajmaCriticalPrefix",
+          `Not validated for dried Rajma (kidney beans). Use Open Pot: ${localizedGrainSafety || ""}`.trim(),
+          { note: localizedGrainSafety || "" }
+        ).trim();
         showOpenPotAction = true;
       } else {
         severity = "info";
-        badgeLabel = "Information";
-        guidanceText = [grain.safetyNote, vesselMeta && vesselMeta.safetyNote]
-          .filter(Boolean)
-          .join(" ");
+        badgeLabel = tOpt("setup.badgeInfo", "Information");
+        guidanceText = [localizedGrainSafety, localizedVesselSafety].filter(Boolean).join(" ");
       }
 
       if (guidanceText) {
@@ -5299,7 +5684,7 @@
     }
     syncNotesDockCue(grain, vesselMeta, vesselData, savedNote);
     syncQuickCookPreview(grain, vesselMeta, vesselData);
-    el.personalNoteStatus.textContent = NOTE_HELPER_TEXT;
+    el.personalNoteStatus.textContent = tOpt("notes.helperText", NOTE_HELPER_TEXT);
     syncCookingLaunchers();
   }
 
@@ -5319,11 +5704,16 @@
 
       const stepEl = document.createElement("span");
       stepEl.className = "stage-tab-step";
-      stepEl.textContent = t.completedStages[idx] ? `Stage ${idx + 1} · Done` : `Stage ${idx + 1}`;
+      stepEl.textContent = t.completedStages[idx]
+        ? tOpt("cm.stageDone", `Stage ${idx + 1} · Done`, { num: idx + 1 })
+        : tOpt("cm.stageNum", `Stage ${idx + 1}`, { num: idx + 1 });
 
       const nameEl = document.createElement("span");
       nameEl.className = "stage-tab-name";
-      nameEl.textContent = idx === 0 && timerGrain.soakOptional ? "Optional Soak" : label;
+      nameEl.textContent =
+        idx === 0 && timerGrain.soakOptional
+          ? tOpt("cm.stageOptSoak", "Optional Soak")
+          : trVesselStage(timerVessel, idx) || label;
 
       const timeEl = document.createElement("span");
       timeEl.className = "stage-tab-time";
@@ -5352,12 +5742,14 @@
       el.cmMuteBtn.title = state.muted ? "Alarm off — tap to turn on" : "Alarm on — tap to mute";
     }
     if (el.cmMuteLabel) {
-      el.cmMuteLabel.textContent = state.muted ? "Alarm off" : "Alarm on";
+      el.cmMuteLabel.textContent = state.muted
+        ? tOpt("cm.alarmOff", "Alarm off")
+        : tOpt("cm.alarmOn", "Alarm on");
     }
 
     // Cooking Mode header
-    if (el.cmGrainName) el.cmGrainName.textContent = timerGrain.name;
-    if (el.cmMethodMeta) el.cmMethodMeta.textContent = timerVessel.label;
+    if (el.cmGrainName) el.cmGrainName.textContent = trGrainName(timerGrain);
+    if (el.cmMethodMeta) el.cmMethodMeta.textContent = trVesselLabel(timerVessel);
 
     // Lock banner when browsing a different grain/vessel while timer is active
     const mismatch =
@@ -5462,7 +5854,7 @@
     let hintHighlight = false;
 
     if (t.allDone) {
-      primaryLabel = t.alarmRinging ? "Dismiss Alarm" : "Finish Cooking";
+      primaryLabel = t.alarmRinging ? tOpt("cm.dismissAlarm", "Dismiss Alarm") : "Finish Cooking";
       primaryReadyNext = true;
       skipDisabled = true;
       hintText = completionCopy.hintText;
@@ -5475,20 +5867,26 @@
       hintHighlight = true;
       if (pendingConfirmAction) pendingConfirmAction = null;
     } else if (t.running) {
-      primaryLabel = "Pause";
+      primaryLabel = tOpt("cm.pause", "Pause");
       hintText = whistleCue
         ? whistleCue.hintText
         : t.stageIndex === 0 && timerGrain.soakOptional
-          ? `Optional ${formatShortMinutes(timerGrain.soakMinutes)} soak. Drain when done or skip anytime.`
-          : timerVessel.stageHints[t.stageIndex];
+          ? `${tOpt("cm.stageOptSoak", "Optional Soak")} (${formatShortMinutes(timerGrain.soakMinutes)})`
+          : trVesselHint(timerVessel, t.stageIndex);
     } else {
       const isFresh = t.remainingMs === t.durationMs || t.remainingMs === 0;
-      primaryLabel = isFresh ? `Start ${actionStageLabel}` : `Resume ${actionStageLabel}`;
+      const localizedActionStage =
+        t.stageIndex === 0 && timerGrain.soakOptional
+          ? tOpt("cm.stageOptSoak", "Optional Soak")
+          : trVesselStage(timerVessel, t.stageIndex) || actionStageLabel;
+      primaryLabel = isFresh
+        ? tOpt("cm.startStage", `Start ${localizedActionStage}`, { stage: localizedActionStage })
+        : tOpt("cm.resumeStage", `Resume ${localizedActionStage}`, { stage: localizedActionStage });
       hintText = whistleCue
         ? whistleCue.hintText
         : t.stageIndex === 0 && timerGrain.soakOptional
-          ? `Optional ${formatShortMinutes(timerGrain.soakMinutes)} soak — a quick rinse is enough, safe to skip in one tap.`
-          : timerVessel.stageHints[t.stageIndex];
+          ? `${tOpt("cm.stageOptSoak", "Optional Soak")} (${formatShortMinutes(timerGrain.soakMinutes)})`
+          : trVesselHint(timerVessel, t.stageIndex);
     }
 
     if (el.cmPrimaryBtn) {
@@ -5504,14 +5902,18 @@
     }
     if (el.cmSkipBtn) {
       el.cmSkipBtn.disabled = skipDisabled;
-      el.cmSkipBtn.textContent = skipLabel;
+      el.cmSkipBtn.textContent = tOpt("cm.skip", skipLabel);
     }
     if (el.cmResetBtn) {
       const isCompletedDismissed = Boolean(t.allDone && !t.alarmRinging);
-      el.cmResetBtn.textContent = isCompletedDismissed ? "Start Over" : "Reset";
+      el.cmResetBtn.textContent = isCompletedDismissed
+        ? "Start Over"
+        : tOpt("cm.reset", "Reset");
       el.cmResetBtn.setAttribute(
         "aria-label",
-        isCompletedDismissed ? "Start over from Stage 1" : "Reset timer and start over"
+        isCompletedDismissed
+          ? "Start over from Stage 1"
+          : tOpt("cm.resetAria", "Reset timer and start over")
       );
     }
     if (el.cmStageHintText) {
@@ -5667,36 +6069,43 @@
     let subStatusText = "";
 
     if (t.allDone) {
-      stageLabelText = isPressureVessel(timerVesselId) ? "Release timer ended" : "Complete";
+      stageLabelText = isPressureVessel(timerVesselId)
+        ? tOpt("cm.releaseEnded", "Release timer ended")
+        : tOpt("cm.complete", "Complete");
       digitsText = "00:00";
       subStatusText = isPressureVessel(timerVesselId)
-        ? PRESSURE_RELEASE_DONE_MSG
+        ? tOpt("cm.pressureReleaseDone", PRESSURE_RELEASE_DONE_MSG)
         : t.alarmRinging
-          ? "Alarm ringing · ready to serve"
-          : "Ready to serve";
+          ? tOpt("cm.alarmRingingReady", "Alarm ringing · ready to serve")
+          : tOpt("cm.readyToServe", "Ready to serve");
     } else if (t.awaitingNext) {
-      stageLabelText = `${timerVessel.stageLabels[t.stageIndex]} Done`;
+      const doneStage = trVesselStage(timerVessel, t.stageIndex);
+      stageLabelText = tOpt("cm.stageDoneSuffix", `${doneStage} Done`, { stage: doneStage });
       digitsText = "00:00";
       subStatusText = t.alarmRinging
         ? completionCopy.headline
-        : `Paused · ${completionCopy.primaryActionLabel}`;
+        : `${tOpt("cm.paused", "Paused")} · ${completionCopy.primaryActionLabel}`;
     } else {
       if (t.stageIndex === 0) {
-        stageLabelText = timerGrain.soakOptional ? "Optional Soak" : "Soak";
+        stageLabelText = timerGrain.soakOptional
+          ? tOpt("cm.stageOptSoak", "Optional Soak")
+          : tOpt("cm.stageSoak", "Soak");
       } else if (t.stageIndex === 1) {
-        stageLabelText = "Cooking";
+        stageLabelText = tOpt("cm.stageCooking", "Cooking");
       } else {
-        stageLabelText = isPressureVessel(timerVesselId) ? "Rest / Release" : "Steam & Rest";
+        stageLabelText = isPressureVessel(timerVesselId)
+          ? tOpt("cm.stageRelease", "Rest / Release")
+          : tOpt("cm.stageRest", "Steam & Rest");
       }
       digitsText = formatClock(t.remainingMs);
       if (whistleCue) {
         subStatusText = whistleCue.subStatusText;
       } else if (t.running) {
-        subStatusText = "Counting down";
+        subStatusText = tOpt("cm.countingDown", "Counting down");
       } else if (t.remainingMs < t.durationMs) {
-        subStatusText = "Paused";
+        subStatusText = tOpt("cm.paused", "Paused");
       } else {
-        subStatusText = "Ready";
+        subStatusText = tOpt("cm.ready", "Ready");
       }
     }
 
@@ -5811,10 +6220,10 @@
     copyTextToClipboard(lines.join("\n")).then((ok) => {
       window.clearTimeout(copyFeedbackTimeoutId);
       el.copyRatioBtn.dataset.copied = ok ? "true" : "false";
-      el.copyRatioLabel.textContent = ok ? "Copied!" : "Failed";
+      el.copyRatioLabel.textContent = ok ? tOpt("setup.copied", "Copied!") : "Failed";
       copyFeedbackTimeoutId = window.setTimeout(() => {
         delete el.copyRatioBtn.dataset.copied;
-        el.copyRatioLabel.textContent = "Copy";
+        el.copyRatioLabel.textContent = tOpt("setup.copy", "Copy");
       }, 1800);
     });
   }
@@ -5826,6 +6235,15 @@
       triggerHaptic("light");
       toggleTheme();
     });
+    if (el.langToggleBtn) {
+      el.langToggleBtn.addEventListener("click", () => openLangModal(el.langToggleBtn));
+    }
+    if (el.closeLangModalBtn) {
+      el.closeLangModalBtn.addEventListener("click", () => closeLangModal());
+    }
+    if (el.langModalBackdrop) {
+      el.langModalBackdrop.addEventListener("click", () => closeLangModal());
+    }
 
     if (el.openSetupsBtn) {
       el.openSetupsBtn.addEventListener("click", () => openSetupsModal(el.openSetupsBtn));
@@ -6367,14 +6785,18 @@
     }
   }
 
-  function renderMindfulQuote() {
+  function renderMindfulQuote(forcedIndex) {
     if (!el.mindfulQuoteText || MINDFUL_QUOTES.length === 0) return;
-    const index = Math.floor(Math.random() * MINDFUL_QUOTES.length);
+    const index =
+      typeof forcedIndex === "number" && forcedIndex >= 0 && forcedIndex < MINDFUL_QUOTES.length
+        ? forcedIndex
+        : Math.floor(Math.random() * MINDFUL_QUOTES.length);
+    lastQuoteIndex = index;
     const quote = MINDFUL_QUOTES[index] || MINDFUL_QUOTES[0];
-    el.mindfulQuoteText.textContent = `“${quote.text}”`;
+    el.mindfulQuoteText.textContent = `“${tOpt(`quote.${index}`, quote.text)}”`;
     if (el.mindfulQuoteAuthor) {
       if (quote.author) {
-        el.mindfulQuoteAuthor.textContent = ` — ${quote.author}`;
+        el.mindfulQuoteAuthor.textContent = ` — ${tOpt(`quote.${index}.author`, quote.author)}`;
         el.mindfulQuoteAuthor.hidden = false;
       } else {
         el.mindfulQuoteAuthor.textContent = "";
@@ -6393,6 +6815,7 @@
     await loadCupsFromDurableStorage();
     await loadRecentGrainsFromDurableStorage();
     await loadSavedSetupsFromStorage();
+    await setLocale(detectInitialLocale(), { persist: false, reRender: false });
     applyTheme();
     renderMindfulQuote();
     bindEvents();
