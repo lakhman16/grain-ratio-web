@@ -76,6 +76,7 @@ class FakeElement {
       id === "grainPickerModal" ||
       id === "notesSheetModal" ||
       id === "setupsModal" ||
+      id === "langModal" ||
       id === "fullScreenIntentNotice" ||
       id === "exactAlarmNotice";
     this.disabled = false;
@@ -442,7 +443,7 @@ test("Rice Cooker cue pill falls back cleanly to stage label & estimate when whi
 test("Scaled recipe header drops 1:2 badge, uses bold sentence case, and (i) info sheet keeps ratio explanation", async () => {
   assert.match(
     htmlSource,
-    /<span class="field-label field-label-friendly">Scaled recipe<\/span>/
+    /<span class="field-label field-label-friendly"[^>]*>Scaled recipe<\/span>/
   );
   assert.doesNotMatch(htmlSource, /id="ratioDisplay"/);
   assert.doesNotMatch(htmlSource, /class="ratio-pill"/);

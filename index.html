@@ -28,16 +28,19 @@
         </span>
         <div class="brand-text">
           <h1 class="brand-title">GrainCue</h1>
-          <span class="brand-subtitle">Measure. Cook. Rest.</span>
+          <span class="brand-subtitle" data-i18n="header.tagline">Measure. Cook. Rest.</span>
         </div>
       </div>
 
       <div class="top-actions">
-        <button id="openSetupsBtn" class="icon-btn setups-header-btn" type="button" aria-label="My cooking setups" title="My cooking setups" aria-haspopup="dialog" aria-controls="setupsModal" aria-expanded="false">
+        <button id="langToggleBtn" class="icon-btn lang-header-btn" type="button" aria-label="Change language" title="Change language" aria-haspopup="dialog" aria-controls="langModal" aria-expanded="false">
+          <span id="langToggleLabel" class="lang-btn-label" aria-hidden="true">EN</span>
+        </button>
+        <button id="openSetupsBtn" class="icon-btn setups-header-btn" type="button" aria-label="My cooking setups" title="My cooking setups" data-i18n-aria-label="header.setupsAria" data-i18n-title="header.setupsAria" aria-haspopup="dialog" aria-controls="setupsModal" aria-expanded="false">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 3.5h12a1 1 0 0 1 1 1v16l-7-4-7 4v-16a1 1 0 0 1 1-1Z"/>
           </svg>
-          <span class="setups-btn-label">Setups</span>
+          <span class="setups-btn-label" data-i18n="header.setups">Setups</span>
         </button>
         <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch to dark theme" title="Switch to dark theme">
           <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -89,7 +92,7 @@
 
           <div class="active-grain-actions">
             <button id="openGrainPickerBtn" class="btn-change" type="button" aria-haspopup="dialog" aria-controls="grainPickerModal" aria-expanded="false">
-              <span>Change</span>
+              <span data-i18n="setup.change">Change</span>
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9"/>
               </svg>
@@ -105,22 +108,22 @@
         <div class="controls-bar">
           <div class="stepper-block">
             <div class="stepper-header">
-              <span class="field-label field-label-friendly" id="cupsLabel">How many cups?</span>
+              <span class="field-label field-label-friendly" id="cupsLabel" data-i18n="setup.howManyCups">How many cups?</span>
               <span id="cupsReadout" class="cups-header-readout">1 cup</span>
             </div>
             <div class="cup-controls" role="group" aria-labelledby="cupsLabel">
-              <button id="cupMinusBtn" class="step-btn" type="button" aria-label="Decrease cups">−</button>
+              <button id="cupMinusBtn" class="step-btn" type="button" aria-label="Decrease cups" data-i18n-aria-label="setup.decreaseCups">−</button>
               <div id="cupDialWrap" class="cup-dial-wrap">
                 <div id="cupDial" class="cup-dial" role="listbox" aria-orientation="horizontal" aria-labelledby="cupsLabel"></div>
               </div>
-              <button id="cupPlusBtn" class="step-btn" type="button" aria-label="Increase cups">+</button>
+              <button id="cupPlusBtn" class="step-btn" type="button" aria-label="Increase cups" data-i18n-aria-label="setup.increaseCups">+</button>
             </div>
           </div>
 
           <div class="cup-standard-block">
             <div class="label-with-info">
-              <span class="field-label field-label-friendly" id="cupStandardLabel">Size of your cup</span>
-              <button class="info-btn" type="button" data-info-topic="cup-size" aria-label="About cup sizes" title="What does cup size mean?">
+              <span class="field-label field-label-friendly" id="cupStandardLabel" data-i18n="setup.cupSize">Size of your cup</span>
+              <button class="info-btn" type="button" data-info-topic="cup-size" aria-label="About cup sizes" title="What does cup size mean?" data-i18n-aria-label="setup.cupSizeAbout" data-i18n-title="setup.cupSizeAbout">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="9.5"/>
                   <line x1="12" y1="11" x2="12" y2="16.2"/>
@@ -135,8 +138,8 @@
         <div class="results-block">
           <div class="results-header">
             <div class="results-title-group">
-              <span class="field-label field-label-friendly">Scaled recipe</span>
-              <button class="info-btn" type="button" data-info-topic="ratio" aria-label="About water ratio" title="What does this ratio mean?">
+              <span class="field-label field-label-friendly" data-i18n="setup.scaledRecipe">Scaled recipe</span>
+              <button class="info-btn" type="button" data-info-topic="ratio" aria-label="About water ratio" title="What does this ratio mean?" data-i18n-aria-label="setup.ratioAbout" data-i18n-title="setup.ratioAbout">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="9.5"/>
                   <line x1="12" y1="11" x2="12" y2="16.2"/>
@@ -144,7 +147,7 @@
                 </svg>
               </button>
             </div>
-            <button id="copyRatioBtn" class="icon-pill-btn" type="button" aria-label="Copy ratio summary" title="Copy grain, water, and stage summary">
+            <button id="copyRatioBtn" class="icon-pill-btn" type="button" aria-label="Copy ratio summary" title="Copy grain, water, and stage summary" data-i18n-aria-label="setup.copyAria" data-i18n-title="setup.copyAria">
               <svg class="icon-copy" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="9" y="9" width="13" height="13" rx="2"/>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
@@ -152,13 +155,13 @@
               <svg class="icon-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="20 6 9 17 4 12"/>
               </svg>
-              <span id="copyRatioLabel" class="sr-only-mobile">Copy</span>
+              <span id="copyRatioLabel" class="sr-only-mobile" data-i18n="setup.copy">Copy</span>
             </button>
           </div>
 
           <div class="readout-panel">
             <div class="readout-half readout-half-water">
-              <span class="result-label">Water Needed</span>
+              <span class="result-label" data-i18n="setup.waterNeeded">Water Needed</span>
               <div class="readout-body">
                 <div class="readout-metrics">
                   <div class="result-value-row">
@@ -185,7 +188,7 @@
             </div>
 
             <div class="readout-half readout-half-grain">
-              <span class="result-label">Dry Grain</span>
+              <span class="result-label" data-i18n="setup.dryGrain">Dry Grain</span>
               <div class="readout-body">
                 <div class="readout-metrics">
                   <div class="result-value-row">
@@ -222,13 +225,13 @@
               <span id="kcalPill" class="nutrition-pill">~— kcal</span>
               <span id="proteinPill" class="nutrition-pill">~— g protein</span>
             </div>
-            <p class="nutrition-caption">per batch estimate</p>
+            <p class="nutrition-caption" data-i18n="setup.perBatch">per batch estimate</p>
           </div>
 
           <p class="timing-meta" aria-label="Stage durations">
             <span class="timing-item-with-info">
-              <span>Soak <strong id="soakTimeValue">—</strong></span>
-              <button id="soakInfoBtn" class="info-btn info-btn-xs" type="button" data-info-topic="soak" aria-label="Why soak before cooking?" title="Why soaking helps">
+              <span><span data-i18n="setup.soak">Soak</span> <strong id="soakTimeValue">—</strong></span>
+              <button id="soakInfoBtn" class="info-btn info-btn-xs" type="button" data-info-topic="soak" aria-label="Why soak before cooking?" title="Why soaking helps" data-i18n-aria-label="setup.soakAbout" data-i18n-title="setup.soakAbout">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="9.5"/>
                   <line x1="12" y1="11" x2="12" y2="16.2"/>
@@ -237,7 +240,7 @@
               </button>
             </span>
             <span class="meta-sep" aria-hidden="true">·</span>
-            <span><span id="cookSpecLabel">Cook</span> <strong id="cookEstimateValue">—</strong></span>
+            <span><span id="cookSpecLabel" data-i18n="setup.cook">Cook</span> <strong id="cookEstimateValue">—</strong></span>
             <span class="meta-sep" aria-hidden="true">·</span>
             <span><span id="releaseSpecLabel">Release</span> <strong id="releaseTimeValue">—</strong></span>
           </p>
@@ -264,16 +267,16 @@
           <span id="preCookSafetyBadge" class="pre-cook-safety-badge">Information</span>
         </div>
         <p id="preCookSafetyText" class="pre-cook-safety-text"></p>
-        <button id="switchToOpenPotBtn" class="btn btn-secondary btn-sm pre-cook-safety-action" type="button" hidden>
+        <button id="switchToOpenPotBtn" class="btn btn-secondary btn-sm pre-cook-safety-action" type="button" data-i18n="setup.useOpenPot" hidden>
           Use Open Pot guidance
         </button>
       </div>
 
       <button id="quickCookPreview" class="quick-cook-preview" type="button" aria-haspopup="dialog" aria-controls="notesSheetModal" aria-expanded="false">
         <span class="quick-cook-preview-header">
-          <span class="quick-cook-preview-title">Quick cook steps</span>
+          <span class="quick-cook-preview-title" data-i18n="quickSteps.title">Quick cook steps</span>
           <span class="quick-cook-preview-more">
-            <span>Full notes</span>
+            <span data-i18n="quickSteps.fullNotes">Full notes</span>
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
@@ -315,7 +318,7 @@
               <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
               <path d="M8 7h8M8 11h5"/>
             </svg>
-            <span class="notes-dock-title">How to cook &amp; notes</span>
+            <span class="notes-dock-title" data-i18n="dock.notesTitle">How to cook &amp; notes</span>
           </span>
           <span class="notes-dock-right">
             <span id="notesCuePill" class="notes-cue-pill" hidden></span>
@@ -336,20 +339,20 @@
           <span id="timerMiniDigits" class="timer-mini-digits">00:00</span>
         </div>
         <div class="timer-mini-actions">
-          <button id="miniBarNotesBtn" class="icon-btn timer-mini-notes-btn" type="button" aria-label="How to cook and notes" title="How to cook &amp; notes" aria-haspopup="dialog" aria-controls="notesSheetModal" aria-expanded="false">
+          <button id="miniBarNotesBtn" class="icon-btn timer-mini-notes-btn" type="button" aria-label="How to cook and notes" title="How to cook &amp; notes" data-i18n-aria-label="dock.notesTitle" data-i18n-title="dock.notesTitle" aria-haspopup="dialog" aria-controls="notesSheetModal" aria-expanded="false">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
               <path d="M8 7h8M8 11h5"/>
             </svg>
           </button>
-          <button id="timerMiniOpenBtn" class="timer-mini-open-btn" type="button" aria-label="Open Cooking Mode" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
-            <span>Open</span>
+          <button id="timerMiniOpenBtn" class="timer-mini-open-btn" type="button" aria-label="Open Cooking Mode" data-i18n-aria-label="dock.openCookingModeAria" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
+            <span data-i18n="dock.open">Open</span>
           </button>
         </div>
       </div>
 
       <footer class="app-footer">
-        <p>GrainCue works fully offline · preferences &amp; notes stay on this device.</p>
+        <p data-i18n="dock.footer">GrainCue works fully offline · preferences &amp; notes stay on this device.</p>
       </footer>
     </div>
   </div>
@@ -362,7 +365,7 @@
           <h2 id="cmGrainName" class="cm-grain-name">—</h2>
           <p id="cmMethodMeta" class="cm-method-meta">—</p>
         </div>
-        <button id="closeCookingModeBtn" class="icon-btn cm-close-btn" type="button" aria-label="Close Cooking Mode" title="Return to calculator">
+        <button id="closeCookingModeBtn" class="icon-btn cm-close-btn" type="button" aria-label="Close Cooking Mode" title="Return to calculator" data-i18n-aria-label="cm.closeAria">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="4 14 10 14 10 20"/>
             <polyline points="20 10 14 10 14 4"/>
@@ -404,7 +407,7 @@
         </div>
         <div class="alarm-banner-actions">
           <button id="cmAlarmPrimaryBtn" class="btn btn-primary alarm-banner-btn" type="button">Dismiss Alarm</button>
-          <button id="cmAlarmDismissOnlyBtn" class="btn btn-secondary alarm-banner-dismiss-btn" type="button">Dismiss Only</button>
+          <button id="cmAlarmDismissOnlyBtn" class="btn btn-secondary alarm-banner-dismiss-btn" type="button" data-i18n="cm.dismissOnly">Dismiss Only</button>
         </div>
       </div>
 
@@ -427,8 +430,8 @@
       </div>
 
       <div id="timerLockNotice" class="timer-lock-notice" hidden>
-        <span id="timerLockText" class="timer-lock-text">Timer is active for another grain.</span>
-        <button id="syncTimerBtn" class="btn-link" type="button">Load current grain</button>
+        <span id="timerLockText" class="timer-lock-text" data-i18n="cm.otherGrainActive">Timer is active for another grain.</span>
+        <button id="syncTimerBtn" class="btn-link" type="button" data-i18n="cm.loadCurrentGrain">Load current grain</button>
       </div>
 
       <div class="cm-timer-center">
@@ -455,7 +458,7 @@
       <div class="cm-bottom-controls">
         <div id="cmWhistleControlBox" class="whistle-control-box cm-whistle-box" hidden>
           <p id="cmWhistleStatusText" class="whistle-status-text"></p>
-          <button id="cmFirstWhistleBtn" class="btn whistle-btn cm-whistle-btn" type="button">
+          <button id="cmFirstWhistleBtn" class="btn whistle-btn cm-whistle-btn" type="button" data-i18n="cm.firstWhistle">
             First whistle heard
           </button>
         </div>
@@ -463,20 +466,20 @@
         <div id="cmConfirmBar" class="timer-confirm-bar" role="alertdialog" aria-labelledby="cmConfirmText" hidden>
           <span id="cmConfirmText" class="timer-confirm-text">Are you sure?</span>
           <div class="timer-confirm-actions">
-            <button id="cmConfirmCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
-            <button id="cmConfirmProceedBtn" class="btn btn-danger btn-sm" type="button">Confirm</button>
+            <button id="cmConfirmCancelBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="setups.cancel">Cancel</button>
+            <button id="cmConfirmProceedBtn" class="btn btn-danger btn-sm" type="button" data-i18n="cm.confirmBtn">Confirm</button>
           </div>
         </div>
 
         <button id="cmPrimaryBtn" class="btn btn-primary cm-primary-btn" type="button">Start Soak</button>
 
         <div class="cm-wet-hand-actions">
-          <button id="cmAddMinuteBtn" class="btn btn-ghost cm-add-min-btn" type="button" aria-label="Add 1 minute">+1 min</button>
-          <button id="cmResetBtn" class="btn btn-ghost cm-secondary-btn" type="button" aria-label="Reset timer and start over">Reset</button>
+          <button id="cmAddMinuteBtn" class="btn btn-ghost cm-add-min-btn" type="button" aria-label="Add 1 minute" data-i18n="cm.addMin" data-i18n-aria-label="cm.addMinAria">+1 min</button>
+          <button id="cmResetBtn" class="btn btn-ghost cm-secondary-btn" type="button" aria-label="Reset timer and start over" data-i18n="cm.reset" data-i18n-aria-label="cm.resetAria">Reset</button>
         </div>
 
         <div class="cm-secondary-actions cm-secondary-actions-single">
-          <button id="cmSkipBtn" class="btn btn-ghost cm-secondary-btn" type="button">Skip Stage</button>
+          <button id="cmSkipBtn" class="btn btn-ghost cm-secondary-btn" type="button" data-i18n="cm.skip">Skip Stage</button>
         </div>
       </div>
     </div>
@@ -489,10 +492,10 @@
       <div class="picker-handle" aria-hidden="true"></div>
       <div class="picker-header">
         <div class="picker-title-group">
-          <h2 id="pickerTitle" class="picker-title">Choose Variety</h2>
+          <h2 id="pickerTitle" class="picker-title" data-i18n="picker.title">Choose Variety</h2>
           <span id="varietyCount" class="meta-count" aria-live="polite">0 varieties</span>
         </div>
-        <button id="closeGrainPickerBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close grain picker">
+        <button id="closeGrainPickerBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close grain picker" data-i18n-aria-label="picker.closeAria">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/>
             <line x1="6" y1="6" x2="18" y2="18"/>
@@ -506,7 +509,7 @@
             <circle cx="11" cy="11" r="8"/>
             <line x1="21" y1="21" x2="16.65" y2="16.65"/>
           </svg>
-          <input id="grainSearchInput" class="picker-search" type="search" placeholder="Search rice, dal, basmati, rajma…" autocomplete="off" aria-label="Search grain varieties">
+          <input id="grainSearchInput" class="picker-search" type="search" placeholder="Search rice, dal, basmati, rajma…" autocomplete="off" aria-label="Search grain varieties" data-i18n-placeholder="picker.searchPlaceholder" data-i18n-aria-label="picker.searchAria">
         </div>
 
         <div class="picker-filter-bar">
@@ -514,7 +517,7 @@
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
               <polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/>
             </svg>
-            <span id="favoritesFilterLabel">Favorites</span>
+            <span id="favoritesFilterLabel" data-i18n="picker.favorites">Favorites</span>
           </button>
           <div id="regionFilters" class="chip-scroll" role="group" aria-label="Region"></div>
         </div>
@@ -524,8 +527,8 @@
       <div class="picker-list-wrap">
         <div id="grainList" class="picker-grain-list" role="list" aria-label="Grain varieties"></div>
         <div id="emptyState" class="empty-state" hidden>
-          <p id="emptyStateMessage">No varieties match your search or filter.</p>
-          <button id="resetFiltersBtn" class="btn btn-secondary btn-sm" type="button">Reset filters</button>
+          <p id="emptyStateMessage" data-i18n="picker.empty">No varieties match your search or filter.</p>
+          <button id="resetFiltersBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="picker.resetFilters">Reset filters</button>
         </div>
       </div>
     </div>
@@ -555,8 +558,8 @@
     <div class="picker-sheet notes-sheet">
       <div class="picker-handle" aria-hidden="true"></div>
       <div class="picker-header info-header">
-        <h2 id="notesSheetTitle" class="picker-title info-title">How to cook &amp; notes</h2>
-        <button id="closeNotesSheetBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close cooking notes">
+        <h2 id="notesSheetTitle" class="picker-title info-title" data-i18n="dock.notesTitle">How to cook &amp; notes</h2>
+        <button id="closeNotesSheetBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close cooking notes" data-i18n-aria-label="notes.closeAria">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/>
             <line x1="6" y1="6" x2="18" y2="18"/>
@@ -564,15 +567,15 @@
         </button>
       </div>
       <div class="notes-sheet-body">
-        <p class="note-line"><strong>Soak:</strong> <span id="soakNoteText">—</span></p>
+        <p class="note-line"><strong data-i18n="notes.soakLabel">Soak:</strong> <span id="soakNoteText">—</span></p>
         <p class="note-line"><strong id="vesselTipLabel">Method tip:</strong> <span id="vesselTipText">—</span></p>
-        <p class="note-line note-texture"><strong>Texture:</strong> <span id="textureNoteText">—</span></p>
-        <p id="safetyNoteLine" class="note-line note-safety" hidden><strong>Safety:</strong> <span id="safetyNoteText"></span></p>
+        <p class="note-line note-texture"><strong data-i18n="notes.textureLabel">Texture:</strong> <span id="textureNoteText">—</span></p>
+        <p id="safetyNoteLine" class="note-line note-safety" hidden><strong data-i18n="notes.safetyLabel">Safety:</strong> <span id="safetyNoteText"></span></p>
         <p id="selectedGrainSubtitle" class="note-subtitle"></p>
 
         <div class="personal-note-block">
           <div class="label-with-meta">
-            <label class="field-label field-label-friendly" for="personalNoteInput">My cooking tweak</label>
+            <label class="field-label field-label-friendly" for="personalNoteInput" data-i18n="notes.myTweak">My cooking tweak</label>
             <span id="personalNoteStatus" class="meta-count">Saved on this phone · reminder only (doesn't change timer)</span>
           </div>
           <textarea
@@ -581,6 +584,7 @@
             rows="2"
             maxlength="300"
             placeholder="e.g., use 10 ml less water for old rice, or 3 whistles for softer dal"
+            data-i18n-placeholder="notes.placeholder"
           ></textarea>
         </div>
       </div>
@@ -594,10 +598,10 @@
       <div class="picker-handle" aria-hidden="true"></div>
       <div class="picker-header info-header">
         <div class="picker-title-group">
-          <h2 id="setupsModalTitle" class="picker-title info-title">My Cooking Setups</h2>
+          <h2 id="setupsModalTitle" class="picker-title info-title" data-i18n="setups.title">My Cooking Setups</h2>
           <span id="setupsCountLabel" class="meta-count">0 / 20</span>
         </div>
-        <button id="closeSetupsModalBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close My Cooking Setups">
+        <button id="closeSetupsModalBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close My Cooking Setups" data-i18n-aria-label="setups.closeAria">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/>
             <line x1="6" y1="6" x2="18" y2="18"/>
@@ -612,14 +616,14 @@
           <p id="setupsTimerNoticeText" class="setups-notice-text"></p>
           <p id="setupsTimerError" class="setups-form-feedback" data-severity="error" hidden></p>
           <div id="setupsTimerActions" class="setups-timer-actions">
-            <button id="setupsFinishSessionBtn" class="btn btn-primary btn-sm setups-notice-btn" type="button" hidden>Finish Session &amp; Unlock Setups</button>
-            <button id="setupsViewTimerBtn" class="btn btn-secondary btn-sm setups-notice-btn" type="button">View Active Timer</button>
+            <button id="setupsFinishSessionBtn" class="btn btn-primary btn-sm setups-notice-btn" type="button" data-i18n="setups.finishUnlock" hidden>Finish Session &amp; Unlock Setups</button>
+            <button id="setupsViewTimerBtn" class="btn btn-secondary btn-sm setups-notice-btn" type="button" data-i18n="setups.viewTimer">View Active Timer</button>
           </div>
           <div id="setupsFinishConfirmBox" class="setups-finish-confirm" role="alertdialog" aria-labelledby="setupsFinishConfirmText" hidden>
-            <p id="setupsFinishConfirmText" class="setups-delete-text">Finish this completed session and reset the timer? All saved setups stay preserved.</p>
+            <p id="setupsFinishConfirmText" class="setups-delete-text" data-i18n="setups.finishConfirmText">Finish this completed session and reset the timer? All saved setups stay preserved.</p>
             <div class="setups-form-actions">
-              <button id="setupsFinishCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
-              <button id="setupsFinishConfirmBtn" class="btn btn-primary btn-sm" type="button">Finish Session</button>
+              <button id="setupsFinishCancelBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="setups.cancel">Cancel</button>
+              <button id="setupsFinishConfirmBtn" class="btn btn-primary btn-sm" type="button" data-i18n="setups.finishConfirmBtn">Finish Session</button>
             </div>
           </div>
         </div>
@@ -627,15 +631,15 @@
         <section class="setups-current-card" aria-label="Current calculator configuration">
           <div class="setups-current-row">
             <div class="setups-current-info">
-              <span class="setups-section-label">Current calculator selection</span>
+              <span class="setups-section-label" data-i18n="setups.currentSelection">Current calculator selection</span>
               <p id="setupsCurrentSummary" class="setups-current-summary">—</p>
               <p id="setupsCurrentSafetyNote" class="setups-inline-warn" hidden></p>
             </div>
-            <button id="setupsShowSaveBtn" class="btn btn-primary btn-sm setups-save-trigger" type="button">Save Current Setup</button>
+            <button id="setupsShowSaveBtn" class="btn btn-primary btn-sm setups-save-trigger" type="button" data-i18n="setups.saveCurrent">Save Current Setup</button>
           </div>
 
           <form id="setupsSaveForm" class="setups-inline-form" novalidate hidden>
-            <label class="field-label field-label-friendly" for="setupNameInput">Setup name</label>
+            <label class="field-label field-label-friendly" for="setupNameInput" data-i18n="setups.nameLabel">Setup name</label>
             <input
               id="setupNameInput"
               class="picker-search setups-name-input"
@@ -643,12 +647,13 @@
               maxlength="40"
               autocomplete="off"
               placeholder="e.g., Weekday dal"
+              data-i18n-placeholder="setups.namePlaceholder"
               aria-describedby="setupSaveFeedback"
             >
             <p id="setupSaveFeedback" class="setups-form-feedback" hidden></p>
             <div class="setups-form-actions">
-              <button id="setupSaveCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
-              <button id="setupSaveSubmitBtn" class="btn btn-primary btn-sm" type="submit">Save</button>
+              <button id="setupSaveCancelBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="setups.cancel">Cancel</button>
+              <button id="setupSaveSubmitBtn" class="btn btn-primary btn-sm" type="submit" data-i18n="setups.save">Save</button>
             </div>
           </form>
 
@@ -656,13 +661,31 @@
         </section>
 
         <section class="setups-list-section" aria-labelledby="savedSetupsHeading">
-          <h3 id="savedSetupsHeading" class="picker-group-label">Saved setups</h3>
+          <h3 id="savedSetupsHeading" class="picker-group-label" data-i18n="setups.savedHeading">Saved setups</h3>
           <div id="setupsList" class="setups-list" role="list"></div>
           <div id="setupsEmptyState" class="empty-state setups-empty-state" hidden>
-            <p>No saved setups yet. Save your current grain, vessel, cup size, and quantity for quick reuse.</p>
+            <p data-i18n="setups.empty">No saved setups yet. Save your current grain, vessel, cup size, and quantity for quick reuse.</p>
           </div>
         </section>
       </div>
+    </div>
+  </div>
+
+  <!-- Language Picker Bottom Sheet -->
+  <div id="langModal" class="picker-modal lang-modal" role="dialog" aria-modal="true" aria-labelledby="langModalTitle" hidden>
+    <div id="langModalBackdrop" class="picker-backdrop"></div>
+    <div class="picker-sheet lang-sheet">
+      <div class="picker-handle" aria-hidden="true"></div>
+      <div class="picker-header info-header">
+        <h2 id="langModalTitle" class="picker-title info-title" data-i18n="lang.title">Language</h2>
+        <button id="closeLangModalBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close language picker" data-i18n-aria-label="lang.closeAria">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="langList" class="lang-list" role="radiogroup" aria-labelledby="langModalTitle"></div>
     </div>
   </div>
 

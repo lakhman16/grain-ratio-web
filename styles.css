@@ -2652,8 +2652,8 @@ body.mini-bar-visible .app-shell {
     transform: scale(1);
   }
   50% {
-    opacity: 0.3;
-    transform: scale(0.84);
+    opacity: 0.5;
+    transform: scale(0.88);
   }
 }
 
@@ -3954,7 +3954,24 @@ body.a11y-layout .quick-cook-step-text {
   overflow-wrap: break-word;
 }
 
-@media (min-height: 820px) {
+@media (min-height: 840px) {
+  .quick-cook-preview {
+    display: flex;
+  }
+
+  /* Split remaining tall-screen slack evenly (~50% breathing room above the
+     lower thumb-zone stack and ~50% anchoring quote cleanly above the dock)
+     so future v1.2 scripts can expand without immediately forcing scroll. */
+  body:not(.a11y-layout) .pre-cook-safety-card {
+    margin-top: auto;
+  }
+
+  body:not(.a11y-layout) .mindful-quote-banner {
+    margin-top: auto;
+  }
+}
+
+@media (min-height: 880px) {
   body:not(.a11y-layout) .app-main {
     gap: clamp(0.5rem, 1.05svh, 0.72rem);
     padding-bottom: clamp(0.35rem, 0.75svh, 0.5rem);
@@ -3983,20 +4000,16 @@ body.a11y-layout .quick-cook-step-text {
   }
 }
 
-@media (min-height: 860px) {
-  .quick-cook-preview {
-    display: flex;
+/* Hide preview when Indic script wrapping or the active mini-timer dock needs the vertical room */
+@media (max-height: 879px) {
+  :root:is([lang="ta"], [lang="ml"], [lang="hi"]) .quick-cook-preview {
+    display: none;
   }
+}
 
-  /* Split remaining tall-screen slack evenly (~50% breathing room above the
-     lower thumb-zone stack and ~50% anchoring quote cleanly above the dock)
-     so future v1.2 scripts can expand without immediately forcing scroll. */
-  body:not(.a11y-layout) .pre-cook-safety-card {
-    margin-top: auto;
-  }
-
-  body:not(.a11y-layout) .mindful-quote-banner {
-    margin-top: auto;
+@media (max-height: 869px) {
+  body.mini-bar-visible .quick-cook-preview {
+    display: none;
   }
 }
 
@@ -4501,6 +4514,16 @@ body.a11y-layout .setups-form-actions .btn {
    never shifts element heights or triggers layout jump.
    ========================================================================== */
 
+:root[data-theme="matrix"] .brand-mark {
+  background: #0a0a0a;
+  outline: 1px dotted var(--border-strong);
+  outline-offset: -1px;
+}
+
+:root[data-theme="matrix"] .brand-mark svg {
+  filter: grayscale(1) contrast(1.45) brightness(1.08);
+}
+
 :root[data-theme="matrix"] .surface-card,
 :root[data-theme="matrix"] .readout-panel,
 :root[data-theme="matrix"] .pre-cook-safety-card,
@@ -4630,6 +4653,205 @@ body.a11y-layout .setups-form-actions .btn {
       color-mix(in srgb, var(--surface-inset) 88%, transparent) 58%,
       transparent 100%
     );
+}
+
+/* ==========================================================================
+   Compact Language Trigger, Language Picker Modal & Indic Script Safeguards
+   ========================================================================== */
+
+.lang-header-btn {
+  min-width: 2.35rem;
+  min-height: 2.35rem;
+  padding: 0 0.35rem;
+  flex-shrink: 0;
+}
+
+.lang-btn-label {
+  font-size: 0.74rem;
+  font-weight: 760;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.top-actions {
+  gap: 0.35rem;
+}
+
+body.a11y-layout .lang-header-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.lang-modal {
+  z-index: 125;
+}
+
+.lang-sheet {
+  max-width: 420px;
+}
+
+.lang-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.5rem 1rem calc(1.1rem + env(safe-area-inset-bottom));
+}
+
+.lang-option-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.1rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.lang-option-btn:hover {
+  background: var(--surface-inset);
+  border-color: var(--border-strong);
+}
+
+.lang-option-btn[aria-checked="true"] {
+  background: var(--active-soft-bg);
+  border-color: var(--active-soft-border);
+  color: var(--active-soft-text);
+  font-weight: 720;
+}
+
+.lang-option-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  font-weight: 750;
+  line-height: 1.1;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.lang-option-btn[aria-checked="true"] .lang-option-badge {
+  background: var(--surface);
+  border-color: var(--active-soft-border);
+  color: var(--active-soft-text);
+}
+
+.lang-option-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+:root[data-theme="matrix"] .lang-option-btn,
+:root[data-theme="matrix"] .lang-option-badge {
+  border-style: dotted;
+}
+
+:root[data-theme="matrix"] .lang-option-btn[aria-checked="true"] {
+  background: #170809;
+  border-color: #d71921;
+  color: #ffffff;
+}
+
+:root[data-theme="matrix"] .lang-option-btn[aria-checked="true"] .lang-option-badge {
+  background: #d71921;
+  border-color: #d71921;
+  color: #ffffff;
+}
+
+/* Indic script typography safeguards: generous line-height so matras/vowel signs never clip */
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) body {
+  line-height: 1.5;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .brand-subtitle,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .active-grain-name,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .active-grain-meta,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .field-label,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .result-label,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .pre-cook-safety-badge,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .pre-cook-safety-text,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .nutrition-pill,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .notes-dock-title,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .cm-stage-pill,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .cm-sub-status,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .cm-stage-hint,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .stage-tab-name,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .vessel-btn,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .btn,
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .btn-change {
+  line-height: 1.42;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .active-grain-meta {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .cm-stage-pill {
+  font-family: var(--font-sans);
+  letter-spacing: 0.02em;
+  white-space: normal;
+  text-align: center;
+  padding-block: 0.08rem;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .quick-cook-step-tag {
+  flex: 0 0 auto;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .quick-cook-step-text {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: break-word;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .notes-dock-title {
+  white-space: normal;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .notes-cue-pill {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .nutrition-caption {
+  white-space: normal;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .pre-cook-safety-text {
+  min-height: 0;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .vessel-btn {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+  padding-block: 0.28rem;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .notes-dock-row {
+  flex-wrap: wrap;
+}
+
+:root:is([lang="ta"], [lang="ml"], [lang="hi"]) .notes-dock-left {
+  flex: 1 1 auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
