@@ -73,7 +73,7 @@
       </section>
 
       <!-- Compact Active Grain Header & Slim Vessel Bar -->
-      <section id="selectorCard" class="surface-card selector-bar" aria-label="Selected grain and cooking vessel">
+      <section id="selectorCard" class="surface-card selector-bar" aria-label="Selected grain and cooking vessel" data-i18n-aria-label="aria.selectorCard">
         <div class="active-grain-row">
           <div class="active-grain-main">
             <div id="selectedGrainThumb" class="grain-thumb grain-thumb-sm" aria-hidden="true"></div>
@@ -100,11 +100,11 @@
           </div>
         </div>
 
-        <div id="vesselFilters" class="vessel-strip" role="group" aria-label="Cooking Vessel"></div>
+        <div id="vesselFilters" class="vessel-strip" role="group" aria-label="Cooking Vessel" data-i18n-aria-label="aria.vesselGroup"></div>
       </section>
 
       <!-- Decluttered Scaled Recipe Card -->
-      <section id="scalerSection" class="surface-card scaler-section" aria-label="Water ratio and quantity scaler">
+      <section id="scalerSection" class="surface-card scaler-section" aria-label="Water ratio and quantity scaler" data-i18n-aria-label="aria.scalerSection">
         <div class="controls-bar">
           <div class="stepper-block">
             <div class="stepper-header">
@@ -219,7 +219,7 @@
             </div>
           </div>
 
-          <div id="nutritionSnapshot" class="nutrition-snapshot" aria-label="Estimated batch servings and nutrition" hidden>
+          <div id="nutritionSnapshot" class="nutrition-snapshot" aria-label="Estimated batch servings and nutrition" data-i18n-aria-label="aria.nutritionSnapshot" hidden>
             <div class="nutrition-pills">
               <span id="servingsPill" class="nutrition-pill">~— servings</span>
               <span id="kcalPill" class="nutrition-pill">~— kcal</span>
@@ -228,7 +228,7 @@
             <p class="nutrition-caption" data-i18n="setup.perBatch">per batch estimate</p>
           </div>
 
-          <p class="timing-meta" aria-label="Stage durations">
+          <p class="timing-meta" aria-label="Stage durations" data-i18n-aria-label="aria.timingMeta">
             <span class="timing-item-with-info">
               <span><span data-i18n="setup.soak">Soak</span> <strong id="soakTimeValue">—</strong></span>
               <button id="soakInfoBtn" class="info-btn info-btn-xs" type="button" data-info-topic="soak" aria-label="Why soak before cooking?" title="Why soaking helps" data-i18n-aria-label="setup.soakAbout" data-i18n-title="setup.soakAbout">
@@ -302,7 +302,7 @@
         <span id="openCookingModeLabel">Start Cooking</span>
       </button>
 
-      <blockquote id="mindfulQuoteBanner" class="mindful-quote-banner" aria-label="Mindful cooking quote">
+      <blockquote id="mindfulQuoteBanner" class="mindful-quote-banner" aria-label="Mindful cooking quote" data-i18n-aria-label="aria.quoteBanner">
         <span id="mindfulQuoteText" class="mindful-quote-text">“Cook mindfully, eat gratefully, waste nothing.”</span>
         <cite id="mindfulQuoteAuthor" class="mindful-quote-author" hidden></cite>
       </blockquote>
@@ -331,7 +331,7 @@
       </button>
 
       <!-- Active timer mini-bar (replaces pull-up tab when a stage is active and Cooking Mode is closed) -->
-      <div id="timerMiniBar" class="timer-mini-bar" role="region" aria-label="Active cooking timer" hidden>
+      <div id="timerMiniBar" class="timer-mini-bar" role="region" aria-label="Active cooking timer" data-i18n-aria-label="aria.miniBar" hidden>
         <div class="timer-mini-info">
           <span id="timerMiniDot" class="timer-mini-dot" aria-hidden="true"></span>
           <span id="timerMiniStage" class="timer-mini-stage">Soak</span>
@@ -375,7 +375,7 @@
         </button>
       </header>
 
-      <div class="cm-toggles" role="group" aria-label="Cooking Mode timer options">
+      <div class="cm-toggles" role="group" aria-label="Cooking Mode timer options" data-i18n-aria-label="cm.optionsAria">
         <button id="cmWakeLockBtn" class="timer-toggle-btn cm-toggle-btn" type="button" aria-pressed="false" aria-label="Keep screen on while timer runs">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"/>
@@ -398,7 +398,7 @@
         </button>
       </div>
 
-      <div id="cmStageStepper" class="stage-stepper cm-stage-stepper" role="list" aria-label="Cooking stages progress"></div>
+      <div id="cmStageStepper" class="stage-stepper cm-stage-stepper" role="list" aria-label="Cooking stages progress" data-i18n-aria-label="cm.stagesAria"></div>
 
       <div id="cmAlarmBanner" class="alarm-banner cm-alarm-banner" role="alert" aria-live="assertive" hidden>
         <div class="alarm-banner-text">
@@ -414,18 +414,18 @@
       <p id="alarmStatusNote" class="alarm-status-note cm-status-note" hidden aria-live="polite"></p>
 
       <div id="exactAlarmNotice" class="exact-alarm-notice cm-notice" hidden role="status" aria-live="polite">
-        <span class="exact-alarm-text">Allow exact alarms so alerts fire right on time when locked.</span>
+        <span class="exact-alarm-text" data-i18n="cm.exactAlarmText">Allow exact alarms so alerts fire right on time when locked.</span>
         <div class="exact-alarm-actions">
-          <button id="openExactAlarmSettingsBtn" class="btn-link" type="button">Settings</button>
-          <button id="dismissExactAlarmNoticeBtn" class="exact-alarm-dismiss-btn" type="button" aria-label="Dismiss exact alarm prompt" title="Dismiss">×</button>
+          <button id="openExactAlarmSettingsBtn" class="btn-link" type="button" data-i18n="cm.settingsBtn">Settings</button>
+          <button id="dismissExactAlarmNoticeBtn" class="exact-alarm-dismiss-btn" type="button" aria-label="Dismiss exact alarm prompt" title="Dismiss" data-i18n-aria-label="cm.exactAlarmDismissAria" data-i18n-title="cm.dismissAria">×</button>
         </div>
       </div>
 
       <div id="fullScreenIntentNotice" class="exact-alarm-notice cm-notice" hidden role="status" aria-live="polite">
-        <span class="exact-alarm-text">Lock-screen popup is off.</span>
+        <span class="exact-alarm-text" data-i18n="cm.fullScreenText">Lock-screen popup is off.</span>
         <div class="exact-alarm-actions">
-          <button id="openFullScreenIntentSettingsBtn" class="btn-link" type="button">Allow lock-screen alarm popup</button>
-          <button id="dismissFullScreenIntentNoticeBtn" class="exact-alarm-dismiss-btn" type="button" aria-label="Dismiss lock-screen alarm popup prompt" title="Dismiss">×</button>
+          <button id="openFullScreenIntentSettingsBtn" class="btn-link" type="button" data-i18n="cm.fullScreenBtn">Allow lock-screen alarm popup</button>
+          <button id="dismissFullScreenIntentNoticeBtn" class="exact-alarm-dismiss-btn" type="button" aria-label="Dismiss lock-screen alarm popup prompt" title="Dismiss" data-i18n-aria-label="cm.fullScreenDismissAria" data-i18n-title="cm.dismissAria">×</button>
         </div>
       </div>
 
@@ -513,19 +513,19 @@
         </div>
 
         <div class="picker-filter-bar">
-          <button id="favoritesFilterBtn" class="fav-filter-pill" type="button" aria-pressed="false" title="Show favorite varieties only">
+          <button id="favoritesFilterBtn" class="fav-filter-pill" type="button" aria-pressed="false" title="Show favorite varieties only" data-i18n-title="picker.favoritesFilterTitle">
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
               <polygon points="12 2.5 14.9 8.6 21.6 9.5 16.7 14.2 17.9 20.9 12 17.7 6.1 20.9 7.3 14.2 2.4 9.5 9.1 8.6 12 2.5"/>
             </svg>
             <span id="favoritesFilterLabel" data-i18n="picker.favorites">Favorites</span>
           </button>
-          <div id="regionFilters" class="chip-scroll" role="group" aria-label="Region"></div>
+          <div id="regionFilters" class="chip-scroll" role="group" aria-label="Region" data-i18n-aria-label="picker.regionAria"></div>
         </div>
-        <div id="categoryFilters" class="chip-scroll" role="group" aria-label="Category"></div>
+        <div id="categoryFilters" class="chip-scroll" role="group" aria-label="Category" data-i18n-aria-label="picker.categoryAria"></div>
       </div>
 
       <div class="picker-list-wrap">
-        <div id="grainList" class="picker-grain-list" role="list" aria-label="Grain varieties"></div>
+        <div id="grainList" class="picker-grain-list" role="list" aria-label="Grain varieties" data-i18n-aria-label="picker.listAria"></div>
         <div id="emptyState" class="empty-state" hidden>
           <p id="emptyStateMessage" data-i18n="picker.empty">No varieties match your search or filter.</p>
           <button id="resetFiltersBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="picker.resetFilters">Reset filters</button>
@@ -541,7 +541,7 @@
       <div class="picker-handle" aria-hidden="true"></div>
       <div class="picker-header info-header">
         <h2 id="infoModalTitle" class="picker-title info-title">Info</h2>
-        <button id="closeInfoModalBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close explanation">
+        <button id="closeInfoModalBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close explanation" data-i18n-aria-label="info.closeAria">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/>
             <line x1="6" y1="6" x2="18" y2="18"/>
@@ -628,7 +628,7 @@
           </div>
         </div>
 
-        <section class="setups-current-card" aria-label="Current calculator configuration">
+        <section class="setups-current-card" aria-label="Current calculator configuration" data-i18n-aria-label="setups.currentCardAria">
           <div class="setups-current-row">
             <div class="setups-current-info">
               <span class="setups-section-label" data-i18n="setups.currentSelection">Current calculator selection</span>

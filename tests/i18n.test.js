@@ -14,12 +14,32 @@ const swSource = fs.readFileSync(path.join(rootDir, "sw.js"), "utf8");
 const grainsData = JSON.parse(fs.readFileSync(path.join(rootDir, "data/grains.json"), "utf8"));
 const measurementsApi = require("../measurements.js");
 
-const LOCALES = ["en", "ta", "ml", "hi"];
-const localeDicts = Object.fromEntries(
+const LOCALES = ["en", "ta", "ml", "hi", "kn", "te", "ja"];
+const EXPECTED_SHORT_LABELS = {
+  en: "EN",
+  ta: "அ",
+  ml: "അ",
+  hi: "अ",
+  kn: "ಕ",
+  te: "తె",
+  ja: "あ",
+};
+const SCRIPT_RANGES = {
+  ta: /[\u0B80-\u0BFF]/,
+  ml: /[\u0D00-\u0D7F]/,
+  hi: /[\u0900-\u097F]/,
+  kn: /[\u0C80-\u0CFF]/,
+  te: /[\u0C00-\u0C7F]/,
+  ja: /[\u3040-\u30FF\u4E00-\u9FFF]/,
+};
+const localeRaw = Object.fromEntries(
   LOCALES.map((code) => [
     code,
-    JSON.parse(fs.readFileSync(path.join(rootDir, "data", "i18n", `${code}.json`), "utf8")),
+    fs.readFileSync(path.join(rootDir, "data", "i18n", `${code}.json`), "utf8"),
   ])
+);
+const localeDicts = Object.fromEntries(
+  LOCALES.map((code) => [code, JSON.parse(localeRaw[code])])
 );
 
 function extractTokens(str) {
@@ -47,7 +67,7 @@ class FakeElement {
     this.style = { setProperty() {}, removeProperty() {} };
     this.hidden = ["cookingModeOverlay", "infoModal", "grainPickerModal", "notesSheetModal", "setupsModal", "langModal"].includes(id);
     this.disabled = false;
-    this.textContent = "";
+    this._textContent = "";
     this.value = "";
     this.scrollLeft = 0;
     this.scrollWidth = 0;
@@ -55,8 +75,16 @@ class FakeElement {
     this.offsetLeft = 0;
     this.offsetWidth = 80;
   }
+  get textContent() {
+    if (this.children.length === 0) return this._textContent;
+    return this._textContent + this.children.map((c) => c.textContent || "").join("");
+  }
+  set textContent(v) {
+    this._textContent = String(v);
+    if (this.children.length > 0) this.children = [];
+  }
   get innerHTML() { return this._innerHTML || ""; }
-  set innerHTML(v) { this._innerHTML = String(v); if (v === "") this.children = []; }
+  set innerHTML(v) { this._innerHTML = String(v); if (v === "") { this.children = []; this._textContent = ""; } }
   appendChild(ch) { ch.parentNode = this; this.children.push(ch); return ch; }
   append(...nodes) { for (const n of nodes) if (n && typeof n === "object") this.appendChild(n); }
   setAttribute(k, v) { this.attributes.set(k, String(v)); }
@@ -81,10 +109,17 @@ class FakeElement {
   getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
 }
 
-async function mountI18nApp({ savedLang = null, navLanguage = "en-US", overrideDicts = null } = {}) {
+async function mountI18nApp({
+  savedLang = null,
+  navLanguage = "en-US",
+  overrideDicts = null,
+  capacitorPlugins = null,
+  initialState = null,
+} = {}) {
   const byId = new Map();
   const storage = new Map();
   if (savedLang) storage.set("graincue_lang_v1", savedLang);
+  if (initialState) storage.set("grainratio_state_v1", JSON.stringify(initialState));
 
   const doc = {
     documentElement: new FakeElement("html"),
@@ -110,8 +145,16 @@ async function mountI18nApp({ savedLang = null, navLanguage = "en-US", overrideD
   for (const m of htmlSource.matchAll(/id="([^"]+)"/g)) {
     doc.getElementById(m[1]);
   }
+  // Register info trigger buttons with dataset.infoTopic
+  const infoButtons = ["cup-size", "ratio", "soak"].map((topic) => {
+    const b = new FakeElement("button", `infoBtn_${topic}`);
+    b.dataset.infoTopic = topic;
+    return b;
+  });
+  doc.querySelectorAll = (sel) => (sel.includes("[data-info-topic]") ? infoButtons : []);
 
   const dicts = overrideDicts || localeDicts;
+  let copiedText = "";
   const win = {
     document: doc,
     location: { protocol: "https:", origin: "https://example.test", href: "https://example.test/" },
@@ -132,6 +175,7 @@ async function mountI18nApp({ savedLang = null, navLanguage = "en-US", overrideD
       language: navLanguage,
       languages: [navLanguage],
       vibrate: () => true,
+      clipboard: { writeText: async (text) => { copiedText = String(text); } },
     },
     localStorage: {
       getItem: (k) => storage.get(k) ?? null,
@@ -150,6 +194,12 @@ async function mountI18nApp({ savedLang = null, navLanguage = "en-US", overrideD
     },
     GrainRatioMeasurements: measurementsApi,
   };
+  if (capacitorPlugins) {
+    win.Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: capacitorPlugins,
+    };
+  }
   win.window = win;
 
   const ctx = vm.createContext({
@@ -169,18 +219,35 @@ async function mountI18nApp({ savedLang = null, navLanguage = "en-US", overrideD
   });
 
   vm.runInContext(appSource, ctx, { filename: "app.js" });
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < 14; i += 1) {
     await new Promise((r) => setImmediate(r));
   }
 
-  return { doc, storage, getEl: (id) => doc.getElementById(id) };
+  return {
+    doc,
+    storage,
+    infoButtons,
+    getCopiedText: () => copiedText,
+    getEl: (id) => doc.getElementById(id),
+    async switchLang(code) {
+      doc.getElementById("langToggleBtn").click();
+      const btn = doc.getElementById("langList").children.find((b) => b.getAttribute("lang") === code);
+      assert.ok(btn, `Missing lang button for ${code}`);
+      btn.click();
+      for (let i = 0; i < 10; i += 1) await new Promise((r) => setImmediate(r));
+    },
+  };
 }
 
-test("All Batch 1 locale JSONs have valid syntax, 100% key parity, matching placeholders, and are precached in sw.js v25", () => {
+test("All 7 locale JSONs have valid syntax, zero duplicate keys, 100% key/placeholder parity, zero wrong-script chars, and are precached in sw.js v26", () => {
   const enKeys = Object.keys(localeDicts.en).sort();
-  assert.ok(enKeys.length >= 300, `Expected full translation dictionary, got ${enKeys.length}`);
+  assert.ok(enKeys.length >= 500, `Expected full translation dictionary, got ${enKeys.length}`);
 
   for (const code of LOCALES) {
+    const raw = localeRaw[code];
+    const keyMatches = [...raw.matchAll(/^\s*"([^"]+)"\s*:/gm)].map((m) => m[1]);
+    assert.equal(keyMatches.length, new Set(keyMatches).size, `Duplicate JSON key found in ${code}.json`);
+
     const dict = localeDicts[code];
     assert.equal(dict["meta.locale"], code);
     const keys = Object.keys(dict).sort();
@@ -194,56 +261,211 @@ test("All Batch 1 locale JSONs have valid syntax, 100% key parity, matching plac
         extractTokens(localeDicts.en[key]),
         `Placeholder mismatch in ${code}.${key}`
       );
+      if (code !== "en") {
+        for (const [otherCode, re] of Object.entries(SCRIPT_RANGES)) {
+          if (otherCode === code) continue;
+          assert.equal(
+            re.test(dict[key]),
+            false,
+            `Wrong-script (${otherCode}) character in ${code}.${key}: ${dict[key]}`
+          );
+        }
+      }
     }
 
     assert.match(swSource, new RegExp(`"\\./data/i18n/${code}\\.json"`));
   }
 
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v25";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v26";/);
 });
 
-test("Language picker persists choice in localStorage, updates document lang, translates UI, and falls back to en for missing keys", async () => {
-  // Navigator language auto-detection (Tamil)
-  const taAuto = await mountI18nApp({ navLanguage: "ta-IN" });
-  assert.equal(taAuto.doc.documentElement.lang, "ta");
-  assert.equal(taAuto.getEl("langToggleLabel").textContent, "அ");
-  assert.equal(taAuto.getEl("preCookSafetyBadge").textContent, "தகவல்");
+test("Language picker lists all 7 languages, persists choice, uses requested short labels, and falls back to en", async () => {
+  const app = await mountI18nApp({ navLanguage: "kn-IN" });
+  assert.equal(app.doc.documentElement.lang, "kn");
+  assert.equal(app.getEl("langToggleLabel").textContent, "ಕ");
 
-  // Saved locale overrides navigator.language
-  const mlSaved = await mountI18nApp({ savedLang: "ml", navLanguage: "hi-IN" });
-  assert.equal(mlSaved.doc.documentElement.lang, "ml");
-  assert.equal(mlSaved.getEl("langToggleLabel").textContent, "അ");
-  assert.equal(mlSaved.getEl("openCookingModeLabel").textContent, "പാചകം തുടങ്ങുക");
+  app.getEl("langToggleBtn").click();
+  assert.equal(app.getEl("langModal").hidden, false);
+  const langButtons = app.getEl("langList").children;
+  assert.equal(langButtons.length, 7);
 
-  // Switching via #langModal updates lang, localStorage, and UI live
-  mlSaved.getEl("langToggleBtn").click();
-  assert.equal(mlSaved.getEl("langModal").hidden, false);
-  const langButtons = mlSaved.getEl("langList").children;
-  assert.equal(langButtons.length, 4);
-  const hiBtn = langButtons.find((b) => b.getAttribute("lang") === "hi");
-  assert.ok(hiBtn);
-  hiBtn.click();
-  for (let i = 0; i < 8; i += 1) await new Promise((r) => setImmediate(r));
-  assert.equal(mlSaved.doc.documentElement.lang, "hi");
-  assert.equal(mlSaved.storage.get("graincue_lang_v1"), "hi");
-  assert.equal(mlSaved.getEl("langToggleLabel").textContent, "अ");
-  assert.equal(mlSaved.getEl("openCookingModeLabel").textContent, "पकाना शुरू करें");
-  assert.equal(mlSaved.getEl("langModal").hidden, true);
+  for (const code of LOCALES) {
+    await app.switchLang(code);
+    assert.equal(app.doc.documentElement.lang, code);
+    assert.equal(app.storage.get("graincue_lang_v1"), code);
+    assert.equal(app.getEl("langToggleLabel").textContent, EXPECTED_SHORT_LABELS[code]);
+    assert.equal(app.getEl("langModal").hidden, true);
+  }
 
-  // Missing key in active locale falls back cleanly to en (never raw key / undefined)
+  // Missing key in active locale falls back cleanly to en
   const partialDicts = {
     en: localeDicts.en,
-    hi: { ...localeDicts.hi },
+    ja: { ...localeDicts.ja },
   };
-  delete partialDicts.hi["setup.startCooking"];
-  const fallbackApp = await mountI18nApp({ savedLang: "hi", overrideDicts: partialDicts });
+  delete partialDicts.ja["setup.startCooking"];
+  const fallbackApp = await mountI18nApp({ savedLang: "ja", overrideDicts: partialDicts });
   assert.equal(fallbackApp.getEl("openCookingModeLabel").textContent, "Start Cooking");
 });
 
-test("AMOLED Dot monochrome logo, brighter #cmAccentDot pulse floor, and Indic safeguards are properly scoped", () => {
+test("All three (i) info sheets, mismatch banner, Copy output, and vessel tips are localized with zero (estimate) leak", async () => {
+  // Check English cup-size typo fix
+  assert.match(localeDicts.en["info.cupSize.intro"], /\[\[How many cups\?\]\] is the/);
+
+  // Non-English pressure-cooker notes templates never leak English "(estimate)"
+  for (const code of ["ta", "ml", "hi", "kn", "te", "ja"]) {
+    assert.doesNotMatch(localeDicts[code]["notes.tipWithWhistlesPressure"], /\(estimate\)/i);
+  }
+
+  const endTimeMs = Date.now() + 20 * 60 * 1000;
+  const app = await mountI18nApp({
+    savedLang: "ml",
+    initialState: {
+      grainId: "aged-basmati",
+      vessel: "pressure_cooker",
+      cups: 1,
+      cupStandardId: "metric_200",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 0,
+        durationMs: 20 * 60 * 1000,
+        remainingMs: 12 * 60 * 1000,
+        running: false,
+        endTimeMs: null,
+        completedStages: [false, false, false],
+        awaitingNext: false,
+        allDone: false,
+        alarmRinging: false,
+        whistleConfirmed: false,
+      },
+    },
+  });
+
+  // Zero English "(estimate)" leak in Cooking Notes vessel tip
+  assert.doesNotMatch(app.getEl("vesselTipText").textContent, /\(estimate\)/i);
+
+  // Active-timer mismatch banner uses localized grain and vessel names
+  assert.doesNotMatch(app.getEl("timerLockText").textContent, /Active timer|Calculator:/);
+  assert.match(app.getEl("timerLockText").textContent, /സോന മസൂരി|കാൽക്കുലേറ്റർ/);
+
+  // Object-first SOV active-timer Setup CTA
+  assert.equal(
+    app.getEl("openCookingModeLabel").textContent,
+    localeDicts.ml["setup.openActiveGrain"].replace("{grain}", localeDicts.ml["grain.sona-masoori-ponni.name"])
+  );
+
+  // Paused resume CTA uses unambiguous natural phrasing
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "കുതിർക്കൽ തുടരുക");
+
+  // All 3 (i) info sheets localize cleanly
+  for (const btn of app.infoButtons) {
+    btn.click();
+    assert.equal(app.getEl("infoModal").hidden, false);
+    const bodyText = app.getEl("infoModalBody").textContent;
+    assert.doesNotMatch(bodyText, /How many cups\?|Size of your cup|Switching cooking methods|Soaking softens/);
+  }
+
+  // Copy output uses active locale (no English Method:/Water:/Stages:)
+  app.getEl("copyRatioBtn").click();
+  await new Promise((r) => setImmediate(r));
+  const copied = app.getCopiedText();
+  assert.ok(copied.length > 20);
+  assert.doesNotMatch(copied, /^Method:|^Water:|^Stages:/m);
+
+  // Verify timer running with live notification re-sync preserves exact endTimeMs on language switch
+  const startCalls = [];
+  const liveApp = await mountI18nApp({
+    savedLang: "en",
+    capacitorPlugins: {
+      LiveTimer: {
+        start: async (payload) => { startCalls.push(payload); return { started: true, alarmScheduled: true, exactAlarm: true }; },
+        stop: async () => {},
+        getNativeState: async () => ({ state: "RUNNING", stageIndex: 0, endTimeMs, enableAlarm: true }),
+      },
+      LocalNotifications: {
+        checkPermissions: async () => ({ display: "granted" }),
+        requestPermissions: async () => ({ display: "granted" }),
+        createChannel: async () => {},
+        schedule: async () => {},
+        cancel: async () => {},
+      },
+    },
+    initialState: {
+      grainId: "sona-masoori-ponni",
+      vessel: "pressure_cooker",
+      cups: 1,
+      cupStandardId: "standard_240",
+      timer: {
+        grainId: "sona-masoori-ponni",
+        vessel: "pressure_cooker",
+        stageIndex: 0,
+        durationMs: 20 * 60 * 1000,
+        remainingMs: 20 * 60 * 1000,
+        running: true,
+        endTimeMs,
+        completedStages: [false, false, false],
+        awaitingNext: false,
+        allDone: false,
+        alarmRinging: false,
+        whistleConfirmed: false,
+      },
+    },
+  });
+
+  startCalls.length = 0;
+  await liveApp.switchLang("ja");
+  assert.ok(startCalls.length >= 1, "Expected LiveTimer.start re-sync on language switch");
+  const jaPayload = startCalls[startCalls.length - 1];
+  assert.equal(jaPayload.endTimeMs, endTimeMs, "Re-sync must preserve exact endTimeMs");
+  assert.match(jaPayload.title, /ソナマスリ/);
+  assert.match(jaPayload.body, /圧力鍋/);
+  assert.doesNotMatch(jaPayload.body, /Tap to return/);
+  assert.equal(jaPayload.dismissLabel, localeDicts.ja["notif.dismissAction"]);
+
+  await liveApp.switchLang("kn");
+  const knPayload = startCalls[startCalls.length - 1];
+  assert.equal(knPayload.endTimeMs, endTimeMs);
+  assert.match(knPayload.title, /ಸೋನಾ ಮಸೂರಿ/);
+  assert.match(knPayload.body, /ಟೈಮರ್‌ಗೆ ಮರಳಲು/);
+});
+
+test("SOV CTA templates, unambiguous resume phrasing, and Noto Sans CSS safeguards cover all 7 scripts", () => {
+  // Object-first active-timer CTA across all 6 non-English locales
+  for (const code of ["ta", "ml", "hi", "kn", "te", "ja"]) {
+    assert.ok(
+      localeDicts[code]["setup.openActiveGrain"].startsWith("{grain}"),
+      `Expected object-first {grain} template in ${code}`
+    );
+  }
+  assert.equal(localeDicts.ta["cm.resumeSoak"], "ஊறவைப்பதைத் தொடர்");
+  assert.equal(localeDicts.ml["cm.resumeSoak"], "കുതിർക്കൽ തുടരുക");
+  assert.equal(localeDicts.hi["cm.resumeSoak"], "भिगोना जारी रखें");
+  assert.doesNotMatch(localeDicts.hi["cm.resumeStage"], /फिर चलाएं/);
+  assert.equal(localeDicts.ja["cm.resumeSoak"], "浸水を再開");
+
+  // Android Noto Sans CSS safeguards
   assert.match(stylesSource, /@keyframes cm-red-dot-pulse\s*\{[\s\S]*?50%\s*\{[^}]*opacity:\s*0\.5;/);
   assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.brand-mark\s+svg\s*\{[^}]*grayscale\(1\)/s);
-  assert.match(stylesSource, /:root:is\(\[lang="ta"\],\s*\[lang="ml"\],\s*\[lang="hi"\]\)\s+body\s*\{[^}]*line-height:\s*1\.5;/s);
+  assert.match(
+    stylesSource,
+    /:root:is\(\[lang="ta"\],\s*\[lang="ml"\],\s*\[lang="hi"\],\s*\[lang="kn"\],\s*\[lang="te"\]\)\s+body\s*\{[^}]*line-height:\s*1\.55;/s
+  );
+  assert.match(
+    stylesSource,
+    /:root:is\(\[lang="ta"\],\s*\[lang="ml"\],\s*\[lang="hi"\],\s*\[lang="kn"\],\s*\[lang="te"\]\)\s+\.stage-tab-step\s*\{[^}]*overflow:\s*visible;/s
+  );
+  assert.match(stylesSource, /\.stage-tab-time\s*\{[^}]*margin-top:\s*auto;/s);
+  assert.match(stylesSource, /:root\[lang="ta"\]\s+\.vessel-btn\s*\{/);
+  assert.match(
+    stylesSource,
+    /:root:is\(\[lang="ta"\],\s*\[lang="ml"\],\s*\[lang="hi"\],\s*\[lang="kn"\],\s*\[lang="te"\],\s*\[lang="ja"\]\)\s+\.seg-sub\s*\{[^}]*font-size:\s*0\.72rem;/s
+  );
+  assert.match(
+    stylesSource,
+    /@media \(max-height: 879px\)\s*\{[\s\S]*?\[lang="kn"\],\s*\[lang="te"\]/
+  );
+  assert.match(stylesSource, /\.lang-list\s*\{[^}]*overflow-y:\s*auto;/s);
+  assert.match(stylesSource, /:root\[lang="ja"\]\s+body\s*\{[^}]*line-height:\s*1\.5;/s);
   assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.lang-option-btn\[aria-checked="true"\]\s*\{[^}]*border-color:\s*#d71921;/s);
   assert.match(htmlSource, /id="langToggleBtn"/);
   assert.match(htmlSource, /id="langModal"/);

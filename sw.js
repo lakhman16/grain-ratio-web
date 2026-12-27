@@ -1,4 +1,4 @@
-const CACHE_NAME = "grain-ratio-v25";
+const CACHE_NAME = "grain-ratio-v26";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -10,6 +10,9 @@ const PRECACHE_ASSETS = [
   "./data/i18n/ta.json",
   "./data/i18n/ml.json",
   "./data/i18n/hi.json",
+  "./data/i18n/kn.json",
+  "./data/i18n/te.json",
+  "./data/i18n/ja.json",
   "./manifest.json",
   "./icons/icon.svg",
   "./icons/icon-192.png",

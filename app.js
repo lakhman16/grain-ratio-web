@@ -41,21 +41,21 @@
     { text: "Food is a blessing to be shared, not an excess to be discarded." }
   ];
 
-  // Minimal zero-dependency i18n registry (Batch 1: en, ta, ml, hi).
-  // Batch 2 (kn, te, ja) drops in here + data/i18n/*.json + sw.js precache with zero code rewrites:
-  // { code: "kn", nativeName: "ಕನ್ನಡ", shortLabel: "ಅ" },
-  // { code: "te", nativeName: "తెలుగు", shortLabel: "అ" },
-  // { code: "ja", nativeName: "日本語", shortLabel: "あ" }
+  // Minimal zero-dependency i18n registry (7 languages: en, ta, ml, hi, kn, te, ja).
   const LANG_STORAGE_KEY = "graincue_lang_v1";
   const SUPPORTED_LOCALES = [
     { code: "en", nativeName: "English", shortLabel: "EN" },
     { code: "ta", nativeName: "தமிழ்", shortLabel: "அ" },
     { code: "ml", nativeName: "മലയാളം", shortLabel: "അ" },
-    { code: "hi", nativeName: "हिन्दी", shortLabel: "अ" }
+    { code: "hi", nativeName: "हिन्दी", shortLabel: "अ" },
+    { code: "kn", nativeName: "ಕನ್ನಡ", shortLabel: "ಕ" },
+    { code: "te", nativeName: "తెలుగు", shortLabel: "తె" },
+    { code: "ja", nativeName: "日本語", shortLabel: "あ" }
   ];
   const i18nCache = new Map();
   let currentLocale = "en";
   let lastQuoteIndex = -1;
+  let activeInfoTopic = null;
 
   const state = {
     data: null,
@@ -570,8 +570,16 @@
       renderMindfulQuote(lastQuoteIndex >= 0 ? lastQuoteIndex : undefined);
       if (state.data) {
         renderAll();
+        if (isSetupsModalOpen()) {
+          renderSetupsModal();
+        }
+        if (el.infoModal && !el.infoModal.hidden && activeInfoTopic) {
+          renderInfoModalContent(activeInfoTopic);
+        }
       }
       renderLangPicker();
+      notifChannelReady = false;
+      resyncActiveNotificationsForLocale();
     }
   }
 
@@ -738,17 +746,44 @@
     const vesselMeta = getVesselMeta(state.vessel);
     const vesselData = grain.vessels[state.vessel];
     const cupStandard = getCupStandard(state.cupStandardId);
+    const grainName = trGrainName(grain);
+    const vesselLabel = trVesselLabel(vesselMeta);
     const dryDisplay = formatDryGrainCups(state.cups);
+    const dryUnit =
+      dryDisplay.unit === "cup"
+        ? tOpt("setup.cupSingular", "cup")
+        : tOpt("setup.cupPlural", "cups");
+    const dryText = `${dryDisplay.value} ${dryUnit}`;
     const waterCups = state.cups * vesselData.waterRatio;
     const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
+    const waterUnit =
+      waterDisplay.heroUnit === "cup"
+        ? tOpt("setup.cupSingular", "cup")
+        : waterDisplay.heroUnit === "cups"
+          ? tOpt("setup.cupPlural", "cups")
+          : waterDisplay.heroUnit;
     const parts = [];
     if (limitNote) parts.push(limitNote);
-    parts.push(`${dryDisplay.text} of ${grain.name}, ${vesselMeta.label}.`);
     parts.push(
-      `Water needed: ${waterDisplay.heroValue} ${waterDisplay.heroUnit} (${waterDisplay.secondaryText}).`
+      tOpt("scaler.announceMain", `${dryText} of ${grainName}, ${vesselLabel}.`, {
+        dry: dryText,
+        grain: grainName,
+        vessel: vesselLabel
+      })
+    );
+    parts.push(
+      tOpt(
+        "scaler.announceWater",
+        `Water needed: ${waterDisplay.heroValue} ${waterUnit} (${waterDisplay.secondaryText}).`,
+        {
+          value: waterDisplay.heroValue,
+          unit: waterUnit,
+          secondary: waterDisplay.secondaryText
+        }
+      )
     );
     if (!isTimerEngaged() && isUnvalidatedRajmaPreset(grain, state.vessel)) {
-      parts.push("Not validated for dried Rajma. Use Open Pot.");
+      parts.push(tOpt("scaler.announceRajma", "Not validated for dried Rajma. Use Open Pot."));
     }
     return parts.join(" ");
   }
@@ -855,18 +890,21 @@
       const startNext = nextLabel ? tOpt("cm.startStage", `Start ${nextLabel}`, { stage: nextLabel }) : "Start Next";
       return {
         headline,
-        alarmTitle: `${grainName} · ${headline}`,
+        alarmTitle: tOpt("notif.alarmTitleTemplate", `${grainName} · ${headline}`, {
+          grain: grainName,
+          headline
+        }),
         alarmBody: nextLabel
-          ? `Drain and transfer to pot, then tap to start ${nextLabel}.`
-          : "Drain and get ready to cook.",
+          ? tOpt("notif.soakAlarmBody", `Drain and transfer to pot, then tap to start ${nextLabel}.`, { next: nextLabel })
+          : tOpt("notif.soakAlarmBodyNoNext", "Drain and get ready to cook."),
         bannerSubtitleMuted: nextLabel
-          ? `Sound muted — drain and get ready for ${nextLabel}.`
-          : "Sound muted — ready to cook.",
+          ? tOpt("notif.soakBannerMuted", `Sound muted — drain and get ready for ${nextLabel}.`, { next: nextLabel })
+          : tOpt("notif.soakAlarmBodyNoNext", "Sound muted — ready to cook."),
         bannerSubtitleRinging: nextLabel
-          ? `Alarm ringing — drain and get ready, then start ${nextLabel}.`
-          : "Alarm ringing — ready to cook.",
+          ? tOpt("notif.soakBannerRinging", `Alarm ringing — drain and get ready, then start ${nextLabel}.`, { next: nextLabel })
+          : tOpt("notif.soakAlarmBodyNoNext", "Alarm ringing — ready to cook."),
         hintText: nextLabel
-          ? `${headline}. Tap ${startNext}.`
+          ? tOpt("notif.soakHint", `${headline}. Tap ${startNext}.`, { headline, action: startNext })
           : headline,
         primaryActionLabel: startNext,
         alarmPrimaryLabel: nextLabel ? startNext : tOpt("cm.dismissAlarm", "Dismiss Alarm")
@@ -878,10 +916,13 @@
         const startRest = tOpt("cm.startSteamRest", "Start steam & rest");
         return {
           headline,
-          alarmTitle: `${grainName} · ${headline}`,
-          alarmBody: "Keep lid closed on Warm, then tap to start Steam & Rest.",
-          bannerSubtitleMuted: "Sound muted — keep lid closed and let it steam & rest.",
-          bannerSubtitleRinging: "Alarm ringing — keep lid closed, then start Steam & Rest.",
+          alarmTitle: tOpt("notif.alarmTitleTemplate", `${grainName} · ${headline}`, {
+            grain: grainName,
+            headline
+          }),
+          alarmBody: tOpt("notif.riceAlarmBody", "Keep lid closed on Warm, then tap to start Steam & Rest."),
+          bannerSubtitleMuted: tOpt("notif.riceBannerMuted", "Sound muted — keep lid closed and let it steam & rest."),
+          bannerSubtitleRinging: tOpt("notif.riceBannerRinging", "Alarm ringing — keep lid closed, then start Steam & Rest."),
           hintText: headline,
           primaryActionLabel: startRest,
           alarmPrimaryLabel: startRest
@@ -892,14 +933,17 @@
         const startRest = tOpt("cm.startSteamRest", "Start steam & rest");
         return {
           headline,
-          alarmTitle: `${grainName} · ${headline}`,
-          alarmBody: "Turn off heat, keep the pot covered, and tap to start Steam & Rest.",
-          bannerSubtitleMuted: "Sound muted — turn off heat and rest covered.",
-          bannerSubtitleRinging: "Alarm ringing — turn off heat, keep covered, and start Steam & Rest.",
-          hintText:
-            currentLocale === "en"
-              ? "Simmer done — turn off heat, keep covered, and tap Start steam & rest."
-              : headline,
+          alarmTitle: tOpt("notif.alarmTitleTemplate", `${grainName} · ${headline}`, {
+            grain: grainName,
+            headline
+          }),
+          alarmBody: tOpt("notif.openPotAlarmBody", "Turn off heat, keep the pot covered, and tap to start Steam & Rest."),
+          bannerSubtitleMuted: tOpt("notif.openPotBannerMuted", "Sound muted — turn off heat and rest covered."),
+          bannerSubtitleRinging: tOpt("notif.openPotBannerRinging", "Alarm ringing — turn off heat, keep covered, and start Steam & Rest."),
+          hintText: tOpt(
+            "notif.openPotHint",
+            "Simmer done — turn off heat, keep covered, and tap Start steam & rest."
+          ),
           primaryActionLabel: startRest,
           alarmPrimaryLabel: startRest
         };
@@ -909,25 +953,33 @@
         const startRel = tOpt("cm.startRelease", "Start release");
         return {
           headline,
-          alarmTitle: `${grainName} · ${headline}`,
-          alarmBody: "Let pressure release using your model’s approved method before opening.",
-          bannerSubtitleMuted: "Sound muted — keep valve sealed and let pressure release.",
-          bannerSubtitleRinging: "Alarm ringing — start natural release countdown.",
+          alarmTitle: tOpt("notif.alarmTitleTemplate", `${grainName} · ${headline}`, {
+            grain: grainName,
+            headline
+          }),
+          alarmBody: tOpt("notif.instantPotAlarmBody", "Let pressure release using your model’s approved method before opening."),
+          bannerSubtitleMuted: tOpt("notif.instantPotBannerMuted", "Sound muted — keep valve sealed and let pressure release."),
+          bannerSubtitleRinging: tOpt("notif.instantPotBannerRinging", "Alarm ringing — start natural release countdown."),
           hintText: headline,
           primaryActionLabel: startRel,
           alarmPrimaryLabel: startRel
         };
       }
-      const releaseAction = nextLabel ? tOpt("cm.heatOffStartRelease", "Heat is off · Start release") : "Heat is off";
-      const headline = tOpt("cm.timesUpHeatOff", "Time's up — turn off heat");
+      const releaseAction = nextLabel
+        ? tOpt("cm.heatOffStartRelease", "Heat is off · Start release")
+        : tOpt("notif.heatOff", "Heat is off");
+      const headline = tOpt("cm.timesUpHeatOff", "Time’s up — turn off heat");
       return {
         headline,
-        alarmTitle: `${grainName} · ${headline}`,
+        alarmTitle: tOpt("notif.alarmTitleTemplate", `${grainName} · ${headline}`, {
+          grain: grainName,
+          headline
+        }),
         alarmBody: nextLabel
-          ? `Turn off heat and tap to start ${nextLabel}.`
-          : "Turn off heat immediately.",
-        bannerSubtitleMuted: "Sound muted — turn off heat before starting release.",
-        bannerSubtitleRinging: "Alarm ringing — turn off heat, then tap below.",
+          ? tOpt("notif.pressureAlarmBody", `Turn off heat and tap to start ${nextLabel}.`, { next: nextLabel })
+          : tOpt("notif.pressureAlarmBodyNoNext", "Turn off heat immediately."),
+        bannerSubtitleMuted: tOpt("notif.pressureBannerMuted", "Sound muted — turn off heat before starting release."),
+        bannerSubtitleRinging: tOpt("notif.pressureBannerRinging", "Alarm ringing — turn off heat, then tap below."),
         hintText: nextLabel
           ? `${headline} · ${releaseAction}`
           : headline,
@@ -937,11 +989,15 @@
     }
     if (isPressureVessel(vesselId)) {
       const dismissLbl = tOpt("cm.dismissAlarm", "Dismiss Alarm");
+      const releaseEnded = tOpt("cm.releaseEnded", "Release timer ended");
       return {
         headline: releaseDoneMsg,
-        alarmTitle: `${grainName} · ${tOpt("cm.releaseEnded", "Release timer ended")}`,
+        alarmTitle: tOpt("notif.alarmTitleTemplate", `${grainName} · ${releaseEnded}`, {
+          grain: grainName,
+          headline: releaseEnded
+        }),
         alarmBody: releaseDoneMsg,
-        bannerSubtitleMuted: `Sound muted. ${releaseDoneMsg}`,
+        bannerSubtitleMuted: tOpt("notif.releaseBannerMuted", `Sound muted. ${releaseDoneMsg}`, { msg: releaseDoneMsg }),
         bannerSubtitleRinging: releaseDoneMsg,
         hintText: releaseDoneMsg,
         primaryActionLabel: dismissLbl,
@@ -952,13 +1008,34 @@
     const dismissLbl = tOpt("cm.dismissAlarm", "Dismiss Alarm");
     return {
       headline: readyLbl,
-      alarmTitle: `${grainName} · ${readyLbl}`,
-      alarmBody: "All stages done — tap to dismiss & fluff gently.",
-      bannerSubtitleMuted: "All stages complete (sound muted). Ready to serve.",
-      bannerSubtitleRinging: "Alarm ringing — fluff gently and serve.",
+      alarmTitle: tOpt("notif.alarmTitleTemplate", `${grainName} · ${readyLbl}`, {
+        grain: grainName,
+        headline: readyLbl
+      }),
+      alarmBody: tOpt("notif.readyAlarmBody", "All stages done — tap to dismiss & fluff gently."),
+      bannerSubtitleMuted: tOpt("notif.readyBannerMuted", "All stages complete (sound muted). Ready to serve."),
+      bannerSubtitleRinging: tOpt("notif.readyBannerRinging", "Alarm ringing — fluff gently and serve."),
       hintText: `${readyLbl} — ${grainName}`,
       primaryActionLabel: dismissLbl,
       alarmPrimaryLabel: dismissLbl
+    };
+  }
+
+  function buildLocalizedNotifPayload(grain, vessel, stageIndex) {
+    const grainName = trGrainName(grain);
+    const vesselLabel = trVesselLabel(vessel);
+    const stageLabel =
+      stageIndex === 0 && grain.soakOptional
+        ? tOpt("cm.stageOptSoak", "Optional Soak")
+        : trVesselStage(vessel, stageIndex) || tOpt("cm.stageNum", `Stage ${stageIndex + 1}`, { num: stageIndex + 1 });
+    return {
+      title: tOpt("notif.titleTemplate", `${grainName} · ${stageLabel}`, {
+        grain: grainName,
+        stage: stageLabel
+      }),
+      body: tOpt("notif.tapToReturn", `${vesselLabel} · Tap to return to timer`, {
+        vessel: vesselLabel
+      })
     };
   }
 
@@ -969,13 +1046,12 @@
     for (let idx = currentStageIndex + 1; idx < durations.length; idx++) {
       const durationMs = Math.round(durations[idx] || 0);
       if (!Number.isFinite(durationMs) || durationMs <= 0) continue;
-      const stageLabel =
-        (vessel.stageLabels && vessel.stageLabels[idx]) || `Stage ${idx + 1}`;
+      const meta = buildLocalizedNotifPayload(grain, vessel, idx);
       const copy = getStageCompletionCopy(grain, vessel, idx);
       stages.push({
         stageIndex: idx,
-        title: `${grain.name} · ${stageLabel}`,
-        body: `${vessel.label} · Tap to return to timer`,
+        title: meta.title,
+        body: meta.body,
         durationMs,
         alarmTitle: copy.alarmTitle,
         alarmBody: copy.alarmBody,
@@ -999,25 +1075,24 @@
     if (!roundedEndTimeMs || !Number.isFinite(roundedEndTimeMs) || roundedEndTimeMs <= Date.now()) {
       return;
     }
-    const stageLabel = vessel.stageLabels[stageIndex] || "Stage";
+    const meta = buildLocalizedNotifPayload(grain, vessel, stageIndex);
     const copy = getStageCompletionCopy(grain, vessel, stageIndex);
-    const title = `${grain.name} · ${stageLabel}`;
-    const body = `${vessel.label} · Tap to return to timer`;
-    const alarmTitle = copy.alarmTitle;
-    const alarmBody = copy.alarmBody;
     const remainingStages = buildRemainingStages(grain, vessel, stageIndex);
     const nextActionLabel = remainingStages.length > 0 ? copy.alarmPrimaryLabel : "";
     try {
       Promise.resolve(
         plugin.start({
-          title,
-          body,
+          title: meta.title,
+          body: meta.body,
           endTimeMs: roundedEndTimeMs,
-          alarmTitle,
-          alarmBody,
+          alarmTitle: copy.alarmTitle,
+          alarmBody: copy.alarmBody,
           enableAlarm: Boolean(enableAlarm),
           currentStageIndex: stageIndex,
           nextActionLabel,
+          dismissLabel: tOpt("notif.dismissAction", "Dismiss"),
+          nextReadyPrefix: tOpt("notif.nextPrefix", "Next: "),
+          nextReadyBody: tOpt("notif.tapToContinue", "Tap to open & continue"),
           remainingStages
         })
       )
@@ -1033,6 +1108,21 @@
         });
     } catch (err) {
       console.error("LiveTimer start failed:", err);
+    }
+  }
+
+  function resyncActiveNotificationsForLocale() {
+    if (!state.data) return;
+    const t = state.timer;
+    if (!t || !t.grainId) return;
+    const grain = getGrainById(t.grainId);
+    const vessel = getVesselMeta(t.vessel || state.vessel);
+    if (!grain || !vessel) return;
+
+    if (t.running && t.endTimeMs && t.endTimeMs > Date.now()) {
+      scheduleStageAlarm(t.endTimeMs, grain, vessel, t.stageIndex, { allowPrompt: false });
+    } else if (!t.running && !hasLiveTimerPlugin()) {
+      cancelTimerNotification();
     }
   }
 
@@ -1601,7 +1691,7 @@
     lastSetupsInlineTrigger = null;
     renderTimer();
     renderSetupsModal();
-    announce("Session finished. Saved setups are ready to restore.");
+    announce(tOpt("setups.sessionFinished", "Session finished. Saved setups are ready to restore."));
 
     if (el.setupsList && typeof el.setupsList.querySelector === "function") {
       const firstRestore = el.setupsList.querySelector('button[data-setup-action="restore"]');
@@ -1644,7 +1734,11 @@
     if (closeOverlay && isCookingModeOpen()) {
       closeCookingMode({ restoreFocus: true });
     }
-    announce(closeOverlay ? "Cooking session finished." : "Timer reset to Stage 1.");
+    announce(
+      closeOverlay
+        ? tOpt("cm.cookingFinished", "Cooking session finished.")
+        : tOpt("cm.timerResetStage1", "Timer reset to Stage 1.")
+    );
     return { ok: true };
   }
 
@@ -1666,13 +1760,15 @@
   function validateSetupName(rawName) {
     const clean = typeof rawName === "string" ? rawName.trim() : "";
     if (!clean) {
-      return { ok: false, name: "", error: "Enter a name for this setup." };
+      return { ok: false, name: "", error: tOpt("setups.nameEmpty", "Enter a name for this setup.") };
     }
     if (clean.length > MAX_SETUP_NAME_LENGTH) {
       return {
         ok: false,
         name: clean,
-        error: `Use ${MAX_SETUP_NAME_LENGTH} characters or fewer.`
+        error: tOpt("setups.nameTooLong", `Use ${MAX_SETUP_NAME_LENGTH} characters or fewer.`, {
+          max: MAX_SETUP_NAME_LENGTH
+        })
       };
     }
     return { ok: true, name: clean, error: "" };
@@ -1774,22 +1870,22 @@
 
   function validateSavedSetupRecord(record) {
     if (!record || !state.data) {
-      return { ok: false, reason: "Reference data not loaded.", grain: null, vessel: null, cupStandard: null, restricted: false };
+      return { ok: false, reason: tOpt("setups.reasonRefMissing", "Reference data not loaded."), grain: null, vessel: null, cupStandard: null, restricted: false };
     }
     const grain = getGrainById(record.grainId);
     if (!grain) {
-      return { ok: false, reason: "Grain unavailable in current data.", grain: null, vessel: null, cupStandard: null, restricted: false };
+      return { ok: false, reason: tOpt("setups.reasonGrainMissing", "Grain unavailable in current data."), grain: null, vessel: null, cupStandard: null, restricted: false };
     }
     const vessel = state.data.meta.vessels.find((v) => v.id === record.vesselId) || null;
     if (!vessel || !grain.vessels || !grain.vessels[record.vesselId]) {
-      return { ok: false, reason: "Cooking vessel unavailable in current data.", grain, vessel: null, cupStandard: null, restricted: false };
+      return { ok: false, reason: tOpt("setups.reasonVesselMissing", "Cooking vessel unavailable in current data."), grain, vessel: null, cupStandard: null, restricted: false };
     }
     const cupStandard = state.data.meta.cupStandards.find((c) => c.id === record.cupStandardId) || null;
     if (!cupStandard) {
-      return { ok: false, reason: "Cup standard unavailable in current data.", grain, vessel, cupStandard: null, restricted: false };
+      return { ok: false, reason: tOpt("setups.reasonCupMissing", "Cup standard unavailable in current data."), grain, vessel, cupStandard: null, restricted: false };
     }
     if (!isValidCupAmount(record.cups)) {
-      return { ok: false, reason: "Saved quantity is unsupported.", grain, vessel, cupStandard, restricted: false };
+      return { ok: false, reason: tOpt("setups.reasonQtyInvalid", "Saved quantity is unsupported."), grain, vessel, cupStandard, restricted: false };
     }
     const restricted = isUnvalidatedRajmaPreset(grain, record.vesselId);
     return { ok: true, reason: "", grain, vessel, cupStandard, restricted };
@@ -1799,10 +1895,23 @@
     const grain = state.data ? getGrainById(grainId) : null;
     const vessel = state.data ? state.data.meta.vessels.find((v) => v.id === vesselId) : null;
     const cupStd = state.data ? state.data.meta.cupStandards.find((c) => c.id === cupStandardId) : null;
-    const grainText = grain ? grain.name : `Unknown grain (${grainId || "none"})`;
-    const vesselText = vessel ? vessel.label : `Unknown vessel (${vesselId || "none"})`;
-    const qtyText = isValidCupAmount(cups) ? formatDryGrainCups(cups).text : `Invalid qty (${String(cups)})`;
-    const cupText = cupStd ? `${cupStd.ml} ml` : `Unknown cup (${cupStandardId || "none"})`;
+    const grainText = grain
+      ? trGrainName(grain)
+      : tOpt("setups.unknownGrain", `Unknown grain (${grainId || "none"})`, { id: grainId || "none" });
+    const vesselText = vessel
+      ? trVesselLabel(vessel)
+      : tOpt("setups.unknownVessel", `Unknown vessel (${vesselId || "none"})`, { id: vesselId || "none" });
+    let qtyText;
+    if (isValidCupAmount(cups)) {
+      const d = formatDryGrainCups(cups);
+      const unit = d.unit === "cup" ? tOpt("setup.cupSingular", "cup") : tOpt("setup.cupPlural", "cups");
+      qtyText = `${d.value} ${unit}`;
+    } else {
+      qtyText = tOpt("setups.invalidQty", `Invalid qty (${String(cups)})`, { qty: String(cups) });
+    }
+    const cupText = cupStd
+      ? `${cupStd.ml} ml`
+      : tOpt("setups.unknownCup", `Unknown cup (${cupStandardId || "none"})`, { id: cupStandardId || "none" });
     return `${grainText} · ${vesselText} · ${qtyText} · ${cupText}`;
   }
 
@@ -1932,15 +2041,19 @@
     };
     return enqueueSetupsMutation(async () => {
       if (!setupsLoaded) {
-        return { ok: false, error: "Saved setups are still loading. Try again." };
+        return { ok: false, error: tOpt("setups.stillLoading", "Saved setups are still loading. Try again.") };
       }
       if (setupsReadOnly) {
-        return { ok: false, error: setupsStorageError || "Saved setups are read-only." };
+        return { ok: false, error: setupsStorageError || tOpt("setups.readOnly", "Saved setups are read-only.") };
       }
       if (state.savedSetups.length >= MAX_SAVED_SETUPS) {
         return {
           ok: false,
-          error: `Limit reached (${MAX_SAVED_SETUPS} setups). Delete an existing setup to save a new one.`
+          error: tOpt(
+            "setups.limitError",
+            `Limit reached (${MAX_SAVED_SETUPS} setups). Delete an existing setup to save a new one.`,
+            { max: MAX_SAVED_SETUPS }
+          )
         };
       }
       const nameCheck = validateSetupName(rawName);
@@ -1966,7 +2079,7 @@
         await writeSavedSetupsAuthoritative(nextSetups);
       } catch (err) {
         console.error("Failed to save setup:", err);
-        return { ok: false, error: "Could not save setup on this device." };
+        return { ok: false, error: tOpt("setups.saveFailed", "Could not save setup on this device.") };
       }
       state.savedSetups = nextSetups;
       return { ok: true, setup: currentRecord };
@@ -1976,11 +2089,11 @@
   async function renameSavedSetup(id, rawName) {
     return enqueueSetupsMutation(async () => {
       if (!setupsLoaded || setupsReadOnly) {
-        return { ok: false, error: setupsStorageError || "Saved setups are read-only." };
+        return { ok: false, error: setupsStorageError || tOpt("setups.readOnly", "Saved setups are read-only.") };
       }
       const idx = state.savedSetups.findIndex((s) => s.id === id);
       if (idx === -1) {
-        return { ok: false, error: "Setup not found." };
+        return { ok: false, error: tOpt("setups.notFound", "Setup not found.") };
       }
       const nameCheck = validateSetupName(rawName);
       if (!nameCheck.ok) {
@@ -1996,7 +2109,7 @@
         await writeSavedSetupsAuthoritative(nextSetups);
       } catch (err) {
         console.error("Failed to rename setup:", err);
-        return { ok: false, error: "Could not rename setup on this device." };
+        return { ok: false, error: tOpt("setups.renameFailed", "Could not rename setup on this device.") };
       }
       state.savedSetups = nextSetups;
       return { ok: true, setup: updated };
@@ -2006,18 +2119,18 @@
   async function deleteSavedSetup(id) {
     return enqueueSetupsMutation(async () => {
       if (!setupsLoaded || setupsReadOnly) {
-        return { ok: false, error: setupsStorageError || "Saved setups are read-only." };
+        return { ok: false, error: setupsStorageError || tOpt("setups.readOnly", "Saved setups are read-only.") };
       }
       const target = state.savedSetups.find((s) => s.id === id);
       if (!target) {
-        return { ok: false, error: "Setup not found." };
+        return { ok: false, error: tOpt("setups.notFound", "Setup not found.") };
       }
       const nextSetups = state.savedSetups.filter((s) => s.id !== id);
       try {
         await writeSavedSetupsAuthoritative(nextSetups);
       } catch (err) {
         console.error("Failed to delete setup:", err);
-        return { ok: false, error: "Could not delete setup on this device." };
+        return { ok: false, error: tOpt("setups.deleteFailed", "Could not delete setup on this device.") };
       }
       state.savedSetups = nextSetups;
       return { ok: true, setup: target };
@@ -2026,12 +2139,17 @@
 
   function restoreSavedSetup(id) {
     if (!setupsLoaded) {
-      announce("Saved setups are still loading.");
+      announce(tOpt("setups.stillLoading", "Saved setups are still loading."));
       return { ok: false, reason: "loading" };
     }
     if (isSetupRestoreBlockedByTimer()) {
       renderSetupsModal();
-      announce("Finish or reset the active cooking session before restoring a setup.");
+      announce(
+        tOpt(
+          "setups.timerBlockedAnnounce",
+          "Finish or reset the active cooking session before restoring a setup."
+        )
+      );
       return { ok: false, reason: "timer-active" };
     }
     const record = state.savedSetups.find((s) => s.id === id);
@@ -2042,7 +2160,12 @@
     const check = validateSavedSetupRecord(record);
     if (!check.ok) {
       renderSetupsModal();
-      announce(`${record.name} cannot be restored: ${check.reason}`);
+      announce(
+        tOpt("setups.cannotRestore", `${record.name} cannot be restored: ${check.reason}`, {
+          name: record.name,
+          reason: check.reason
+        })
+      );
       return { ok: false, reason: "invalid" };
     }
 
@@ -2069,7 +2192,13 @@
           : el.openSetupsBtn;
     restoreTriggerFocus(focusTarget, el.openSetupsBtn);
 
-    announce(`Restored ${record.name}. ${buildScalerAnnouncementText()}`);
+    const summary = buildScalerAnnouncementText();
+    announce(
+      tOpt("setups.restoredAnnounce", `Restored ${record.name}. ${summary}`, {
+        name: record.name,
+        summary
+      })
+    );
     return { ok: true, setup: record, restricted: check.restricted };
   }
 
@@ -2170,8 +2299,8 @@
     try {
       await plugin.createChannel({
         id: NOTIF_CHANNEL_ID,
-        name: "GrainCue Timer Alarms",
-        description: "Alerts when a soak, cook, or rest stage completes.",
+        name: tOpt("notif.channelName", "GrainCue Timer Alarms"),
+        description: tOpt("notif.channelDesc", "Alerts when a soak, cook, or rest stage completes."),
         importance: 5,
         visibility: 1,
         sound: "default",
@@ -2200,7 +2329,10 @@
       notifPermissionDenied = !granted;
       if (!granted && allowPrompt) {
         showAlarmStatus(
-          "Notification permission denied — timer will use in-app repeating alarm while open.",
+          tOpt(
+            "notif.permissionDenied",
+            "Notification permission denied — timer will use in-app repeating alarm while open."
+          ),
           5500
         );
       }
@@ -2331,18 +2463,19 @@
     const labelNode = el.cmWakeLockLabel;
     if (!btn) return;
     if (!isWakeLockSupported()) {
+      const unsupported = tOpt("cm.wakeLockUnsupported", "Screen Wake Lock not supported");
       btn.disabled = true;
       btn.setAttribute("aria-pressed", "false");
-      btn.setAttribute("aria-label", "Screen Wake Lock not supported");
-      btn.title = "Screen Wake Lock is not supported in this browser";
-      if (labelNode) labelNode.textContent = "Screen off";
+      btn.setAttribute("aria-label", unsupported);
+      btn.title = unsupported;
+      if (labelNode) labelNode.textContent = tOpt("cm.screenOff", "Screen off");
       return;
     }
     const label = state.keepAwake
       ? wakeLockSentinel
-        ? "Screen is staying on while the timer runs"
-        : "Keep screen on while timer runs"
-      : "Allow screen to sleep while timer runs";
+        ? tOpt("cm.wakeLockStayingOn", "Screen is staying on while the timer runs")
+        : tOpt("cm.wakeLockKeepOn", "Keep screen on while timer runs")
+      : tOpt("cm.wakeLockAllowSleep", "Allow screen to sleep while timer runs");
     const pillText = state.keepAwake ? "Screen on" : "Screen off";
     const localizedPillText = state.keepAwake
       ? tOpt("cm.screenOn", pillText)
@@ -2455,11 +2588,11 @@
   function syncFavoriteStarButton(btn, grainName, starred) {
     if (!btn) return;
     btn.setAttribute("aria-pressed", String(starred));
-    btn.setAttribute(
-      "aria-label",
-      starred ? `Remove ${grainName} from favorites` : `Add ${grainName} to favorites`
-    );
-    btn.title = starred ? "Remove from favorites" : "Add to favorites";
+    const label = starred
+      ? tOpt("setup.removeFavAria", `Remove ${grainName} from favorites`, { grain: grainName })
+      : tOpt("setup.addFavAria", `Add ${grainName} to favorites`, { grain: grainName });
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
   }
 
   function restoreFavoriteFocusInPicker(prevSection, prevGrainId, prevIndex) {
@@ -2503,7 +2636,7 @@
   function toggleFavorite(grainId, sourceEl = null) {
     if (!grainId) return;
     const grain = getGrainById(grainId);
-    const grainName = grain ? grain.name : "variety";
+    const grainName = grain ? trGrainName(grain) : "variety";
     const wasStarred = isFavorite(grainId);
     const nowStarred = !wasStarred;
 
@@ -2550,11 +2683,7 @@
     }
 
     renderScaler();
-    announce(
-      nowStarred
-        ? `Added ${grainName} to favorites.`
-        : `Removed ${grainName} from favorites.`
-    );
+    announce(nowStarred ? tOpt("setup.addFavAria", `Added ${grainName} to favorites.`, { grain: grainName }) : tOpt("setup.removeFavAria", `Removed ${grainName} from favorites.`, { grain: grainName }));
   }
 
   function getFilteredGrains({ ignoreSearch = false } = {}) {
@@ -2784,33 +2913,47 @@
     const wasHidden = el.cmConfirmBar.hidden;
     const t = state.timer;
     const timerVessel = getVesselMeta(t.vessel || state.vessel);
-    const stageLabel = timerVessel ? timerVessel.stageLabels[t.stageIndex] : "current stage";
-    const statusWord = t.running ? "running" : "paused";
+    const stageLabel = timerVessel ? trVesselStage(timerVessel, t.stageIndex) : "";
+    const statusWord = t.running
+      ? tOpt("cm.statusRunning", "running")
+      : tOpt("cm.statusPaused", "paused");
 
     let message = "";
     if (pendingConfirmAction === "skip") {
-      message = `${stageLabel} is ${statusWord}. Skip to next stage?`;
+      message = tOpt("cm.confirmSkipStage", `${stageLabel} is ${statusWord}. Skip to next stage?`, {
+        stage: stageLabel,
+        status: statusWord
+      });
     } else if (t.alarmRinging) {
-      message = "Alarm is ringing. Reset the timer and silence the alarm?";
+      message = tOpt(
+        "cm.confirmResetRinging",
+        "Alarm is ringing. Reset the timer and silence the alarm?"
+      );
     } else if (t.awaitingNext) {
-      message = `${stageLabel} is complete and your session is in progress. Reset the timer?`;
+      message = tOpt(
+        "cm.confirmResetAwaiting",
+        `${stageLabel} is complete and your session is in progress. Reset the timer?`,
+        { stage: stageLabel }
+      );
     } else if (isStageMidCountdown()) {
-      message = `${stageLabel} is ${statusWord}. Reset the timer?`;
+      message = tOpt("cm.confirmResetMid", `${stageLabel} is ${statusWord}. Reset the timer?`, {
+        stage: stageLabel,
+        status: statusWord
+      });
     } else {
-      message = `Cooking session is in progress (${stageLabel}). Reset the timer?`;
+      message = tOpt(
+        "cm.confirmResetProgress",
+        `Cooking session is in progress (${stageLabel}). Reset the timer?`,
+        { stage: stageLabel }
+      );
     }
-    const proceedLabel = pendingConfirmAction === "skip" ? "Skip stage" : "Reset timer";
+    const proceedLabel =
+      pendingConfirmAction === "skip"
+        ? tOpt("cm.confirmSkipBtn", "Skip stage")
+        : tOpt("cm.confirmResetBtn", "Reset timer");
 
-    if (currentLocale !== "en") {
-      el.cmConfirmText.textContent =
-        pendingConfirmAction === "skip"
-          ? tOpt("cm.confirmSkip", message)
-          : tOpt("cm.confirmReset", message);
-      el.cmConfirmProceedBtn.textContent = tOpt("cm.confirmBtn", proceedLabel);
-    } else {
-      el.cmConfirmText.textContent = message;
-      el.cmConfirmProceedBtn.textContent = proceedLabel;
-    }
+    el.cmConfirmText.textContent = message;
+    el.cmConfirmProceedBtn.textContent = proceedLabel;
     if (pendingConfirmAction === "skip") {
       if (el.cmSkipBtn) el.cmSkipBtn.dataset.confirming = "true";
       if (el.cmResetBtn) delete el.cmResetBtn.dataset.confirming;
@@ -2879,7 +3022,7 @@
         allowPrompt: !notifPermissionDenied
       });
       renderTimer();
-      announce(`Stage ${nextIndex + 1} started: ${vessel.stageLabels[nextIndex]}.`);
+      announce(tOpt("cm.stageStarted", `Stage ${nextIndex + 1} started: ${trVesselStage(vessel, nextIndex)}.`, { num: nextIndex + 1, stage: trVesselStage(vessel, nextIndex) }));
       return;
     }
 
@@ -2887,7 +3030,7 @@
     saveState();
     renderTimer();
     if (wasRinging) {
-      announce("Alarm dismissed.");
+      announce(tOpt("cm.alarmDismissed", "Alarm dismissed."));
     }
   }
 
@@ -2943,11 +3086,14 @@
       vesselData && Number.isFinite(vesselData.cookMinutes)
         ? vesselData.cookMinutes
         : Math.max(1, Math.round((timer.durationMs || 0) / 60000));
-    const whistlesText =
+    const rawWhistles =
       vesselData && typeof vesselData.whistles === "string" && vesselData.whistles.trim()
         ? vesselData.whistles.trim()
         : "";
-    const targetSuffix = whistlesText ? ` · Estimate: ${whistlesText}` : "";
+    const whistlesText = rawWhistles ? trGrainWhistles(grain, "pressure_cooker", rawWhistles) : "";
+    const targetSuffix = whistlesText
+      ? tOpt("cm.whistleEstimateSuffix", ` · Estimate: ${whistlesText}`, { whistles: whistlesText })
+      : "";
     const isFresh =
       !timer.running &&
       !timer.whistleConfirmed &&
@@ -2959,21 +3105,25 @@
         return {
           phase: "anchored_running",
           anchored: true,
-          buttonLabel: "Restart from 1st whistle",
-          statusText: `First whistle logged · follow model manual${targetSuffix}`,
+          buttonLabel: tOpt("cm.whistleRestartBtn", "Restart from 1st whistle"),
+          statusText: `${tOpt("cm.whistleStatusAnchoredRun", "First whistle logged · follow model manual")}${targetSuffix}`,
           hintText: whistlesText
-            ? `Whistle counts are estimates (${whistlesText}), not a doneness test. Follow your model manual.`
-            : "Lower heat slightly as directed by your model manual.",
-          subStatusText: "Cooking · lower heat"
+            ? tOpt(
+                "cm.whistleHintAnchored",
+                `Whistle counts are estimates (${whistlesText}), not a doneness test. Follow your model manual.`,
+                { whistles: whistlesText }
+              )
+            : tOpt("cm.whistleHintLowerHeat", "Lower heat slightly as directed by your model manual."),
+          subStatusText: tOpt("cm.whistleSubRun", "Cooking · lower heat")
         };
       }
       return {
         phase: "anchored_paused",
         anchored: true,
-        buttonLabel: "Restart from 1st whistle",
-        statusText: `Paused after first whistle${targetSuffix}`,
-        hintText: "Timer paused after first whistle.",
-        subStatusText: "Paused"
+        buttonLabel: tOpt("cm.whistleRestartBtn", "Restart from 1st whistle"),
+        statusText: `${tOpt("cm.whistleStatusAnchoredPause", "Paused after first whistle")}${targetSuffix}`,
+        hintText: tOpt("cm.whistleHintPaused", "Timer paused after first whistle."),
+        subStatusText: tOpt("cm.paused", "Paused")
       };
     }
 
@@ -2981,10 +3131,10 @@
       return {
         phase: "running_unanchored",
         anchored: false,
-        buttonLabel: "First whistle heard",
-        statusText: `Hear the first whistle? Tap to restart ${cookMins} min${targetSuffix}`,
-        hintText: "Pressure cooking",
-        subStatusText: "Counting down…"
+        buttonLabel: tOpt("cm.firstWhistle", "First whistle heard"),
+        statusText: `${tOpt("cm.whistleStatusRun", `Hear the first whistle? Tap to restart ${cookMins} min`, { mins: cookMins })}${targetSuffix}`,
+        hintText: tOpt("cm.whistleHintPressure", "Pressure cooking"),
+        subStatusText: tOpt("cm.whistleSubCounting", "Counting down…")
       };
     }
 
@@ -2992,20 +3142,23 @@
       return {
         phase: "waiting",
         anchored: false,
-        buttonLabel: "First whistle heard",
-        statusText: `Waiting for first whistle${targetSuffix}`,
-        hintText: "Follow your model manual for when timing starts. Whistles are estimates, not a universal pressure signal.",
-        subStatusText: "Waiting for 1st whistle"
+        buttonLabel: tOpt("cm.firstWhistle", "First whistle heard"),
+        statusText: `${tOpt("cm.whistleStatusWait", "Waiting for first whistle")}${targetSuffix}`,
+        hintText: tOpt(
+          "cm.whistleHintWait",
+          "Follow your model manual for when timing starts. Whistles are estimates, not a universal pressure signal."
+        ),
+        subStatusText: tOpt("cm.whistleSubWait", "Waiting for 1st whistle")
       };
     }
 
     return {
       phase: "paused_unanchored",
       anchored: false,
-      buttonLabel: "First whistle heard",
-      statusText: `Paused · tap to start ${cookMins} min from first whistle${targetSuffix}`,
-      hintText: "Timer paused",
-      subStatusText: "Paused"
+      buttonLabel: tOpt("cm.firstWhistle", "First whistle heard"),
+      statusText: `${tOpt("cm.whistleStatusPause", `Paused · tap to start ${cookMins} min from first whistle`, { mins: cookMins })}${targetSuffix}`,
+      hintText: tOpt("cm.paused", "Paused"),
+      subStatusText: tOpt("cm.paused", "Paused")
     };
   }
 
@@ -3045,7 +3198,9 @@
     scheduleStageAlarm(t.endTimeMs, grain, vessel, 1, { allowPrompt: true });
     saveState();
     renderTimer();
-    announce(`First whistle confirmed. Stage 2 cook countdown started.`);
+    announce(
+      tOpt("cm.whistleConfirmed", "First whistle confirmed. Stage 2 cook countdown started.")
+    );
   }
 
   function startTimerLoop() {
@@ -3121,7 +3276,7 @@
         }
       }
     } else {
-      announce("All stages complete.");
+      announce(tOpt("cm.allStagesComplete", "All stages complete."));
     }
   }
 
@@ -3166,7 +3321,7 @@
       stopTimerLoop();
       cancelTimerNotification();
       stopLiveTimerNotification();
-      transitionMessage = `Stage ${t.stageIndex + 1} paused: ${stageLabel}.`;
+      transitionMessage = tOpt("cm.stagePaused", `Stage ${t.stageIndex + 1} paused: ${trVesselStage(vessel, t.stageIndex)}.`, { num: t.stageIndex + 1, stage: trVesselStage(vessel, t.stageIndex) });
     } else {
       const isFresh = t.remainingMs <= 0 || t.remainingMs === t.durationMs;
       if (t.remainingMs <= 0) {
@@ -3182,8 +3337,8 @@
         allowPrompt: true
       });
       transitionMessage = isFresh
-        ? `Stage ${t.stageIndex + 1} started: ${stageLabel}.`
-        : `Stage ${t.stageIndex + 1} resumed: ${stageLabel}.`;
+        ? tOpt("cm.stageStarted", `Stage ${t.stageIndex + 1} started: ${trVesselStage(vessel, t.stageIndex)}.`, { num: t.stageIndex + 1, stage: trVesselStage(vessel, t.stageIndex) })
+        : tOpt("cm.stageResumed", `Stage ${t.stageIndex + 1} resumed: ${trVesselStage(vessel, t.stageIndex)}.`, { num: t.stageIndex + 1, stage: trVesselStage(vessel, t.stageIndex) });
     }
 
     saveState();
@@ -3221,7 +3376,7 @@
 
     saveState();
     renderTimer();
-    announce("Added 1 minute.");
+    announce(tOpt("cm.addedMinute", "Added 1 minute."));
   }
 
   function jumpToStage(index, { silent = false } = {}) {
@@ -3255,7 +3410,7 @@
     syncWakeLock();
     renderTimer();
     if (!silent && vessel && vessel.stageLabels[index]) {
-      announce(`Moved to Stage ${index + 1}: ${vessel.stageLabels[index]}.`);
+      announce(tOpt("cm.stageMoved", `Moved to Stage ${index + 1}: ${trVesselStage(vessel, index)}.`, { num: index + 1, stage: trVesselStage(vessel, index) }));
     }
   }
 
@@ -3283,7 +3438,7 @@
       setupsTimerError = "";
       renderSetupsModal();
     }
-    announce("Timer reset.");
+    announce(tOpt("cm.timerReset", "Timer reset."));
     if (el.cmPrimaryBtn && typeof el.cmPrimaryBtn.focus === "function") {
       el.cmPrimaryBtn.focus();
     }
@@ -3752,12 +3907,12 @@
     if (!check.ok) {
       const badge = document.createElement("span");
       badge.className = "setup-badge setup-badge-unavailable";
-      badge.textContent = "Unavailable";
+      badge.textContent = tOpt("setups.badgeUnavailable", "Unavailable");
       header.appendChild(badge);
     } else if (check.restricted) {
       const badge = document.createElement("span");
       badge.className = "setup-badge setup-badge-safety";
-      badge.textContent = "Safety check";
+      badge.textContent = tOpt("setups.badgeSafety", "Safety check");
       header.appendChild(badge);
     }
 
@@ -3771,8 +3926,10 @@
     } else if (check.restricted) {
       const note = document.createElement("p");
       note.className = "setup-card-note setup-card-note-warn";
-      note.textContent =
-        "Not validated for dried Rajma on this vessel. Restoring keeps Start Cooking disabled and shows Open Pot guidance.";
+      note.textContent = tOpt(
+        "setups.rajmaNote",
+        "Not validated for dried Rajma on this vessel. Restoring keeps Start Cooking disabled and shows Open Pot guidance."
+      );
       card.appendChild(note);
     }
 
@@ -3788,7 +3945,7 @@
       label.className = "field-label field-label-friendly";
       const inputId = `setupRenameInput_${record.id}`;
       label.htmlFor = inputId;
-      label.textContent = `Rename ${record.name}`;
+      label.textContent = tOpt("setups.renameHeading", `Rename ${record.name}`, { name: record.name });
 
       const input = document.createElement("input");
       input.id = inputId;
@@ -3807,7 +3964,7 @@
         feedback.hidden = false;
       } else if (hasDuplicateSetupName(record.name, record.id)) {
         feedback.dataset.severity = "info";
-        feedback.textContent = "Another setup already uses this name.";
+        feedback.textContent = tOpt("setups.duplicateName", "Another setup already uses this name.");
         feedback.hidden = false;
       } else {
         feedback.hidden = true;
@@ -3818,7 +3975,7 @@
         const val = input.value.trim();
         if (val && hasDuplicateSetupName(val, record.id)) {
           feedback.dataset.severity = "info";
-          feedback.textContent = "Another setup already uses this name.";
+          feedback.textContent = tOpt("setups.duplicateName", "Another setup already uses this name.");
           feedback.hidden = false;
         } else {
           feedback.textContent = "";
@@ -3832,7 +3989,7 @@
       const cancelBtn = document.createElement("button");
       cancelBtn.type = "button";
       cancelBtn.className = "btn btn-secondary btn-sm";
-      cancelBtn.textContent = "Cancel";
+      cancelBtn.textContent = tOpt("setups.cancel", "Cancel");
       cancelBtn.addEventListener("click", () => {
         closeSetupsInlineMode({ restoreFocus: true });
       });
@@ -3840,7 +3997,7 @@
       const saveBtn = document.createElement("button");
       saveBtn.type = "submit";
       saveBtn.className = "btn btn-primary btn-sm";
-      saveBtn.textContent = "Save name";
+      saveBtn.textContent = tOpt("setups.saveNameBtn", "Save name");
 
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -3860,7 +4017,11 @@
         setupsInlineError = "";
         lastSetupsInlineTrigger = null;
         renderSetupsModal();
-        announce(`Renamed setup to ${result.setup.name}.`);
+        announce(
+          tOpt("setups.renamedAnnounce", `Renamed setup to ${result.setup.name}.`, {
+            name: result.setup.name
+          })
+        );
         if (el.setupsList && typeof el.setupsList.querySelector === "function") {
           const btn = el.setupsList.querySelector(
             `button[data-setup-action="rename"][data-setup-id="${record.id}"]`
@@ -3876,11 +4037,18 @@
       const confirmBox = document.createElement("div");
       confirmBox.className = "setups-delete-confirm";
       confirmBox.setAttribute("role", "alertdialog");
-      confirmBox.setAttribute("aria-label", `Delete ${record.name}`);
+      confirmBox.setAttribute(
+        "aria-label",
+        tOpt("setups.deleteAria", `Delete ${record.name}`, { name: record.name })
+      );
 
       const msg = document.createElement("p");
       msg.className = "setups-delete-text";
-      msg.textContent = `Delete "${record.name}"? Favorites, notes, and other setups stay saved.`;
+      msg.textContent = tOpt(
+        "setups.deleteConfirm",
+        `Delete “${record.name}”? Favorites, notes, and other setups stay saved.`,
+        { name: record.name }
+      );
 
       const errNote = document.createElement("p");
       errNote.className = "setups-form-feedback";
@@ -3898,7 +4066,7 @@
       const cancelBtn = document.createElement("button");
       cancelBtn.type = "button";
       cancelBtn.className = "btn btn-secondary btn-sm";
-      cancelBtn.textContent = "Cancel";
+      cancelBtn.textContent = tOpt("setups.cancel", "Cancel");
       cancelBtn.dataset.setupDeleteCancel = record.id;
       cancelBtn.addEventListener("click", () => {
         closeSetupsInlineMode({ restoreFocus: true });
@@ -3907,7 +4075,7 @@
       const confirmBtn = document.createElement("button");
       confirmBtn.type = "button";
       confirmBtn.className = "btn btn-danger btn-sm";
-      confirmBtn.textContent = "Delete";
+      confirmBtn.textContent = tOpt("setups.deleteBtn", "Delete");
       confirmBtn.addEventListener("click", async () => {
         confirmBtn.disabled = true;
         const prevIdx = state.savedSetups.findIndex((s) => s.id === record.id);
@@ -3925,7 +4093,11 @@
         setupsInlineError = "";
         lastSetupsInlineTrigger = null;
         renderSetupsModal();
-        announce(`Deleted setup ${result.setup.name}.`);
+        announce(
+          tOpt("setups.deletedAnnounce", `Deleted setup ${result.setup.name}.`, {
+            name: result.setup.name
+          })
+        );
         if (state.savedSetups.length > 0 && el.setupsList && typeof el.setupsList.querySelectorAll === "function") {
           const cards = Array.from(el.setupsList.querySelectorAll('button[data-setup-action="delete"]'));
           if (cards.length > 0) {
@@ -3949,11 +4121,17 @@
       const restoreBtn = document.createElement("button");
       restoreBtn.type = "button";
       restoreBtn.className = "btn btn-primary btn-sm setup-action-restore";
-      restoreBtn.textContent = "Restore";
+      restoreBtn.textContent = tOpt("setups.restoreBtn", "Restore");
       restoreBtn.dataset.setupAction = "restore";
       restoreBtn.dataset.setupId = record.id;
       restoreBtn.disabled = !setupsLoaded || !check.ok || timerBlocked;
-      restoreBtn.setAttribute("aria-label", `Restore ${record.name}: ${metaText}`);
+      restoreBtn.setAttribute(
+        "aria-label",
+        tOpt("setups.restoreAria", `Restore ${record.name}: ${metaText}`, {
+          name: record.name,
+          meta: metaText
+        })
+      );
       restoreBtn.addEventListener("click", () => {
         restoreSavedSetup(record.id);
       });
@@ -3961,11 +4139,14 @@
       const renameBtn = document.createElement("button");
       renameBtn.type = "button";
       renameBtn.className = "btn btn-secondary btn-sm setup-action-btn";
-      renameBtn.textContent = "Rename";
+      renameBtn.textContent = tOpt("setups.renameBtn", "Rename");
       renameBtn.dataset.setupAction = "rename";
       renameBtn.dataset.setupId = record.id;
       renameBtn.disabled = !setupsLoaded || setupsReadOnly;
-      renameBtn.setAttribute("aria-label", `Rename ${record.name}`);
+      renameBtn.setAttribute(
+        "aria-label",
+        tOpt("setups.renameAria", `Rename ${record.name}`, { name: record.name })
+      );
       renameBtn.addEventListener("click", () => {
         lastSetupsInlineTrigger = renameBtn;
         setupsInlineError = "";
@@ -3985,11 +4166,14 @@
       const deleteBtn = document.createElement("button");
       deleteBtn.type = "button";
       deleteBtn.className = "btn btn-ghost btn-sm setup-action-delete";
-      deleteBtn.textContent = "Delete";
+      deleteBtn.textContent = tOpt("setups.deleteBtn", "Delete");
       deleteBtn.dataset.setupAction = "delete";
       deleteBtn.dataset.setupId = record.id;
       deleteBtn.disabled = !setupsLoaded || setupsReadOnly;
-      deleteBtn.setAttribute("aria-label", `Delete ${record.name}`);
+      deleteBtn.setAttribute(
+        "aria-label",
+        tOpt("setups.deleteAria", `Delete ${record.name}`, { name: record.name })
+      );
       deleteBtn.addEventListener("click", () => {
         lastSetupsInlineTrigger = deleteBtn;
         setupsInlineError = "";
@@ -4043,7 +4227,7 @@
     if (el.setupsStorageNotice) {
       if (!setupsLoaded) {
         el.setupsStorageNotice.hidden = false;
-        el.setupsStorageNotice.textContent = "Loading saved setups…";
+        el.setupsStorageNotice.textContent = tOpt("setups.loading", "Loading saved setups…");
       } else if (setupsStorageError) {
         el.setupsStorageNotice.hidden = false;
         el.setupsStorageNotice.textContent = setupsStorageError;
@@ -4059,22 +4243,33 @@
         const timerVessel = getVesselMeta(state.timer.vessel || state.vessel);
         const label =
           timerGrain && timerVessel
-            ? `${timerGrain.name} (${timerVessel.label})`
-            : "your active cooking session";
+            ? `${trGrainName(timerGrain)} (${trVesselLabel(timerVessel)})`
+            : tOpt("setups.activeSessionFallback", "your active cooking session");
         el.setupsTimerNotice.hidden = false;
         el.setupsTimerNotice.dataset.sessionState = sessionState;
         if (isCompletedDismissed) {
-          el.setupsTimerNoticeText.textContent =
-            "Cooking session completed. Finish this session to restore a saved setup.";
+          el.setupsTimerNoticeText.textContent = tOpt(
+            "setups.timerCompleted",
+            "Cooking session completed. Finish this session to restore a saved setup."
+          );
         } else if (sessionState === "alarm_ringing") {
-          el.setupsTimerNoticeText.textContent =
-            `Alarm ringing for ${label}. Dismiss it and finish or reset the session before restoring a setup.`;
+          el.setupsTimerNoticeText.textContent = tOpt(
+            "setups.timerRinging",
+            `Alarm ringing for ${label}. Dismiss it and finish or reset the session before restoring a setup.`,
+            { label }
+          );
         } else if (sessionState === "stage_skipped") {
-          el.setupsTimerNoticeText.textContent =
-            `Cooking session in progress for ${label} (stage skipped). Finish or reset it before restoring a setup. Saving below captures the current calculator selection.`;
+          el.setupsTimerNoticeText.textContent = tOpt(
+            "setups.timerSkipped",
+            `Cooking session in progress for ${label} (stage skipped). Finish or reset it before restoring a setup. Saving below captures the current calculator selection.`,
+            { label }
+          );
         } else {
-          el.setupsTimerNoticeText.textContent =
-            `Timer session engaged for ${label}. Finish or reset it before restoring a setup. Saving below captures the current calculator selection.`;
+          el.setupsTimerNoticeText.textContent = tOpt(
+            "setups.timerActive",
+            `Timer session engaged for ${label}. Finish or reset it before restoring a setup. Saving below captures the current calculator selection.`,
+            { label }
+          );
         }
       } else {
         el.setupsTimerNotice.hidden = true;
@@ -4108,8 +4303,10 @@
     if (el.setupsCurrentSafetyNote) {
       if (currentRestricted) {
         el.setupsCurrentSafetyNote.hidden = false;
-        el.setupsCurrentSafetyNote.textContent =
-          "Not validated for dried Rajma on this vessel. Saving preserves this reference with Open Pot safety warnings active.";
+        el.setupsCurrentSafetyNote.textContent = tOpt(
+          "setups.rajmaSaveNote",
+          "Not validated for dried Rajma on this vessel. Saving preserves this reference with Open Pot safety warnings active."
+        );
       } else {
         el.setupsCurrentSafetyNote.hidden = true;
         el.setupsCurrentSafetyNote.textContent = "";
@@ -4132,7 +4329,10 @@
       } else if (el.setupNameInput && hasDuplicateSetupName(el.setupNameInput.value)) {
         el.setupSaveFeedback.hidden = false;
         el.setupSaveFeedback.dataset.severity = "info";
-        el.setupSaveFeedback.textContent = "Another setup already uses this name.";
+        el.setupSaveFeedback.textContent = tOpt(
+          "setups.duplicateName",
+          "Another setup already uses this name."
+        );
       } else {
         el.setupSaveFeedback.hidden = true;
         el.setupSaveFeedback.textContent = "";
@@ -4142,8 +4342,11 @@
       if (atLimit && !setupsReadOnly) {
         el.setupsLimitNote.hidden = false;
         el.setupsLimitNote.dataset.severity = "info";
-        el.setupsLimitNote.textContent =
-          `Saved setup limit reached (${MAX_SAVED_SETUPS}). Delete an existing setup to save a new one.`;
+        el.setupsLimitNote.textContent = tOpt(
+          "setups.limitNote",
+          `Saved setup limit reached (${MAX_SAVED_SETUPS}). Delete an existing setup to save a new one.`,
+          { max: MAX_SAVED_SETUPS }
+        );
       } else {
         el.setupsLimitNote.hidden = true;
         el.setupsLimitNote.textContent = "";
@@ -4271,118 +4474,192 @@
     return p;
   }
 
-  function openInfoModal(topic, triggerEl = null) {
-    if (!el.infoModal || !el.infoModalTitle || !el.infoModalBody) return;
+  function parseBoldSegments(text) {
+    const segments = [];
+    const str = String(text || "");
+    const re = /\[\[([^\]]+)\]\]/g;
+    let lastIndex = 0;
+    let match;
+    while ((match = re.exec(str)) !== null) {
+      if (match.index > lastIndex) {
+        segments.push(str.slice(lastIndex, match.index));
+      }
+      segments.push({ strong: match[1] });
+      lastIndex = re.lastIndex;
+    }
+    if (lastIndex < str.length) {
+      segments.push(str.slice(lastIndex));
+    }
+    return segments;
+  }
+
+  function formatLocalizedCupTbsp(ml) {
+    const raw = formatCupTbspEquivalent(ml);
+    if (!raw) return "";
+    const unit = tOpt("info.cupSize.tbspUnit", "tbsp");
+    return unit === "tbsp" ? raw : raw.replace(/tbsp/g, unit);
+  }
+
+  function renderInfoModalContent(topic) {
+    if (!el.infoModalTitle || !el.infoModalBody) return false;
     const grain = getGrainById(state.grainId);
     const vesselMeta = getVesselMeta(state.vessel);
     const vesselData = grain && vesselMeta ? grain.vessels[state.vessel] : null;
 
-    let title = "Info";
+    let title = tOpt("info.fallbackTitle", "Info");
     el.infoModalBody.innerHTML = "";
 
     if (topic === "cup-size") {
-      title = "Size of your cup";
-      const tbsp240 = formatCupTbspEquivalent(240) || "16 tbsp";
-      const tbsp200 = formatCupTbspEquivalent(200) || "≈ 13⅓ tbsp";
-      const tbsp180 = formatCupTbspEquivalent(180) || "12 tbsp";
+      title = tOpt("info.cupSize.title", "Size of your cup");
+      const tbsp240 = formatLocalizedCupTbsp(240) || `16 ${tOpt("info.cupSize.tbspUnit", "tbsp")}`;
+      const tbsp200 = formatLocalizedCupTbsp(200) || `≈ 13⅓ ${tOpt("info.cupSize.tbspUnit", "tbsp")}`;
+      const tbsp180 = formatLocalizedCupTbsp(180) || `12 ${tOpt("info.cupSize.tbspUnit", "tbsp")}`;
       el.infoModalBody.append(
-        createInfoParagraph([
-          { strong: "How many cups?" },
-          " is the number of scoops you measure. ",
-          { strong: "Size of your cup" },
-          " is how big your scoop is — pick the one closest to your kitchen cup so ml and grams match."
-        ]),
+        createInfoParagraph(
+          parseBoldSegments(
+            tOpt(
+              "info.cupSize.intro",
+              "[[How many cups?]] is the number of scoops you measure. [[Size of your cup]] is how big your scoop is — pick the one closest to your kitchen cup so ml and grams match."
+            )
+          )
+        ),
         createInfoList([
           {
             label: `240 ml (${tbsp240})`,
-            detail: "US / baking measuring cup."
+            detail: tOpt("info.cupSize.bullet240", "US / baking measuring cup.")
           },
           {
             label: `200 ml (${tbsp200})`,
-            detail: "Indian / tea cup or everyday steel tumbler."
+            detail: tOpt("info.cupSize.bullet200", "Indian / tea cup or everyday steel tumbler.")
           },
           {
-            label: `180 ml Gō (${tbsp180})`,
-            detail: "Japanese / Asian rice cooker cup."
+            label: `180 ml ${tOpt("cup.go_180.sublabel", "Gō")} (${tbsp180})`,
+            detail: tOpt("info.cupSize.bullet180", "Japanese / Asian rice cooker cup.")
           }
         ]),
         createInfoNote(
-          "1 tbsp = 15 ml (standard measuring spoon, not a dinner spoon). Mixed cup + tbsp amounts are rounded to the nearest whole tbsp."
+          tOpt(
+            "info.cupSize.note",
+            "1 tbsp = 15 ml (standard measuring spoon, not a dinner spoon). Mixed cup + tbsp amounts are rounded to the nearest whole tbsp."
+          )
         )
       );
     } else if (topic === "ratio") {
-      title = "What does the ratio mean?";
+      title = tOpt("info.ratio.title", "What does the ratio mean?");
       if (grain && vesselMeta && vesselData) {
         const ratioStr = formatNumber(vesselData.waterRatio);
-        const waterWord = vesselData.waterRatio === 1 ? "cup" : "cups";
-        const article = /^[aeiou]/i.test(vesselMeta.label) ? "an" : "a";
+        const waterWord =
+          vesselData.waterRatio === 1
+            ? tOpt("setup.cupSingular", "cup")
+            : tOpt("setup.cupPlural", "cups");
+        const grainName = trGrainName(grain);
+        const vesselLabel = trVesselLabel(vesselMeta);
+        const vesselForEn =
+          currentLocale === "en"
+            ? `${/^[aeiou]/i.test(vesselLabel) ? "an" : "a"} ${vesselLabel}`
+            : vesselLabel;
         el.infoModalBody.append(
+          createInfoParagraph(
+            parseBoldSegments(
+              tOpt(
+                "info.ratio.body",
+                `For ${grainName} in ${vesselForEn}, [[1 : ${ratioStr}]] means [[1 cup dry grain]] needs [[${ratioStr} ${waterWord} water]].`,
+                { grain: grainName, vessel: vesselForEn, ratio: ratioStr, unit: waterWord }
+              )
+            )
+          ),
           createInfoParagraph([
-            `For ${grain.name} in ${article} ${vesselMeta.label}, `,
-            { strong: `1 : ${ratioStr}` },
-            ` means `,
-            { strong: "1 cup dry grain" },
-            ` needs `,
-            { strong: `${ratioStr} ${waterWord} water` },
-            "."
-          ]),
-          createInfoParagraph([
-            "Switching cooking methods above automatically updates this ratio for you."
+            tOpt(
+              "info.ratio.switchHint",
+              "Switching cooking methods above automatically updates this ratio for you."
+            )
           ])
         );
       } else {
         el.infoModalBody.append(
-          createInfoParagraph([
-            "A ratio like ",
-            { strong: "1 : 2" },
-            " means 1 cup dry grain needs 2 cups water."
-          ])
+          createInfoParagraph(
+            parseBoldSegments(
+              tOpt(
+                "info.ratio.generic",
+                "A ratio like [[1 : 2]] means 1 cup dry grain needs 2 cups water."
+              )
+            )
+          )
         );
       }
     } else if (topic === "soak") {
-      title = "Why soak before cooking?";
+      title = tOpt("info.soak.title", "Why soak before cooking?");
       el.infoModalBody.append(
         createInfoParagraph([
-          "Soaking softens the outer husk, helps grains absorb water evenly so they don't split, speeds up cooking, and makes lentils and beans easier to digest."
+          tOpt(
+            "info.soak.intro",
+            "Soaking softens the outer husk, helps grains absorb water evenly so they don’t split, speeds up cooking, and makes lentils and beans easier to digest."
+          )
         ])
       );
       if (grain) {
+        const grainName = trGrainName(grain);
         const soakStr = formatShortMinutes(grain.soakMinutes);
+        const soakNote = trGrainSoakNote(grain);
         if (grain.soakOptional) {
           el.infoModalBody.append(
             createInfoParagraph([
-              { strong: `${grain.name} (${soakStr}, optional): ` },
-              grain.soakNote
+              {
+                strong: tOpt("info.soak.labelOptional", `${grainName} (${soakStr}, optional): `, {
+                  grain: grainName,
+                  duration: soakStr
+                })
+              },
+              soakNote
             ]),
             createInfoNote(
-              "Soaking is optional here — a quick rinse is enough to jump straight to cooking. You can skip Stage 1 in one tap."
+              tOpt(
+                "info.soak.optionalNote",
+                "Soaking is optional here — a quick rinse is enough to jump straight to cooking. You can skip Stage 1 in one tap."
+              )
             )
           );
         } else {
           el.infoModalBody.append(
             createInfoParagraph([
-              { strong: `${grain.name} (${soakStr}): ` },
-              grain.soakNote
+              {
+                strong: tOpt("info.soak.label", `${grainName} (${soakStr}): `, {
+                  grain: grainName,
+                  duration: soakStr
+                })
+              },
+              soakNote
             ])
           );
           if (grain.id === RAJMA_ID && grain.safetyNote) {
-            el.infoModalBody.append(createInfoNote(grain.safetyNote));
+            el.infoModalBody.append(createInfoNote(trGrainSafetyNote(grain)));
           } else if (grain.soakMinutes >= 120) {
             el.infoModalBody.append(
               createInfoParagraph([
-                "Long overnight soaks are strongly recommended for whole legumes to turn creamy and tender. In a rush? Use hot water to shorten soaking slightly and add a couple of extra minutes or whistles."
+                tOpt(
+                  "info.soak.longNote",
+                  "Long overnight soaks are strongly recommended for whole legumes to turn creamy and tender. In a rush? Use hot water to shorten soaking slightly and add a couple of extra minutes or whistles."
+                )
               ])
             );
           }
         }
       }
     } else {
-      return;
+      return false;
     }
 
+    el.infoModalTitle.textContent = title;
+    return true;
+  }
+
+  function openInfoModal(topic, triggerEl = null) {
+    if (!el.infoModal || !el.infoModalTitle || !el.infoModalBody) return;
+    if (!renderInfoModalContent(topic)) return;
+
+    activeInfoTopic = topic;
     lastInfoTrigger = triggerEl || document.activeElement;
     triggerHaptic("light");
-    el.infoModalTitle.textContent = title;
     el.infoModal.hidden = false;
     pushDialogLayer("infoModal");
     if (el.closeInfoModalBtn) {
@@ -4392,6 +4669,7 @@
 
   function closeInfoModal({ fromPopstate = false, restoreFocus = true } = {}) {
     if (!el.infoModal || el.infoModal.hidden) return;
+    activeInfoTopic = null;
     el.infoModal.hidden = true;
     popDialogLayer("infoModal", { fromPopstate });
     if (restoreFocus) {
@@ -4432,7 +4710,9 @@
       );
       el.openCookingModeLabel.textContent = engaged
         ? timerMismatch
-          ? `${tOpt("dock.open", "Open")} ${trGrainName(timerGrain)}`
+          ? tOpt("setup.openActiveGrain", `Open ${trGrainName(timerGrain)}`, {
+              grain: trGrainName(timerGrain)
+            })
           : tOpt("setup.openCookingMode", "Open Cooking Mode")
         : blockedRajma
           ? tOpt("setup.useOpenPot", "Not validated — use Open Pot")
@@ -4923,7 +5203,7 @@
     starBtn.dataset.role = "grain-fav";
     starBtn.dataset.grainId = grain.id;
     starBtn.dataset.section = section;
-    syncFavoriteStarButton(starBtn, grain.name, starred);
+    syncFavoriteStarButton(starBtn, trGrainName(grain), starred);
     starBtn.appendChild(createStarSvg(16));
     starBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -4967,8 +5247,10 @@
       el.grainList.hidden = true;
       el.emptyState.hidden = false;
       if (state.favoritesOnly && !state.searchQuery.trim()) {
-        el.emptyStateMessage.textContent =
-          "No favorite varieties match this filter yet. Tap the star on any variety to pin it here.";
+        el.emptyStateMessage.textContent = tOpt(
+          "picker.emptyFavorites",
+          "No favorite varieties match this filter yet. Tap the star on any variety to pin it here."
+        );
       } else {
         el.emptyStateMessage.textContent = tOpt(
           "picker.empty",
@@ -4997,14 +5279,24 @@
           el.grainList.removeAttribute("role");
         }
         el.grainList.appendChild(
-          createGrainGroupSection("pickerRecentHeading", "Recent", recentList, "recent")
+          createGrainGroupSection(
+            "pickerRecentHeading",
+            tOpt("picker.recent", "Recent"),
+            recentList,
+            "recent"
+          )
         );
         const divider = document.createElement("div");
         divider.className = "picker-group-divider";
         divider.setAttribute("aria-hidden", "true");
         el.grainList.appendChild(divider);
         el.grainList.appendChild(
-          createGrainGroupSection("pickerAllHeading", "All varieties", filtered, "all")
+          createGrainGroupSection(
+            "pickerAllHeading",
+            tOpt("picker.allVarieties", "All varieties"),
+            filtered,
+            "all"
+          )
         );
         return;
       }
@@ -5626,7 +5918,15 @@
       ? trGrainWhistles(grain, state.vessel, vesselData.whistles)
       : null;
     el.vesselTipText.textContent = localizedWhistles
-      ? `${localizedWhistles}${isPressureVessel(state.vessel) ? " (estimate)" : ""}. ${localizedTip}`
+      ? isPressureVessel(state.vessel)
+        ? tOpt("notes.tipWithWhistlesPressure", `${localizedWhistles} (estimate). ${localizedTip}`, {
+            whistles: localizedWhistles,
+            tip: localizedTip
+          })
+        : tOpt("notes.tipWithWhistles", `${localizedWhistles}. ${localizedTip}`, {
+            whistles: localizedWhistles,
+            tip: localizedTip
+          })
       : localizedTip;
     el.textureNoteText.textContent = trGrainTextureNote(grain);
 
@@ -5738,8 +6038,13 @@
     renderWakeLockButton();
     if (el.cmMuteBtn) {
       el.cmMuteBtn.setAttribute("aria-pressed", String(state.muted));
-      el.cmMuteBtn.setAttribute("aria-label", state.muted ? "Turn alarm on" : "Turn alarm off");
-      el.cmMuteBtn.title = state.muted ? "Alarm off — tap to turn on" : "Alarm on — tap to mute";
+      el.cmMuteBtn.setAttribute(
+        "aria-label",
+        state.muted ? tOpt("cm.turnAlarmOn", "Turn alarm on") : tOpt("cm.turnAlarmOff", "Turn alarm off")
+      );
+      el.cmMuteBtn.title = state.muted
+        ? tOpt("cm.alarmOffTitle", "Alarm off — tap to turn on")
+        : tOpt("cm.alarmOnTitle", "Alarm on — tap to mute");
     }
     if (el.cmMuteLabel) {
       el.cmMuteLabel.textContent = state.muted
@@ -5759,27 +6064,54 @@
     if (el.timerLockNotice) {
       if (mismatch && sessionState !== "idle") {
         const selectedVessel = getVesselMeta(state.vessel);
+        const activeGrainName = trGrainName(timerGrain);
+        const activeVesselName = trVesselLabel(timerVessel);
+        const calcGrainName = trGrainName(selectedGrain);
+        const calcVesselName = trVesselLabel(selectedVessel);
         const targetLabel =
-          timerGrain.id === selectedGrain.id ? selectedVessel.label : selectedGrain.name;
+          timerGrain.id === selectedGrain.id ? calcVesselName : calcGrainName;
         el.timerLockNotice.hidden = false;
         if (sessionState === "completed_dismissed") {
           if (el.timerLockText) {
-            el.timerLockText.textContent = `Completed timer: ${timerGrain.name} (${timerVessel.label}). Calculator: ${selectedGrain.name} (${selectedVessel.label}).`;
+            el.timerLockText.textContent = tOpt(
+              "cm.mismatchCompleted",
+              `Completed timer: ${activeGrainName} (${activeVesselName}). Calculator: ${calcGrainName} (${calcVesselName}).`,
+              {
+                activeGrain: activeGrainName,
+                activeVessel: activeVesselName,
+                calcGrain: calcGrainName,
+                calcVessel: calcVesselName
+              }
+            );
           }
           if (el.syncTimerBtn) {
             el.syncTimerBtn.hidden = false;
             el.syncTimerBtn.disabled = false;
-            el.syncTimerBtn.textContent = `Finish & Load ${targetLabel}`;
+            el.syncTimerBtn.textContent = tOpt(
+              "cm.finishAndLoad",
+              `Finish & Load ${targetLabel}`,
+              { target: targetLabel }
+            );
           }
         } else {
           const statusWord =
             sessionState === "alarm_ringing"
-              ? "alarm ringing"
+              ? tOpt("cm.statusAlarmRinging", "alarm ringing")
               : sessionState === "running"
-                ? "running"
-                : "in progress";
+                ? tOpt("cm.statusRunning", "running")
+                : tOpt("cm.statusInProgress", "in progress");
           if (el.timerLockText) {
-            el.timerLockText.textContent = `Active timer (${statusWord}): ${timerGrain.name} (${timerVessel.label}). Calculator: ${selectedGrain.name} (${selectedVessel.label}). Finish or reset this session before switching.`;
+            el.timerLockText.textContent = tOpt(
+              "cm.mismatchActive",
+              `Active timer (${statusWord}): ${activeGrainName} (${activeVesselName}). Calculator: ${calcGrainName} (${calcVesselName}). Finish or reset this session before switching.`,
+              {
+                status: statusWord,
+                activeGrain: activeGrainName,
+                activeVessel: activeVesselName,
+                calcGrain: calcGrainName,
+                calcVessel: calcVesselName
+              }
+            );
           }
           if (el.syncTimerBtn) {
             el.syncTimerBtn.hidden = true;
@@ -5828,7 +6160,9 @@
     const actionStageLabel =
       t.stageIndex === 0 && timerGrain.soakOptional ? "Optional Soak" : currentLabel;
     const skipLabel =
-      t.stageIndex === 0 && timerGrain.soakOptional ? "Skip optional soak" : "Skip Stage";
+      t.stageIndex === 0 && timerGrain.soakOptional
+        ? tOpt("cm.skipOptionalSoak", "Skip optional soak")
+        : tOpt("cm.skip", "Skip Stage");
     const whistleCue = getWhistleCueState(t, timerGrain, timerVesselId);
 
     if (el.cmWhistleControlBox && el.cmWhistleStatusText && el.cmFirstWhistleBtn) {
@@ -5854,7 +6188,9 @@
     let hintHighlight = false;
 
     if (t.allDone) {
-      primaryLabel = t.alarmRinging ? tOpt("cm.dismissAlarm", "Dismiss Alarm") : "Finish Cooking";
+      primaryLabel = t.alarmRinging
+        ? tOpt("cm.dismissAlarm", "Dismiss Alarm")
+        : tOpt("cm.finishCooking", "Finish Cooking");
       primaryReadyNext = true;
       skipDisabled = true;
       hintText = completionCopy.hintText;
@@ -5879,9 +6215,27 @@
         t.stageIndex === 0 && timerGrain.soakOptional
           ? tOpt("cm.stageOptSoak", "Optional Soak")
           : trVesselStage(timerVessel, t.stageIndex) || actionStageLabel;
-      primaryLabel = isFresh
-        ? tOpt("cm.startStage", `Start ${localizedActionStage}`, { stage: localizedActionStage })
-        : tOpt("cm.resumeStage", `Resume ${localizedActionStage}`, { stage: localizedActionStage });
+      if (isFresh) {
+        primaryLabel = tOpt("cm.startStage", `Start ${localizedActionStage}`, {
+          stage: localizedActionStage
+        });
+      } else {
+        const resumeKey =
+          t.stageIndex === 0
+            ? timerGrain.soakOptional
+              ? "cm.resumeOptSoak"
+              : "cm.resumeSoak"
+            : t.stageIndex === 1
+              ? "cm.resumeCook"
+              : isPressureVessel(timerVesselId)
+                ? "cm.resumeRelease"
+                : "cm.resumeRest";
+        primaryLabel = tOpt(
+          resumeKey,
+          tOpt("cm.resumeStage", `Resume ${localizedActionStage}`, { stage: localizedActionStage }),
+          { stage: localizedActionStage }
+        );
+      }
       hintText = whistleCue
         ? whistleCue.hintText
         : t.stageIndex === 0 && timerGrain.soakOptional
@@ -5902,17 +6256,17 @@
     }
     if (el.cmSkipBtn) {
       el.cmSkipBtn.disabled = skipDisabled;
-      el.cmSkipBtn.textContent = tOpt("cm.skip", skipLabel);
+      el.cmSkipBtn.textContent = skipLabel;
     }
     if (el.cmResetBtn) {
       const isCompletedDismissed = Boolean(t.allDone && !t.alarmRinging);
       el.cmResetBtn.textContent = isCompletedDismissed
-        ? "Start Over"
+        ? tOpt("cm.startOver", "Start Over")
         : tOpt("cm.reset", "Reset");
       el.cmResetBtn.setAttribute(
         "aria-label",
         isCompletedDismissed
-          ? "Start over from Stage 1"
+          ? tOpt("cm.startOverAria", "Start over from Stage 1")
           : tOpt("cm.resetAria", "Reset timer and start over")
       );
     }
@@ -6164,63 +6518,108 @@
     const vesselData = grain.vessels[state.vessel];
     const cupStandard = getCupStandard(state.cupStandardId);
 
+    const grainName = trGrainName(grain);
+    const vesselFull = trVesselFullLabel(vesselMeta);
+    const cupFull = trCupFullLabel(cupStandard);
     const waterCups = state.cups * vesselData.waterRatio;
     const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
     const grainGrams = Math.round(
       state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
     );
-    const cookStageText = vesselData.whistles
-      ? `${vesselMeta.stageLabels[1]} ${formatCookEstimate(vesselData.cookMinutes)} (estimate: ${vesselData.whistles})`
-      : `${vesselMeta.stageLabels[1]} ${formatCookEstimate(vesselData.cookMinutes)}`;
+    const localizedWhistles = vesselData.whistles
+      ? trGrainWhistles(grain, state.vessel, vesselData.whistles)
+      : "";
+    const cookStageText = localizedWhistles
+      ? `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(vesselData.cookMinutes)}${tOpt("copy.whistleEst", ` (estimate: ${localizedWhistles})`, { whistles: localizedWhistles })}`
+      : `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(vesselData.cookMinutes)}`;
 
     const soakStageText = grain.soakOptional
-      ? `${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)} (optional)`
-      : `${vesselMeta.stageLabels[0]} ${formatShortMinutes(grain.soakMinutes)}`;
+      ? `${trVesselStage(vesselMeta, 0)} ${formatShortMinutes(grain.soakMinutes)} (${tOpt("setup.optional", "optional")})`
+      : `${trVesselStage(vesselMeta, 0)} ${formatShortMinutes(grain.soakMinutes)}`;
+    const releaseStageText = `${trVesselStage(vesselMeta, 2)} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`;
 
     const dryGrainDisplay = formatDryGrainCups(state.cups);
-    const cupSizeLabel = formatCupStandardLabel(cupStandard);
+    const dryUnit =
+      dryGrainDisplay.unit === "cup"
+        ? tOpt("setup.cupSingular", "cup")
+        : tOpt("setup.cupPlural", "cups");
+    const dryQtyText = `${dryGrainDisplay.value} ${dryUnit}`;
+    const cupSizeLabel = tOpt("setup.cupNote", formatCupStandardLabel(cupStandard), {
+      ml: cupStandard.ml
+    });
+    const waterUnit =
+      waterDisplay.heroUnit === "cup"
+        ? tOpt("setup.cupSingular", "cup")
+        : waterDisplay.heroUnit === "cups"
+          ? tOpt("setup.cupPlural", "cups")
+          : waterDisplay.heroUnit;
+    const waterCopyText =
+      currentLocale === "en"
+        ? waterDisplay.copyText
+        : `${waterDisplay.heroValue} ${waterUnit} (${waterDisplay.secondaryText})`;
+    const grainSafety = trGrainSafetyNote(grain);
+    const vesselSafety = trVesselSafetyNote(vesselMeta);
+    const soakNote = trGrainSoakNote(grain);
 
     let lines;
     if (isUnvalidatedRajmaPreset(grain, state.vessel)) {
       lines = [
-        `GrainCue — ${grain.name}`,
-        `Method: ${vesselMeta.fullLabel} (NOT validated for dried kidney beans)`,
-        "Do not use this preset timer for dried Rajma.",
-        `Open Pot guidance: ${grain.safetyNote || ""}`.trim()
+        tOpt("copy.title", `GrainCue — ${grainName}`, { grain: grainName }),
+        tOpt("copy.methodUnvalidated", `Method: ${vesselFull} (NOT validated for dried kidney beans)`, { vessel: vesselFull }),
+        tOpt("copy.rajmaDoNotUse", "Do not use this preset timer for dried Rajma."),
+        tOpt("copy.openPotGuidance", `Open Pot guidance: ${grainSafety}`, { note: grainSafety }).trim()
       ];
     } else {
       lines = [
-        `GrainCue — ${grain.name}`,
-        `Method: ${vesselMeta.fullLabel}`,
-        `Cup size: ${cupStandard.fullLabel}`,
-        `Dry grain: ${dryGrainDisplay.text} (≈ ${grainGrams.toLocaleString("en-US")} g · ${cupSizeLabel})`,
-        `Water: ${waterDisplay.copyText} · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`,
-        `Stages: ${soakStageText} → ${cookStageText} → ${vesselMeta.stageLabels[2]} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`
+        tOpt("copy.title", `GrainCue — ${grainName}`, { grain: grainName }),
+        tOpt("copy.method", `Method: ${vesselFull}`, { vessel: vesselFull }),
+        tOpt("copy.cupSize", `Cup size: ${cupFull}`, { cup: cupFull }),
+        tOpt("copy.dryGrain", `Dry grain: ${dryQtyText} (≈ ${grainGrams.toLocaleString("en-US")} g · ${cupSizeLabel})`, {
+          qty: dryQtyText,
+          grams: grainGrams.toLocaleString("en-US"),
+          cup: cupSizeLabel
+        }),
+        tOpt("copy.water", `Water: ${waterCopyText} · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`, {
+          water: waterCopyText,
+          ratio: formatNumber(vesselData.waterRatio)
+        }),
+        tOpt("copy.stages", `Stages: ${soakStageText} → ${cookStageText} → ${releaseStageText}`, {
+          soak: soakStageText,
+          cook: cookStageText,
+          release: releaseStageText
+        })
       ];
 
-      if (grain.soakNote) {
-        lines.push(`Soak tip: ${grain.soakNote}`);
+      if (soakNote) {
+        lines.push(tOpt("copy.soakTip", `Soak tip: ${soakNote}`, { note: soakNote }));
       }
-      if (grain.safetyNote) {
-        lines.push(`Safety: ${grain.safetyNote}`);
+      if (grainSafety) {
+        lines.push(tOpt("copy.safety", `Safety: ${grainSafety}`, { note: grainSafety }));
       }
-      if (isPressureVessel(state.vessel) && vesselMeta.safetyNote) {
-        lines.push(`Reminder: ${vesselMeta.safetyNote}`);
-      } else if (state.vessel === "rice_cooker" && vesselMeta.safetyNote) {
-        lines.push(`Note: ${vesselMeta.safetyNote}`);
+      if (isPressureVessel(state.vessel) && vesselSafety) {
+        lines.push(tOpt("copy.reminder", `Reminder: ${vesselSafety}`, { note: vesselSafety }));
+      } else if (state.vessel === "rice_cooker" && vesselSafety) {
+        lines.push(tOpt("copy.note", `Note: ${vesselSafety}`, { note: vesselSafety }));
       }
     }
 
     const personalNote = (state.notes[grain.id] || "").trim();
     if (personalNote) {
-      lines.push(`My cooking tweak: ${personalNote}`);
+      lines.push(tOpt("copy.myTweak", `My cooking tweak: ${personalNote}`, { note: personalNote }));
     }
 
     triggerHaptic("light");
     copyTextToClipboard(lines.join("\n")).then((ok) => {
       window.clearTimeout(copyFeedbackTimeoutId);
       el.copyRatioBtn.dataset.copied = ok ? "true" : "false";
-      el.copyRatioLabel.textContent = ok ? tOpt("setup.copied", "Copied!") : "Failed";
+      el.copyRatioLabel.textContent = ok
+        ? tOpt("setup.copied", "Copied!")
+        : tOpt("copy.failed", "Failed");
+      announce(
+        ok
+          ? tOpt("copy.copiedAnnounce", "Recipe summary copied.")
+          : tOpt("copy.failedAnnounce", "Could not copy recipe summary.")
+      );
       copyFeedbackTimeoutId = window.setTimeout(() => {
         delete el.copyRatioBtn.dataset.copied;
         el.copyRatioLabel.textContent = tOpt("setup.copy", "Copy");
@@ -6348,7 +6747,7 @@
         lastSetupsInlineTrigger = null;
         if (el.setupNameInput) el.setupNameInput.value = "";
         renderSetupsModal();
-        announce(`Saved setup ${result.setup.name}.`);
+        announce(tOpt("setups.savedAnnounce", `Saved setup ${result.setup.name}.`, { name: result.setup.name }));
         restoreTriggerFocus(
           el.setupsShowSaveBtn && !el.setupsShowSaveBtn.disabled
             ? el.setupsShowSaveBtn
@@ -6535,7 +6934,7 @@
       }, 1200);
       window.clearTimeout(noteAnnounceTimeoutId);
       noteAnnounceTimeoutId = window.setTimeout(() => {
-        announce(hasContent ? "Cooking note saved." : "Cooking note cleared.");
+        announce(hasContent ? tOpt("notes.savedAnnounce", "Cooking note saved.") : tOpt("notes.clearedAnnounce", "Cooking note cleared."));
       }, 600);
     });
 
@@ -6605,7 +7004,7 @@
         triggerHaptic("light");
         if (getTimerSessionState() !== "completed_dismissed") {
           renderTimer();
-          announce("Finish or reset the current timer session before switching.");
+          announce(tOpt("setups.timerBlockedAnnounce", "Finish or reset the current timer session before switching."));
           return;
         }
         finishCookingFromOverlay({ closeOverlay: false });

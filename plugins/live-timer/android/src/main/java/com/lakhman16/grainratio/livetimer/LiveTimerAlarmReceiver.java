@@ -268,11 +268,15 @@ public class LiveTimerAlarmReceiver extends BroadcastReceiver {
                 builder.addAction(0, primaryLabel, startNextIntent);
             }
 
+            String savedDismissLabel = prefs.getString(LiveTimerPlugin.KEY_DISMISS_LABEL, "");
+            String dismissActionLabel = (savedDismissLabel != null && !savedDismissLabel.trim().isEmpty())
+                    ? savedDismissLabel.trim()
+                    : "Dismiss";
             PendingIntent dismissIntent = LiveTimerPlugin.createStopAlarmPendingIntent(
                     context,
                     LiveTimerPlugin.REQ_ALARM_STOP
             );
-            builder.addAction(0, "Dismiss", dismissIntent);
+            builder.addAction(0, dismissActionLabel, dismissIntent);
 
             PendingIntent deleteIntent = LiveTimerPlugin.createDeleteAlarmPendingIntent(
                     context,

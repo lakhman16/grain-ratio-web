@@ -266,8 +266,8 @@ test("GrainCue rebrand updates all visible brand strings, tagline, and icons whi
   assert.match(pluginJavaSource, /GrainCue stage finishes/);
   assert.match(receiverJavaSource, /GrainCue · Stage complete/);
   assert.match(alarmActivityJavaSource, /GRAINCUE ALARM/);
-  assert.match(appSource, /name: "GrainCue Timer Alarms"/);
-  assert.match(appSource, /GrainCue — \$\{grain\.name\}/);
+  assert.match(appSource, /name:\s*(?:tOpt\("notif\.channelName",\s*)?"GrainCue Timer Alarms"/);
+  assert.match(appSource, /GrainCue — \$\{grain(?:Name|\.name)\}/);
 
   // Upgrade-safe internal IDs MUST remain unchanged
   assert.equal(capConfig.appId, "com.lakhman16.grainratio");
