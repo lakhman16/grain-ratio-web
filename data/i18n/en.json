@@ -114,7 +114,7 @@
   "cm.firstWhistle": "First whistle heard",
   "cm.dismissAlarm": "Dismiss Alarm",
   "cm.dismissOnly": "Dismiss Only",
-  "cm.startRelease": "Start release",
+  "cm.startRelease": "Start Release",
   "cm.heatOffStartRelease": "Heat is off · Start release",
   "cm.startSteamRest": "Start steam & rest",
   "cm.pressureReleaseDone": "Release timer ended. Do not open until pressure has fully dropped, as indicated by your cooker.",
@@ -556,5 +556,10 @@
   "aria.miniBar": "Active cooking timer",
   "scaler.announceMain": "{dry} of {grain}, {vessel}.",
   "scaler.announceWater": "Water needed: {value} {unit} ({secondary}).",
-  "scaler.announceRajma": "Not validated for dried Rajma. Use Open Pot."
+  "scaler.announceRajma": "Not validated for dried Rajma. Use Open Pot.",
+  "quickSteps.openAria": "Quick cook steps — open full cooking notes",
+  "cm.startSoak": "Start Soak",
+  "cm.startOptSoak": "Start Optional Soak",
+  "cm.startCook": "Start Cooking",
+  "cm.startRest": "Start Rest"
 }

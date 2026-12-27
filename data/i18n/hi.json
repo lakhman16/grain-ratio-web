@@ -556,5 +556,10 @@
   "aria.miniBar": "सक्रिय टाइमर",
   "scaler.announceMain": "{dry} {grain}, {vessel}।",
   "scaler.announceWater": "आवश्यक पानी: {value} {unit} ({secondary})।",
-  "scaler.announceRajma": "सूखे राजमा के लिए असत्यापित। खुले बर्तन का उपयोग करें।"
+  "scaler.announceRajma": "सूखे राजमा के लिए असत्यापित। खुले बर्तन का उपयोग करें।",
+  "quickSteps.openAria": "त्वरित चरण — पूरी जानकारी खोलें",
+  "cm.startSoak": "भिगोना शुरू करें",
+  "cm.startOptSoak": "वैकल्पिक भिगोना शुरू करें",
+  "cm.startCook": "पकाना शुरू करें",
+  "cm.startRest": "आराम शुरू करें"
 }

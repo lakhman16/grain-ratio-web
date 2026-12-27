@@ -5083,8 +5083,9 @@
     if (!el.favoritesFilterBtn || !el.favoritesFilterLabel) return;
     const validFavCount = state.favorites.filter((id) => Boolean(getGrainById(id))).length;
     el.favoritesFilterBtn.setAttribute("aria-pressed", String(state.favoritesOnly));
+    const favLabel = tOpt("picker.favorites", "Favorites");
     el.favoritesFilterLabel.textContent =
-      validFavCount > 0 ? `Favorites (${validFavCount})` : "Favorites";
+      validFavCount > 0 ? `${favLabel} (${validFavCount})` : favLabel;
   }
 
   function ensureValidSelectedGrain() {
@@ -5788,9 +5789,11 @@
     }
     if (el.quickStepCookText) {
       const cookEst = formatCookEstimate(vesselData.cookMinutes);
-      el.quickStepCookText.textContent = vesselData.whistles
+      const baseCook = vesselData.whistles
         ? `${trGrainWhistles(grain, state.vessel, vesselData.whistles)} · ${cookEst}`
         : cookEst;
+      const tipText = trGrainTip(grain, state.vessel, vesselData.tip);
+      el.quickStepCookText.textContent = tipText ? `${baseCook} · ${tipText}` : baseCook;
     }
     if (el.quickStepReleaseLabel) {
       el.quickStepReleaseLabel.textContent = isPressureVessel(state.vessel)
@@ -5799,8 +5802,7 @@
     }
     if (el.quickStepReleaseText) {
       const releaseEst = formatShortMinutes(vesselData.naturalReleaseMinutes);
-      const tipText = trGrainTip(grain, state.vessel, vesselData.tip);
-      el.quickStepReleaseText.textContent = tipText ? `${releaseEst} · ${tipText}` : releaseEst;
+      el.quickStepReleaseText.textContent = releaseEst;
     }
   }
 
@@ -6216,9 +6218,21 @@
           ? tOpt("cm.stageOptSoak", "Optional Soak")
           : trVesselStage(timerVessel, t.stageIndex) || actionStageLabel;
       if (isFresh) {
-        primaryLabel = tOpt("cm.startStage", `Start ${localizedActionStage}`, {
-          stage: localizedActionStage
-        });
+        const startKey =
+          t.stageIndex === 0
+            ? timerGrain.soakOptional
+              ? "cm.startOptSoak"
+              : "cm.startSoak"
+            : t.stageIndex === 1
+              ? "cm.startCook"
+              : isPressureVessel(timerVesselId)
+                ? "cm.startRelease"
+                : "cm.startRest";
+        primaryLabel = tOpt(
+          startKey,
+          tOpt("cm.startStage", `Start ${localizedActionStage}`, { stage: localizedActionStage }),
+          { stage: localizedActionStage }
+        );
       } else {
         const resumeKey =
           t.stageIndex === 0

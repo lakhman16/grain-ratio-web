@@ -47,7 +47,7 @@
   "setup.rajmaCriticalPrefix": "ഉണങ്ങിയ രാജ്മ (കിഡ്നി ബീൻസ്) പ്രഷർ പാചകത്തിന് സ്ഥിരീകരിച്ചിട്ടില്ല. തുറന്ന പാത്ര രീതി ഉപയോഗിക്കുക: {note}",
   "quickSteps.title": "ചുരുങ്ങിയ പാചക ഘട്ടങ്ങൾ",
   "quickSteps.fullNotes": "പൂർണ്ണ കുറിപ്പ്",
-  "dock.notesTitle": "പാകം ചെയ്യുന്ന വിധവും കുറിപ്പും",
+  "dock.notesTitle": "പാചക രീതി & കുറിപ്പ്",
   "dock.noteSaved": "കുറിപ്പ് സേവ് ചെയ്തു",
   "dock.open": "തുറക്കുക",
   "dock.openCookingModeAria": "പാചക സ്ക്രീൻ തുറക്കുക",
@@ -64,7 +64,7 @@
   "picker.closeAria": "ധാന്യ പട്ടിക അടയ്ക്കുക",
   "picker.searchPlaceholder": "അരി, പരിപ്പ്, ബാസ്മതി, രാജ്മ തിരയുക…",
   "picker.searchAria": "ധാന്യ ഇനങ്ങൾ തിരയുക",
-  "picker.favorites": "ഇഷ്ടപ്പെട്ടവ",
+  "picker.favorites": "പ്രിയപ്പെട്ടവ",
   "picker.varietyCount": "{count} ഇനങ്ങൾ",
   "picker.varietyCountOne": "1 ഇനം",
   "picker.empty": "നിങ്ങളുടെ തിരയലിനോട് ചേരുന്ന ഇനങ്ങളില്ല.",
@@ -556,5 +556,10 @@
   "aria.miniBar": "സജീവ പാചക ടൈമർ",
   "scaler.announceMain": "{dry} {grain}, {vessel}.",
   "scaler.announceWater": "ആവശ്യമുള്ള വെള്ളം: {value} {unit} ({secondary}).",
-  "scaler.announceRajma": "ഉണങ്ങിയ രാജ്മയ്ക്ക് സ്ഥിരീകരിച്ചിട്ടില്ല. തുറന്ന പാത്രം ഉപയോഗിക്കുക."
+  "scaler.announceRajma": "ഉണങ്ങിയ രാജ്മയ്ക്ക് സ്ഥിരീകരിച്ചിട്ടില്ല. തുറന്ന പാത്രം ഉപയോഗിക്കുക.",
+  "quickSteps.openAria": "വേഗത്തിലുള്ള ഘട്ടങ്ങൾ — പൂർണ്ണ കുറിപ്പുകൾ തുറക്കുക",
+  "cm.startSoak": "കുതിർക്കൽ തുടങ്ങുക",
+  "cm.startOptSoak": "ഓപ്ഷണൽ കുതിർക്കൽ തുടങ്ങുക",
+  "cm.startCook": "പാചകം തുടങ്ങുക",
+  "cm.startRest": "വിശ്രമം തുടങ്ങുക"
 }

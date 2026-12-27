@@ -276,7 +276,7 @@ test("All 7 locale JSONs have valid syntax, zero duplicate keys, 100% key/placeh
     assert.match(swSource, new RegExp(`"\\./data/i18n/${code}\\.json"`));
   }
 
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v26";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v27";/);
 });
 
 test("Language picker lists all 7 languages, persists choice, uses requested short labels, and falls back to en", async () => {
@@ -460,10 +460,16 @@ test("SOV CTA templates, unambiguous resume phrasing, and Noto Sans CSS safeguar
     stylesSource,
     /:root:is\(\[lang="ta"\],\s*\[lang="ml"\],\s*\[lang="hi"\],\s*\[lang="kn"\],\s*\[lang="te"\],\s*\[lang="ja"\]\)\s+\.seg-sub\s*\{[^}]*font-size:\s*0\.72rem;/s
   );
-  assert.match(
-    stylesSource,
-    /@media \(max-height: 879px\)\s*\{[\s\S]*?\[lang="kn"\],\s*\[lang="te"\]/
-  );
+  assert.doesNotMatch(stylesSource, /@media \(max-height: 879px\)/);
+  assert.doesNotMatch(stylesSource, /@media \(max-height: 869px\)/);
+  assert.doesNotMatch(htmlSource, /data-icon="info"/);
+  assert.doesNotMatch(htmlSource, /quickSteps\.fullNotes/);
+  assert.equal(localeDicts.ml["dock.notesTitle"], "പാചക രീതി & കുറിപ്പ്");
+  assert.equal(localeDicts.ja["cm.alarmOn"], "アラームオン");
+  assert.equal(localeDicts.ja["cm.alarmOff"], "アラームオフ");
+  assert.ok(localeDicts.ta["vessel.pressure_cooker.safetyNote"].endsWith("."));
+  assert.equal(localeDicts.ta["picker.favorites"], "பிடித்தவை");
+  assert.equal(localeDicts.ja["cm.startSoak"], "浸水を開始");
   assert.match(stylesSource, /\.lang-list\s*\{[^}]*overflow-y:\s*auto;/s);
   assert.match(stylesSource, /:root\[lang="ja"\]\s+body\s*\{[^}]*line-height:\s*1\.5;/s);
   assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.lang-option-btn\[aria-checked="true"\]\s*\{[^}]*border-color:\s*#d71921;/s);

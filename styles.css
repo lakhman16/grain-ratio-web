@@ -891,7 +891,8 @@ body.mini-bar-visible .app-shell {
     linear-gradient(
       to right,
       var(--surface-inset) 0%,
-      color-mix(in srgb, var(--surface-inset) 88%, transparent) 58%,
+      var(--surface-inset) 62%,
+      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
       transparent 100%
     );
 }
@@ -903,7 +904,8 @@ body.mini-bar-visible .app-shell {
     linear-gradient(
       to left,
       var(--surface-inset) 0%,
-      color-mix(in srgb, var(--surface-inset) 88%, transparent) 58%,
+      var(--surface-inset) 62%,
+      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
       transparent 100%
     );
 }
@@ -2133,7 +2135,7 @@ body.mini-bar-visible .app-shell {
   align-items: center;
   justify-content: space-between;
   gap: 8px 10px;
-  padding: 9px 10px 9px 14px;
+  padding: 4px 10px 4px 14px;
   border-radius: 20px 20px 0 0;
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -4002,19 +4004,6 @@ body.a11y-layout .quick-cook-step-text {
   }
 }
 
-/* Hide preview when Indic script wrapping or the active mini-timer dock needs the vertical room */
-@media (max-height: 879px) {
-  :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .quick-cook-preview {
-    display: none;
-  }
-}
-
-@media (max-height: 869px) {
-  body.mini-bar-visible .quick-cook-preview {
-    display: none;
-  }
-}
-
 .pre-cook-safety-card {
   display: flex;
   flex-direction: column;
@@ -4047,7 +4036,6 @@ body.a11y-layout .quick-cook-step-text {
   height: 0.78rem;
 }
 
-.pre-cook-safety-card[data-severity="info"] .pre-cook-safety-icon[data-icon="info"],
 .pre-cook-safety-card[data-severity="critical"] .pre-cook-safety-icon[data-icon="critical"] {
   display: block;
 }
@@ -4641,7 +4629,8 @@ body.a11y-layout .setups-form-actions .btn {
     linear-gradient(
       to right,
       var(--surface-inset) 0%,
-      color-mix(in srgb, var(--surface-inset) 88%, transparent) 58%,
+      var(--surface-inset) 62%,
+      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
       transparent 100%
     );
 }
@@ -4652,7 +4641,8 @@ body.a11y-layout .setups-form-actions .btn {
     linear-gradient(
       to left,
       var(--surface-inset) 0%,
-      color-mix(in srgb, var(--surface-inset) 88%, transparent) 58%,
+      var(--surface-inset) 62%,
+      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
       transparent 100%
     );
 }

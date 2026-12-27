@@ -64,7 +64,7 @@
   "picker.closeAria": "தானியப் பட்டியலை மூடு",
   "picker.searchPlaceholder": "அரிசி, பருப்பு, பாஸ்மதி, ராஜ்மா தேடு…",
   "picker.searchAria": "தானிய வகைகளைத் தேடு",
-  "picker.favorites": "விருப்பம்",
+  "picker.favorites": "பிடித்தவை",
   "picker.varietyCount": "{count} வகைகள்",
   "picker.varietyCountOne": "1 வகை",
   "picker.empty": "உங்கள் தேடல் அல்லது வடிகட்டிக்குப் பொருந்தும் வகைகள் இல்லை.",
@@ -556,5 +556,10 @@
   "aria.miniBar": "செயலில் உள்ள சமையல் டைமர்",
   "scaler.announceMain": "{dry} {grain}, {vessel}.",
   "scaler.announceWater": "தேவையான தண்ணீர்: {value} {unit} ({secondary}).",
-  "scaler.announceRajma": "உலர் ராஜ்மாவுக்குச் சரிபார்க்கப்படவில்லை. திறந்த பாத்திரத்தைப் பயன்படுத்தவும்."
+  "scaler.announceRajma": "உலர் ராஜ்மாவுக்குச் சரிபார்க்கப்படவில்லை. திறந்த பாத்திரத்தைப் பயன்படுத்தவும்.",
+  "quickSteps.openAria": "விரைவு படிகள் — முழு குறிப்புகளைத் திற",
+  "cm.startSoak": "ஊறவைப்பதைத் தொடங்கு",
+  "cm.startOptSoak": "விருப்ப ஊறவைப்பைத் தொடங்கு",
+  "cm.startCook": "சமையலைத் தொடங்கு",
+  "cm.startRest": "ஓய்வைத் தொடங்கு"
 }
