@@ -303,8 +303,8 @@ test("Quick Cook Steps preview uses existing data, opens How to cook & notes, an
 
   assert.match(stylesSource, /\.quick-cook-preview\s*\{[^}]*display:\s*none;/s);
   assert.match(stylesSource, /@media\s*\(min-height:\s*840px\)\s*\{\s*\.quick-cook-preview\s*\{\s*display:\s*flex;/s);
-  assert.match(stylesSource, /@media\s*\(max-height:\s*879px\)\s*\{[^}]*:root:is\(\[lang="ta"\],\s*\[lang="ml"\],\s*\[lang="hi"\]\)\s+\.quick-cook-preview\s*\{\s*display:\s*none;/s);
-  assert.match(stylesSource, /@media\s*\(max-height:\s*869px\)\s*\{\s*body\.mini-bar-visible\s+\.quick-cook-preview\s*\{\s*display:\s*none;/s);
+  assert.doesNotMatch(stylesSource, /@media\s*\(max-height:\s*879px\)/);
+  assert.doesNotMatch(stylesSource, /@media\s*\(max-height:\s*869px\)/);
   assert.match(stylesSource, /body\.a11y-layout\s+\.quick-cook-step-text\s*\{[^}]*white-space:\s*normal;/s);
   assert.match(stylesSource, /body\.a11y-layout\s+\.pre-cook-safety-text\s*\{[^}]*min-height:\s*0;/s);
 

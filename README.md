@@ -1,12 +1,12 @@
 # GrainCue
 
-**Measure. Cook. Rest.** — An offline-first Android & web water-ratio scaler, cooking-safety reference, and 3-stage cooking timer for rice, split dal, and whole legumes (v1.0.4).
+**Measure. Cook. Rest.** — An offline-first Android & web water-ratio scaler, cooking-safety reference, and 3-stage cooking timer for rice, split dal, and whole legumes (v1.0.5).
 
 ## Install on Android (Auto-Updates)
 
 - **Obtainium** (recommended for automatic updates): Add `https://github.com/lakhman16/grain-ratio-web` as a GitHub Releases app source.
 - **Komi Store**: Search for `GrainCue` to install and receive release updates.
-- **Direct APK**: Download `GrainCue-v1.0.4.apk` (and optional `.sha256` checksum) directly from [GitHub Releases](https://github.com/lakhman16/grain-ratio-web/releases).
+- **Direct APK**: Download `GrainCue-v1.0.5.apk` (and optional `.sha256` checksum) directly from [GitHub Releases](https://github.com/lakhman16/grain-ratio-web/releases).
 
 ## Features
 

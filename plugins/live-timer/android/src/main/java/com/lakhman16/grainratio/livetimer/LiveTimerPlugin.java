@@ -74,6 +74,9 @@ public class LiveTimerPlugin extends Plugin {
     static final String KEY_ENABLE_ALARM = "enableAlarm";
     static final String KEY_REMAINING_STAGES_JSON = "remainingStagesJson";
     static final String KEY_NEXT_ACTION_LABEL = "nextActionLabel";
+    static final String KEY_DISMISS_LABEL = "dismissLabel";
+    static final String KEY_NEXT_READY_PREFIX = "nextReadyPrefix";
+    static final String KEY_NEXT_READY_BODY = "nextReadyBody";
     static final String KEY_UPDATED_AT_MS = "updatedAtMs";
     static final String KEY_PENDING_SYNC = "pendingSync";
 
@@ -116,6 +119,9 @@ public class LiveTimerPlugin extends Plugin {
             } else {
                 nextActionLabel = nextActionLabel.trim();
             }
+            String dismissLabel = call.getString("dismissLabel", "");
+            String nextReadyPrefix = call.getString("nextReadyPrefix", "");
+            String nextReadyBody = call.getString("nextReadyBody", "");
 
             JSObject data = call.getData();
             boolean enableAlarm = data == null || data.optBoolean("enableAlarm", true);
@@ -194,6 +200,11 @@ public class LiveTimerPlugin extends Plugin {
                     nextActionLabel,
                     false
             );
+            getTimerPrefs(context).edit()
+                    .putString(KEY_DISMISS_LABEL, dismissLabel != null ? dismissLabel.trim() : "")
+                    .putString(KEY_NEXT_READY_PREFIX, nextReadyPrefix != null ? nextReadyPrefix : "")
+                    .putString(KEY_NEXT_READY_BODY, nextReadyBody != null ? nextReadyBody.trim() : "")
+                    .apply();
 
             JSObject result = new JSObject();
             result.put("started", true);
@@ -426,10 +437,15 @@ public class LiveTimerPlugin extends Plugin {
         String cleanTitle = (nextStageTitle != null && !nextStageTitle.trim().isEmpty())
                 ? nextStageTitle.trim()
                 : "Next stage";
+        SharedPreferences prefs = getTimerPrefs(context);
+        String savedPrefix = prefs.getString(KEY_NEXT_READY_PREFIX, "");
+        String savedBody = prefs.getString(KEY_NEXT_READY_BODY, "");
+        String prefix = (savedPrefix != null && !savedPrefix.isEmpty()) ? savedPrefix : "Next: ";
+        String bodyText = (savedBody != null && !savedBody.trim().isEmpty()) ? savedBody.trim() : "Tap to open & continue";
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, LIVE_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("Next: " + cleanTitle)
-                .setContentText("Tap to open & continue")
+                .setContentTitle(prefix + cleanTitle)
+                .setContentText(bodyText)
                 .setOngoing(false)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
