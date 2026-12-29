@@ -3380,19 +3380,6 @@ code {
     height: 34px;
   }
 
-  .nutrition-pills {
-    gap: 0.18rem;
-  }
-
-  .nutrition-pill {
-    font-size: 0.59rem;
-    padding: 0.1rem 0.28rem;
-  }
-
-  .nutrition-caption {
-    font-size: 0.55rem;
-  }
-
   .timing-meta {
     font-size: 0.73rem;
     gap: 2px 5px;
@@ -4617,7 +4604,6 @@ body.a11y-layout .lang-header-btn {
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .result-label,
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .pre-cook-safety-badge,
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .pre-cook-safety-text,
-:root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .nutrition-pill,
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .notes-dock-title,
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .cm-grain-name,
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .cm-method-meta,
@@ -4795,3 +4781,312 @@ body.a11y-layout .lang-header-btn {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   v1.0.6 — Reverse Scaling Toggle, Whistle Counter, & Functional Tweaks
+   ========================================================================== */
+
+/* Compact 3-way Cups | g | People toggle on the quantity header row */
+.stepper-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: nowrap;
+}
+
+.stepper-header .field-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.input-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.mode-toggle-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.15;
+  padding: 0.24rem 0.5rem;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.mode-toggle-btn:hover:not([aria-pressed="true"]) {
+  color: var(--text);
+}
+
+.mode-toggle-btn[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--accent-ink, var(--text));
+  border-color: var(--border-strong);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+:root[data-theme="dark"] .mode-toggle-btn[aria-pressed="true"] {
+  background: var(--active-soft-bg);
+  color: var(--active-soft-text);
+  border-color: var(--active-soft-border);
+  box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) .mode-toggle-btn[aria-pressed="true"] {
+    background: var(--active-soft-bg);
+    color: var(--active-soft-text);
+    border-color: var(--active-soft-border);
+    box-shadow: none;
+  }
+}
+
+:root[lang="ta"] .mode-toggle-btn,
+:root[lang="ml"] .mode-toggle-btn,
+:root[lang="hi"] .mode-toggle-btn,
+:root[lang="kn"] .mode-toggle-btn,
+:root[lang="te"] .mode-toggle-btn,
+:root[lang="ja"] .mode-toggle-btn {
+  font-size: 0.64rem;
+  padding: 0.24rem 0.4rem;
+  line-height: 1.2;
+}
+
+/* Subtle tappable Tweaked indicator pill next to Scaled recipe (i) */
+.tweaked-pill-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.48rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--active-soft-border);
+  background: var(--active-soft-bg);
+  color: var(--active-soft-text);
+  font-family: inherit;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity var(--transition-fast), border-color var(--transition-fast);
+}
+
+.tweaked-pill-btn:hover {
+  border-color: var(--accent);
+}
+
+/* Cooking Mode: compact Whistles | Timer toggle & quiet elapsed stopwatch */
+.cm-cook-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--cm-surface, var(--surface-inset));
+  border: 1px solid var(--cm-border, var(--border));
+  gap: 3px;
+}
+
+.cm-mode-toggle-btn {
+  font-size: 0.74rem;
+  padding: 0.3rem 0.78rem;
+  color: var(--cm-muted, var(--text-muted));
+}
+
+.cm-mode-toggle-btn[aria-pressed="true"] {
+  background: var(--cm-accent, var(--accent));
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.cm-whistle-elapsed {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cm-muted, var(--text-soft));
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+/* Whistle mode large count digits in Light/Dark */
+.cooking-mode-overlay[data-whistle-mode="true"] .cm-digits {
+  letter-spacing: 0.02em;
+}
+
+/* Functional My Cooking Tweak steppers inside How to cook & notes */
+.tweak-controls-block {
+  padding-top: 10px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tweak-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tweak-reset-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 650;
+  padding: 0.18rem 0.55rem;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.tweak-reset-btn:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.tweak-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tweak-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.tweak-row-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tweak-row-label {
+  font-size: 0.8rem;
+  font-weight: 680;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.tweak-row-summary {
+  font-size: 0.68rem;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.tweak-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tweak-step-btn {
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), opacity var(--transition-fast);
+}
+
+.tweak-step-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.tweak-step-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.tweak-step-value {
+  min-width: 3.4rem;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* AMOLED Dot (matrix) consistency for all v1.0.6 components */
+:root[data-theme="matrix"] .input-mode-toggle,
+:root[data-theme="matrix"] .cm-cook-mode-toggle,
+:root[data-theme="matrix"] .tweak-row,
+:root[data-theme="matrix"] .tweak-step-btn,
+:root[data-theme="matrix"] .tweak-reset-btn,
+:root[data-theme="matrix"] .tweaked-pill-btn {
+  border-style: dotted;
+}
+
+:root[data-theme="matrix"] .mode-toggle-btn[aria-pressed="true"],
+:root[data-theme="matrix"] .tweaked-pill-btn {
+  background: #170809;
+  border-color: #d71921;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+:root[data-theme="matrix"] .cm-mode-toggle-btn[aria-pressed="true"] {
+  background: #d71921;
+  border-color: #d71921;
+  color: #ffffff;
+}
+
+:root[data-theme="matrix"] .tweak-step-value,
+:root[data-theme="matrix"] .tweak-row-summary,
+:root[data-theme="matrix"] .cm-whistle-elapsed {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep cup dial horizontal pills readable in g/people mode */
+.cup-dial-pill[data-mode="g"] {
+  min-width: 2.95rem;
+}
+
+.cup-dial-pill[data-mode="people"] {
+  min-width: 2.35rem;
+}
+
+/* Ensure long non-Latin mode labels never push header/toggle past 360px */
+body.a11y-layout .stepper-header {
+  flex-wrap: wrap;
+}
+

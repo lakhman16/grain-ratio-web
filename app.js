@@ -16,10 +16,35 @@
   const MIN_CUPS = 0.5;
   const MAX_CUPS = 8;
   const CUP_STEP = 0.5;
+  const MIN_GRAMS = 25;
+  const MAX_GRAMS = 1000;
+  const GRAMS_STEP = 25;
+  const MIN_PEOPLE = 1;
+  const MAX_PEOPLE = 12;
+  const PEOPLE_STEP = 1;
+  const MIN_WATER_PCT = -15;
+  const MAX_WATER_PCT = 15;
+  const WATER_PCT_STEP = 5;
+  const INPUT_MODE_PREF_KEY = "graincue_input_mode_v1";
+  const TWEAKS_PREF_KEY = "graincue_tweaks_v1";
   const CUP_DIAL_VALUES = (() => {
     const values = [];
     for (let v = MIN_CUPS; v <= MAX_CUPS + 1e-6; v += CUP_STEP) {
       values.push(Math.round(v / CUP_STEP) * CUP_STEP);
+    }
+    return values;
+  })();
+  const GRAMS_DIAL_VALUES = (() => {
+    const values = [];
+    for (let v = MIN_GRAMS; v <= MAX_GRAMS; v += GRAMS_STEP) {
+      values.push(v);
+    }
+    return values;
+  })();
+  const PEOPLE_DIAL_VALUES = (() => {
+    const values = [];
+    for (let v = MIN_PEOPLE; v <= MAX_PEOPLE; v += PEOPLE_STEP) {
+      values.push(v);
     }
     return values;
   })();
@@ -64,7 +89,10 @@
     searchQuery: "",
     vessel: "pressure_cooker",
     grainId: "sona-masoori-ponni",
+    inputMode: "cups", // "cups" | "g" | "people"
     cups: 1,
+    grams: 200,
+    people: 3,
     cupStandardId: "standard_240",
     theme: "auto",
     lang: "en",
@@ -74,6 +102,7 @@
     recentGrains: [],
     favoritesOnly: false,
     notes: {},
+    tweaks: {}, // keyed by `${grainId}:${vesselId}` -> { waterPct, cookDelta }
     savedSetups: [],
     timer: {
       grainId: null,
@@ -87,11 +116,16 @@
       awaitingNext: false, // True when a stage ended and waits for user tap
       allDone: false,
       alarmRinging: false, // True while continuous repeating alarm is active
-      whistleConfirmed: false // True once user anchors Stovetop Cooker cook stage at first whistle
+      whistleConfirmed: false, // True once user anchors Stovetop Cooker cook stage at first whistle
+      cookMode: "whistle", // "whistle" | "timer"
+      whistleCount: 0,
+      whistleStartedAtMs: null
     }
   };
 
   let timerIntervalId = null;
+  let whistleElapsedIntervalId = null;
+  let builtDialMode = null;
   let alarmIntervalId = null;
   let pendingConfirmAction = null; // null | "skip" | "reset"
   let audioCtx = null;
@@ -309,6 +343,25 @@
       "setupsLimitNote",
       "setupsList",
       "setupsEmptyState",
+      "cupsLabel",
+      "inputModeToggle",
+      "tweakedPillBtn",
+      "cmCookModeToggle",
+      "cmModeWhistlesBtn",
+      "cmModeTimerBtn",
+      "cmWhistleElapsed",
+      "cmWhistleMinusBtn",
+      "tweakControlsBlock",
+      "tweakResetBtn",
+      "tweakWaterMinusBtn",
+      "tweakWaterValue",
+      "tweakWaterPlusBtn",
+      "tweakWaterSummary",
+      "tweakCookLabel",
+      "tweakCookMinusBtn",
+      "tweakCookValue",
+      "tweakCookPlusBtn",
+      "tweakCookSummary",
       "langToggleBtn",
       "langToggleLabel",
       "langModal",
@@ -350,38 +403,142 @@
     );
   }
 
+  function isValidInputMode(mode) {
+    return mode === "cups" || mode === "g" || mode === "people";
+  }
+
+  function isValidGramsAmount(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return false;
+    if (value < MIN_GRAMS || value > MAX_GRAMS) return false;
+    return Math.abs(Math.round(value / GRAMS_STEP) * GRAMS_STEP - value) < 1e-6;
+  }
+
+  function isValidPeopleAmount(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return false;
+    if (value < MIN_PEOPLE || value > MAX_PEOPLE) return false;
+    return Math.abs(Math.round(value) - value) < 1e-6;
+  }
+
+  function sanitizeTweakEntry(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return { waterPct: 0, cookDelta: 0 };
+    }
+    const wp = Number(raw.waterPct);
+    const waterPct = Number.isFinite(wp)
+      ? Math.max(MIN_WATER_PCT, Math.min(MAX_WATER_PCT, Math.round(wp / WATER_PCT_STEP) * WATER_PCT_STEP))
+      : 0;
+    const cd = Number(raw.cookDelta);
+    const cookDelta = Number.isFinite(cd) ? Math.max(-5, Math.min(10, Math.round(cd))) : 0;
+    return { waterPct, cookDelta };
+  }
+
+  function sanitizeTweaksObject(raw) {
+    const clean = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return clean;
+    }
+    Object.entries(raw).forEach(([k, v]) => {
+      if (typeof k === "string" && k.includes(":")) {
+        const entry = sanitizeTweakEntry(v);
+        if (entry.waterPct !== 0 || entry.cookDelta !== 0) {
+          clean[k] = entry;
+        }
+      }
+    });
+    return clean;
+  }
+
+  function getTweakKey(grainId, vesselId) {
+    return `${grainId}:${vesselId}`;
+  }
+
+  function getTweakForSelection(grainId = state.grainId, vesselId = state.vessel) {
+    const key = getTweakKey(grainId, vesselId);
+    const existing = state.tweaks && state.tweaks[key];
+    return existing ? sanitizeTweakEntry(existing) : { waterPct: 0, cookDelta: 0 };
+  }
+
+  function persistTweaksToStorage() {
+    try {
+      localStorage.setItem(TWEAKS_PREF_KEY, JSON.stringify(state.tweaks));
+    } catch {
+      // Ignore quota / privacy mode failures
+    }
+  }
+
+  function persistInputModeToStorage() {
+    try {
+      localStorage.setItem(INPUT_MODE_PREF_KEY, state.inputMode);
+    } catch {
+      // Ignore quota / privacy mode failures
+    }
+  }
+
   function loadPersistedState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw);
-      if (!saved || typeof saved !== "object") return;
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved && typeof saved === "object") {
+          if (typeof saved.region === "string") state.region = saved.region;
+          if (typeof saved.category === "string") state.category = saved.category;
+          if (typeof saved.vessel === "string") state.vessel = saved.vessel;
+          if (typeof saved.grainId === "string") state.grainId = saved.grainId;
+          if (isValidInputMode(saved.inputMode)) state.inputMode = saved.inputMode;
+          if (isValidCupAmount(saved.cups)) state.cups = Math.round(saved.cups / CUP_STEP) * CUP_STEP;
+          if (isValidGramsAmount(saved.grams)) state.grams = Math.round(saved.grams / GRAMS_STEP) * GRAMS_STEP;
+          if (isValidPeopleAmount(saved.people)) state.people = Math.round(saved.people);
+          if (typeof saved.cupStandardId === "string") state.cupStandardId = saved.cupStandardId;
+          if (["auto", "light", "dark", "matrix"].includes(saved.theme)) state.theme = saved.theme;
+          if (typeof saved.muted === "boolean") state.muted = saved.muted;
+          if (typeof saved.keepAwake === "boolean") state.keepAwake = saved.keepAwake;
+          if (Array.isArray(saved.favorites)) {
+            state.favorites = [...new Set(saved.favorites.filter((id) => typeof id === "string"))];
+          }
+          state.recentGrains = sanitizeRecentGrains(saved.recentGrains);
+          if (typeof saved.favoritesOnly === "boolean") state.favoritesOnly = saved.favoritesOnly;
+          state.notes = sanitizeNotesObject(saved.notes);
+          state.tweaks = sanitizeTweaksObject(saved.tweaks);
 
-      if (typeof saved.region === "string") state.region = saved.region;
-      if (typeof saved.category === "string") state.category = saved.category;
-      if (typeof saved.vessel === "string") state.vessel = saved.vessel;
-      if (typeof saved.grainId === "string") state.grainId = saved.grainId;
-      if (isValidCupAmount(saved.cups)) state.cups = Math.round(saved.cups / CUP_STEP) * CUP_STEP;
-      if (typeof saved.cupStandardId === "string") state.cupStandardId = saved.cupStandardId;
-      if (["auto", "light", "dark", "matrix"].includes(saved.theme)) state.theme = saved.theme;
-      if (typeof saved.muted === "boolean") state.muted = saved.muted;
-      if (typeof saved.keepAwake === "boolean") state.keepAwake = saved.keepAwake;
-      if (Array.isArray(saved.favorites)) {
-        state.favorites = [...new Set(saved.favorites.filter((id) => typeof id === "string"))];
+          if (saved.timer && typeof saved.timer === "object") {
+            state.timer = {
+              ...state.timer,
+              ...saved.timer,
+              completedStages: Array.isArray(saved.timer.completedStages)
+                ? saved.timer.completedStages.slice(0, 3)
+                : [false, false, false],
+              alarmRinging: Boolean(saved.timer.alarmRinging),
+              whistleConfirmed: Boolean(saved.timer.whistleConfirmed),
+              cookMode:
+                saved.timer.cookMode === "timer"
+                  ? "timer"
+                  : saved.timer.cookMode === "whistle"
+                    ? "whistle"
+                    : saved.timer.running
+                      ? "timer"
+                      : "whistle",
+              whistleCount:
+                typeof saved.timer.whistleCount === "number" && Number.isFinite(saved.timer.whistleCount)
+                  ? Math.max(0, Math.round(saved.timer.whistleCount))
+                  : 0,
+              whistleStartedAtMs:
+                typeof saved.timer.whistleStartedAtMs === "number" &&
+                Number.isFinite(saved.timer.whistleStartedAtMs)
+                  ? saved.timer.whistleStartedAtMs
+                  : null
+            };
+          }
+        }
       }
-      state.recentGrains = sanitizeRecentGrains(saved.recentGrains);
-      if (typeof saved.favoritesOnly === "boolean") state.favoritesOnly = saved.favoritesOnly;
-      state.notes = sanitizeNotesObject(saved.notes);
-
-      if (saved.timer && typeof saved.timer === "object") {
-        state.timer = {
-          ...state.timer,
-          ...saved.timer,
-          completedStages: Array.isArray(saved.timer.completedStages)
-            ? saved.timer.completedStages.slice(0, 3)
-            : [false, false, false],
-          alarmRinging: Boolean(saved.timer.alarmRinging),
-          whistleConfirmed: Boolean(saved.timer.whistleConfirmed)
+      const modePref = localStorage.getItem(INPUT_MODE_PREF_KEY);
+      if (isValidInputMode(modePref)) {
+        state.inputMode = modePref;
+      }
+      const tweaksPref = localStorage.getItem(TWEAKS_PREF_KEY);
+      if (tweaksPref) {
+        state.tweaks = {
+          ...state.tweaks,
+          ...sanitizeTweaksObject(JSON.parse(tweaksPref))
         };
       }
     } catch {
@@ -398,7 +555,10 @@
           category: state.category,
           vessel: state.vessel,
           grainId: state.grainId,
+          inputMode: state.inputMode,
           cups: state.cups,
+          grams: state.grams,
+          people: state.people,
           cupStandardId: state.cupStandardId,
           theme: state.theme,
           muted: state.muted,
@@ -407,6 +567,7 @@
           recentGrains: state.recentGrains,
           favoritesOnly: state.favoritesOnly,
           notes: state.notes,
+          tweaks: state.tweaks,
           timer: state.timer
         })
       );
@@ -1855,16 +2016,30 @@
         };
       }
       seenIds.add(item.id);
-      clean.push({
+      const savedMode = isValidInputMode(item.inputMode) ? item.inputMode : "cups";
+      const savedGrams = isValidGramsAmount(item.grams) ? item.grams : undefined;
+      const savedPeople = isValidPeopleAmount(item.people) ? item.people : undefined;
+      const savedTweak =
+        item.tweak && typeof item.tweak === "object" && !Array.isArray(item.tweak)
+          ? sanitizeTweakEntry(item.tweak)
+          : undefined;
+      const rec = {
         id: item.id,
         name: item.name.trim().slice(0, MAX_SETUP_NAME_LENGTH),
         grainId: typeof item.grainId === "string" ? item.grainId : "",
         vesselId: typeof item.vesselId === "string" ? item.vesselId : "",
         cupStandardId: typeof item.cupStandardId === "string" ? item.cupStandardId : "",
         cups: item.cups,
+        inputMode: savedMode,
         createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : 0,
         updatedAt: typeof item.updatedAt === "number" && Number.isFinite(item.updatedAt) ? item.updatedAt : 0
-      });
+      };
+      if (savedGrams !== undefined) rec.grams = savedGrams;
+      if (savedPeople !== undefined) rec.people = savedPeople;
+      if (savedTweak && (savedTweak.waterPct !== 0 || savedTweak.cookDelta !== 0)) {
+        rec.tweak = savedTweak;
+      }
+      clean.push(rec);
     }
     return { ok: true, setups: clean, readOnly: false, error: "" };
   }
@@ -2034,11 +2209,16 @@
   }
 
   async function saveCurrentSetup(rawName) {
+    const activeTweak = getTweakForSelection(state.grainId, state.vessel);
     const snapshot = {
       grainId: state.grainId,
       vesselId: state.vessel,
       cupStandardId: state.cupStandardId,
-      cups: state.cups
+      inputMode: state.inputMode,
+      cups: state.cups,
+      grams: state.grams,
+      people: state.people,
+      tweak: activeTweak.waterPct !== 0 || activeTweak.cookDelta !== 0 ? activeTweak : null
     };
     return enqueueSetupsMutation(async () => {
       if (!setupsLoaded) {
@@ -2067,10 +2247,16 @@
         grainId: snapshot.grainId,
         vesselId: snapshot.vesselId,
         cupStandardId: snapshot.cupStandardId,
+        inputMode: snapshot.inputMode,
         cups: snapshot.cups,
+        grams: snapshot.grams,
+        people: snapshot.people,
         createdAt: Date.now(),
         updatedAt: Date.now()
       };
+      if (snapshot.tweak) {
+        currentRecord.tweak = snapshot.tweak;
+      }
       const check = validateSavedSetupRecord(currentRecord);
       if (!check.ok) {
         return { ok: false, error: check.reason };
@@ -2174,10 +2360,24 @@
     state.vessel = record.vesselId;
     state.cupStandardId = record.cupStandardId;
     state.cups = record.cups;
+    state.inputMode = isValidInputMode(record.inputMode) ? record.inputMode : "cups";
+    if (isValidGramsAmount(record.grams)) state.grams = record.grams;
+    if (isValidPeopleAmount(record.people)) state.people = record.people;
+    if (record.tweak && typeof record.tweak === "object") {
+      const cleanTweak = sanitizeTweakEntry(record.tweak);
+      const tKey = getTweakKey(record.grainId, record.vesselId);
+      if (cleanTweak.waterPct !== 0 || cleanTweak.cookDelta !== 0) {
+        state.tweaks[tKey] = cleanTweak;
+      } else {
+        delete state.tweaks[tKey];
+      }
+      persistTweaksToStorage();
+    }
     recordRecentGrain(record.grainId);
     // Never pass force=true: timer must remain untouched if engaged.
     syncTimerToSelection(false);
     saveState();
+    persistInputModeToStorage();
     persistCupStandardToDurableStorage(record.cupStandardId);
     persistCupsToDurableStorage(record.cups);
     renderAll();
@@ -2731,11 +2931,115 @@
     return found ? found.label : id;
   }
 
+  function getEffectiveCookTarget(grain, vesselId) {
+    const vesselData = grain && grain.vessels && grain.vessels[vesselId];
+    const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+    const rawWhistles =
+      vesselId === "pressure_cooker" &&
+      vesselData &&
+      typeof vesselData.whistles === "string" &&
+      vesselData.whistles.trim()
+        ? vesselData.whistles.trim()
+        : "";
+    const parsedBaseWhistles =
+      m && typeof m.parseWhistleTarget === "function"
+        ? m.parseWhistleTarget(rawWhistles)
+        : (() => {
+            if (!rawWhistles || !/whistle/i.test(rawWhistles)) return null;
+            const r = rawWhistles.match(/(\d+)\s*[–—-]\s*(\d+)\s*whistle/i);
+            if (r) return Number(r[2]);
+            const s = rawWhistles.match(/(\d+)\s*whistle/i);
+            return s ? Number(s[1]) : null;
+          })();
+    const isWhistle = vesselId === "pressure_cooker" && Number.isFinite(parsedBaseWhistles) && parsedBaseWhistles >= 1;
+    const tweak = grain ? getTweakForSelection(grain.id, vesselId) : { waterPct: 0, cookDelta: 0 };
+    const waterPct =
+      m && typeof m.clampWaterPct === "function"
+        ? m.clampWaterPct(tweak.waterPct)
+        : Math.max(MIN_WATER_PCT, Math.min(MAX_WATER_PCT, Math.round(tweak.waterPct / WATER_PCT_STEP) * WATER_PCT_STEP));
+    const baseCookMinutes = vesselData && Number.isFinite(vesselData.cookMinutes) ? vesselData.cookMinutes : 1;
+    const baseTarget = isWhistle ? parsedBaseWhistles : baseCookMinutes;
+    const cookDelta =
+      m && typeof m.clampCookDelta === "function"
+        ? m.clampCookDelta(tweak.cookDelta, baseTarget, { isWhistle })
+        : Math.max(
+            1 - baseTarget,
+            Math.max(isWhistle ? -2 : -5, Math.min(isWhistle ? 3 : 10, Math.round(tweak.cookDelta)))
+          );
+    return {
+      isWhistle,
+      waterPct,
+      cookDelta,
+      baseWhistles: isWhistle ? parsedBaseWhistles : null,
+      whistleTarget: isWhistle ? Math.max(1, parsedBaseWhistles + cookDelta) : null,
+      baseCookMinutes,
+      cookMinutes: isWhistle ? baseCookMinutes : Math.max(1, baseCookMinutes + cookDelta),
+      isTweaked: waterPct !== 0 || cookDelta !== 0
+    };
+  }
+
+  function getScaledBatchForState(grain, vesselData, cupStandard) {
+    const tweak = grain && vesselData ? getTweakForSelection(grain.id, state.vessel) : { waterPct: 0 };
+    const waterPct = tweak.waterPct || 0;
+    const servingGramsDry =
+      grain && grain.nutrition && Number(grain.nutrition.servingGramsDry) > 0
+        ? Number(grain.nutrition.servingGramsDry)
+        : 60;
+    const gramsPer240mlCup = grain ? grain.gramsPer240mlCup : 190;
+    const cupMl = cupStandard ? cupStandard.ml : 240;
+    const waterRatio = vesselData ? vesselData.waterRatio : 2;
+    const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+    if (m && typeof m.computeScaledBatch === "function") {
+      return m.computeScaledBatch({
+        inputMode: state.inputMode,
+        cups: state.cups,
+        grams: state.grams,
+        people: state.people,
+        gramsPer240mlCup,
+        cupMl,
+        waterRatio,
+        servingGramsDry,
+        waterPct
+      });
+    }
+    const gramsPerCup = (cupMl / 240) * gramsPer240mlCup;
+    let dryCups = state.cups;
+    let grainGrams = Math.round(state.cups * gramsPerCup);
+    let activeInputValue = state.cups;
+    if (state.inputMode === "g") {
+      grainGrams = state.grams;
+      dryCups = state.grams / gramsPerCup;
+      activeInputValue = state.grams;
+    } else if (state.inputMode === "people") {
+      grainGrams = Math.round(state.people * servingGramsDry);
+      dryCups = grainGrams / gramsPerCup;
+      activeInputValue = state.people;
+    }
+    const baseWaterMl = dryCups * waterRatio * cupMl;
+    const waterMl =
+      state.inputMode !== "cups" || waterPct !== 0
+        ? Math.round((baseWaterMl * (1 + waterPct / 100)) / 5) * 5
+        : Math.round(baseWaterMl);
+    const waterCups =
+      state.inputMode !== "cups" || waterPct !== 0 ? waterMl / cupMl : dryCups * waterRatio;
+    return {
+      inputMode: state.inputMode,
+      activeInputValue,
+      dryCups,
+      grainGrams,
+      waterCups,
+      waterMl,
+      waterPct,
+      gramsPerCup
+    };
+  }
+
   function getStageDurationsMs(grain, vesselId) {
     const vesselData = grain.vessels[vesselId];
+    const effective = getEffectiveCookTarget(grain, vesselId);
     return [
       grain.soakMinutes * 60 * 1000,
-      vesselData.cookMinutes * 60 * 1000,
+      effective.cookMinutes * 60 * 1000,
       vesselData.naturalReleaseMinutes * 60 * 1000
     ];
   }
@@ -3050,6 +3354,7 @@
       cancelTimerNotification();
       stopLiveTimerNotification();
     }
+    stopWhistleElapsedLoop();
     const durations = getStageDurationsMs(grain, state.vessel);
     state.timer = {
       grainId: grain.id,
@@ -3063,14 +3368,197 @@
       awaitingNext: false,
       allDone: false,
       alarmRinging: false,
-      whistleConfirmed: false
+      whistleConfirmed: false,
+      cookMode: "whistle",
+      whistleCount: 0,
+      whistleStartedAtMs: null
     };
     saveState();
     syncWakeLock();
   }
 
+  function isWhistleCounterEligible(timer, grain, vesselId) {
+    if (!timer || !grain) return false;
+    if (
+      vesselId !== "pressure_cooker" ||
+      timer.stageIndex !== 1 ||
+      timer.awaitingNext ||
+      timer.allDone ||
+      timer.alarmRinging
+    ) {
+      return false;
+    }
+    return getEffectiveCookTarget(grain, vesselId).isWhistle;
+  }
+
+  function isWhistleCounterActive(timer = state.timer, grain = getGrainById(timer.grainId || state.grainId), vesselId = timer.vessel || state.vessel) {
+    if (!isWhistleCounterEligible(timer, grain, vesselId)) return false;
+    if (timer.running) return false;
+    return timer.cookMode !== "timer";
+  }
+
+  function formatElapsedClock(ms) {
+    const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function stopWhistleElapsedLoop() {
+    if (whistleElapsedIntervalId !== null) {
+      window.clearInterval(whistleElapsedIntervalId);
+      whistleElapsedIntervalId = null;
+    }
+  }
+
+  function updateWhistleElapsedDisplay() {
+    if (!el.cmWhistleElapsed) return;
+    const t = state.timer;
+    const elapsedMs = t.whistleStartedAtMs ? Math.max(0, Date.now() - t.whistleStartedAtMs) : 0;
+    el.cmWhistleElapsed.textContent = formatElapsedClock(elapsedMs);
+  }
+
+  function startWhistleElapsedLoop() {
+    stopWhistleElapsedLoop();
+    updateWhistleElapsedDisplay();
+    if (typeof window !== "undefined" && typeof window.setInterval === "function") {
+      whistleElapsedIntervalId = window.setInterval(updateWhistleElapsedDisplay, 1000);
+    }
+  }
+
+  function setCookMode(nextMode) {
+    const mode = nextMode === "timer" ? "timer" : "whistle";
+    const t = state.timer;
+    const grain = getGrainById(t.grainId || state.grainId);
+    const vesselId = t.vessel || state.vessel;
+    if (!isWhistleCounterEligible(t, grain, vesselId)) return;
+    if (t.cookMode === mode) return;
+    triggerHaptic("light");
+    if (mode === "whistle" && t.running) {
+      // Pause countdown cleanly when switching to whistle counter
+      t.remainingMs = Math.max(0, (t.endTimeMs || Date.now()) - Date.now());
+      t.running = false;
+      t.endTimeMs = null;
+      stopTimerLoop();
+      cancelTimerNotification();
+      stopLiveTimerNotification();
+    } else if (mode === "timer") {
+      stopWhistleElapsedLoop();
+    }
+    t.cookMode = mode;
+    saveState();
+    syncWakeLock();
+    renderTimer();
+  }
+
+  function handleWhistleIncrement() {
+    const t = state.timer;
+    const grain = getGrainById(t.grainId || state.grainId);
+    const vesselId = t.vessel || state.vessel;
+    if (!isWhistleCounterActive(t, grain, vesselId)) return;
+    const effective = getEffectiveCookTarget(grain, vesselId);
+    const target = Math.max(1, effective.whistleTarget || 1);
+
+    unlockAudio();
+    triggerHaptic("light");
+    clearSkipConfirmation({ restoreFocus: false });
+
+    if (!t.whistleStartedAtMs) {
+      t.whistleStartedAtMs = Date.now();
+    }
+    const nextCount = Math.min(target, (Number(t.whistleCount) || 0) + 1);
+    t.whistleCount = nextCount;
+
+    if (nextCount >= target) {
+      // Stage complete: play chime + haptic and auto-advance cleanly to Pressure Release
+      stopWhistleElapsedLoop();
+      stopTimerLoop();
+      cancelTimerNotification();
+      stopLiveTimerNotification({ clearAlarm: true });
+      if (!state.muted && typeof playChime === "function") {
+        playChime();
+      }
+      const durations = getStageDurationsMs(grain, vesselId);
+      t.completedStages[0] = true;
+      t.completedStages[1] = true;
+      t.stageIndex = 2;
+      t.durationMs = durations[2];
+      t.remainingMs = durations[2];
+      t.running = false;
+      t.endTimeMs = null;
+      t.awaitingNext = false;
+      t.allDone = false;
+      t.alarmRinging = false;
+      t.whistleConfirmed = false;
+      t.whistleCount = 0;
+      t.whistleStartedAtMs = null;
+      saveState();
+      syncWakeLock();
+      renderTimer();
+      announce(
+        tOpt(
+          "cm.whistleCompleteAnnounce",
+          `All ${target} whistles counted. Turn off heat and start release.`,
+          { target }
+        )
+      );
+      return;
+    }
+
+    startWhistleElapsedLoop();
+    saveState();
+    renderTimer();
+    announce(
+      tOpt("cm.whistleCountedAnnounce", `${nextCount} of ${target} whistles`, {
+        count: nextCount,
+        target
+      })
+    );
+  }
+
+  function handleWhistleDecrement() {
+    const t = state.timer;
+    const grain = getGrainById(t.grainId || state.grainId);
+    const vesselId = t.vessel || state.vessel;
+    if (!isWhistleCounterActive(t, grain, vesselId)) return;
+    const current = Number(t.whistleCount) || 0;
+    if (current <= 0) return;
+
+    triggerHaptic("light");
+    const nextCount = Math.max(0, current - 1);
+    t.whistleCount = nextCount;
+    if (nextCount === 0) {
+      t.whistleStartedAtMs = null;
+      stopWhistleElapsedLoop();
+    }
+    const target = Math.max(1, getEffectiveCookTarget(grain, vesselId).whistleTarget || 1);
+    saveState();
+    renderTimer();
+    announce(
+      tOpt("cm.whistleCountedAnnounce", `${nextCount} of ${target} whistles`, {
+        count: nextCount,
+        target
+      })
+    );
+  }
+
+  function handleWhistleReset() {
+    const t = state.timer;
+    const grain = getGrainById(t.grainId || state.grainId);
+    const vesselId = t.vessel || state.vessel;
+    if (!isWhistleCounterActive(t, grain, vesselId)) return;
+    triggerHaptic("light");
+    t.whistleCount = 0;
+    t.whistleStartedAtMs = null;
+    stopWhistleElapsedLoop();
+    saveState();
+    renderTimer();
+    announce(tOpt("cm.whistleResetAnnounce", "Whistle count reset."));
+  }
+
   function shouldShowFirstWhistleControl(timer, grain, vesselId) {
     if (!timer || !grain) return false;
+    if (isWhistleCounterActive(timer, grain, vesselId)) return false;
     return Boolean(
       vesselId === "pressure_cooker" &&
         timer.stageIndex === 1 &&
@@ -3310,6 +3798,11 @@
       return;
     }
 
+    if (isWhistleCounterActive(t, grain, vesselId)) {
+      handleWhistleIncrement();
+      return;
+    }
+
     const stageLabel =
       t.stageIndex === 0 && grain.soakOptional
         ? "Optional Soak"
@@ -3391,6 +3884,7 @@
     const durations = getStageDurationsMs(grain, vesselId);
 
     stopTimerLoop();
+    stopWhistleElapsedLoop();
     stopAlarmLoop();
     clearSkipConfirmation({ restoreFocus: false });
     cancelTimerNotification();
@@ -3401,6 +3895,9 @@
     t.allDone = false;
     t.alarmRinging = false;
     t.whistleConfirmed = false;
+    t.whistleCount = 0;
+    t.whistleStartedAtMs = null;
+    t.cookMode = "whistle";
     t.stageIndex = index;
     t.durationMs = durations[index];
     t.remainingMs = durations[index];
@@ -3473,6 +3970,11 @@
   }
 
   function handleResetTimer() {
+    if (isWhistleCounterActive(state.timer)) {
+      handleWhistleReset();
+      return;
+    }
+
     if (isUnfinishedSession()) {
       triggerHaptic("light");
       if (pendingConfirmAction === "reset") {
@@ -4578,9 +5080,8 @@
         );
 
         const cupStandard = getCupStandard(state.cupStandardId);
-        const batchGrams = Math.round(
-          state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
-        );
+        const batch = getScaledBatchForState(grain, vesselData, cupStandard);
+        const batchGrams = batch.grainGrams;
         const batchNutrition =
           typeof window !== "undefined" &&
           window.GrainRatioMeasurements &&
@@ -5466,14 +5967,139 @@
     return true;
   }
 
+  let dialListenersBound = false;
+
+  function getActiveModeConfig() {
+    if (state.inputMode === "g") {
+      return {
+        mode: "g",
+        min: MIN_GRAMS,
+        max: MAX_GRAMS,
+        step: GRAMS_STEP,
+        values: GRAMS_DIAL_VALUES,
+        value: state.grams,
+        promptKey: "setup.howManyGrams",
+        promptFallback: "How many grams?",
+        decKey: "setup.decreaseGrams",
+        decFallback: "Decrease grams",
+        incKey: "setup.increaseGrams",
+        incFallback: "Increase grams"
+      };
+    }
+    if (state.inputMode === "people") {
+      return {
+        mode: "people",
+        min: MIN_PEOPLE,
+        max: MAX_PEOPLE,
+        step: PEOPLE_STEP,
+        values: PEOPLE_DIAL_VALUES,
+        value: state.people,
+        promptKey: "setup.howManyPeople",
+        promptFallback: "How many people?",
+        decKey: "setup.decreasePeople",
+        decFallback: "Decrease people",
+        incKey: "setup.increasePeople",
+        incFallback: "Increase people"
+      };
+    }
+    return {
+      mode: "cups",
+      min: MIN_CUPS,
+      max: MAX_CUPS,
+      step: CUP_STEP,
+      values: CUP_DIAL_VALUES,
+      value: state.cups,
+      promptKey: "setup.howManyCups",
+      promptFallback: "How many cups?",
+      decKey: "setup.decreaseCups",
+      decFallback: "Decrease cups",
+      incKey: "setup.increaseCups",
+      incFallback: "Increase cups"
+    };
+  }
+
+  function syncInputModeHeader() {
+    const cfg = getActiveModeConfig();
+    if (el.cupsLabel) {
+      el.cupsLabel.textContent = tOpt(cfg.promptKey, cfg.promptFallback);
+    }
+    if (el.cupMinusBtn) {
+      const decLbl = tOpt(cfg.decKey, cfg.decFallback);
+      el.cupMinusBtn.setAttribute("aria-label", decLbl);
+    }
+    if (el.cupPlusBtn) {
+      const incLbl = tOpt(cfg.incKey, cfg.incFallback);
+      el.cupPlusBtn.setAttribute("aria-label", incLbl);
+    }
+    if (el.inputModeToggle) {
+      const btns = el.inputModeToggle.querySelectorAll("[data-input-mode]");
+      btns.forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.inputMode === cfg.mode));
+      });
+    }
+  }
+
+  function setInputMode(nextMode) {
+    if (!isValidInputMode(nextMode)) return;
+    if (state.inputMode === nextMode) return;
+    const grain = getGrainById(state.grainId);
+    const cupStandard = getCupStandard(state.cupStandardId);
+    const servingGramsDry =
+      grain && grain.nutrition && Number(grain.nutrition.servingGramsDry) > 0
+        ? Number(grain.nutrition.servingGramsDry)
+        : 60;
+    const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+    const fromMode = state.inputMode;
+    let converted;
+    if (m && typeof m.convertInputModeValue === "function") {
+      converted = m.convertInputModeValue({
+        fromMode,
+        toMode: nextMode,
+        cups: state.cups,
+        grams: state.grams,
+        people: state.people,
+        gramsPer240mlCup: grain ? grain.gramsPer240mlCup : 190,
+        cupMl: cupStandard ? cupStandard.ml : 240,
+        servingGramsDry
+      });
+    } else {
+      const gramsPerCup = ((cupStandard ? cupStandard.ml : 240) / 240) * (grain ? grain.gramsPer240mlCup : 190);
+      const currentGrams =
+        fromMode === "g" ? state.grams : fromMode === "people" ? state.people * servingGramsDry : state.cups * gramsPerCup;
+      if (nextMode === "g") {
+        converted = Math.max(MIN_GRAMS, Math.min(MAX_GRAMS, Math.round(currentGrams / GRAMS_STEP) * GRAMS_STEP));
+      } else if (nextMode === "people") {
+        converted = Math.max(MIN_PEOPLE, Math.min(MAX_PEOPLE, Math.round(currentGrams / servingGramsDry)));
+      } else {
+        converted = Math.max(MIN_CUPS, Math.min(MAX_CUPS, Math.round(currentGrams / gramsPerCup / CUP_STEP) * CUP_STEP));
+      }
+    }
+
+    state.inputMode = nextMode;
+    if (nextMode === "g") state.grams = converted;
+    else if (nextMode === "people") state.people = converted;
+    else state.cups = converted;
+
+    triggerHaptic("light");
+    saveState();
+    persistInputModeToStorage();
+    if (nextMode === "cups") persistCupsToDurableStorage(state.cups);
+    dialInitialized = false;
+    renderCupControls();
+    renderScaler();
+    scrollCupDialTo(getActiveModeConfig().value, { smooth: false });
+    scheduleScalerAnnouncement();
+  }
+
   function updateCupDialSelection() {
-    el.cupMinusBtn.disabled = state.cups <= MIN_CUPS + 1e-6;
-    el.cupPlusBtn.disabled = state.cups >= MAX_CUPS - 1e-6;
+    const cfg = getActiveModeConfig();
+    if (el.cupMinusBtn) el.cupMinusBtn.disabled = cfg.value <= cfg.min + 1e-6;
+    if (el.cupPlusBtn) el.cupPlusBtn.disabled = cfg.value >= cfg.max - 1e-6;
     if (!el.cupDial) return;
     const pills = el.cupDial.querySelectorAll(".cup-dial-pill");
     pills.forEach((btn) => {
       const val = Number(btn.dataset.cups);
-      const selected = Math.abs(state.cups - val) < 1e-6;
+      const selected = Math.abs(cfg.value - val) < 1e-6;
       btn.setAttribute("aria-selected", String(selected));
       btn.tabIndex = selected ? 0 : -1;
     });
@@ -5483,13 +6109,16 @@
     nextValue,
     { persist = true, haptic = false, scroll = false, smooth = true, limitNote = "" } = {}
   ) {
+    const cfg = getActiveModeConfig();
     const snapped = Math.max(
-      MIN_CUPS,
-      Math.min(MAX_CUPS, Math.round(nextValue / CUP_STEP) * CUP_STEP)
+      cfg.min,
+      Math.min(cfg.max, Math.round(nextValue / cfg.step) * cfg.step)
     );
-    const changed = Math.abs(snapped - state.cups) >= 1e-6;
+    const changed = Math.abs(snapped - cfg.value) >= 1e-6;
     if (changed) {
-      state.cups = snapped;
+      if (cfg.mode === "g") state.grams = snapped;
+      else if (cfg.mode === "people") state.people = snapped;
+      else state.cups = snapped;
       if (haptic) triggerHaptic("light");
     }
     updateCupDialSelection();
@@ -5499,10 +6128,10 @@
     }
     if (persist && changed) {
       saveState();
-      persistCupsToDurableStorage(state.cups);
+      if (cfg.mode === "cups") persistCupsToDurableStorage(state.cups);
     }
     if (scroll) {
-      scrollCupDialTo(state.cups, { smooth });
+      scrollCupDialTo(snapped, { smooth });
     }
   }
 
@@ -5521,16 +6150,34 @@
   }
 
   function buildCupDial() {
-    if (!el.cupDial || el.cupDial.children.length > 0) return;
+    const cfg = getActiveModeConfig();
+    if (!el.cupDial) return;
+    if (el.cupDial.children.length > 0 && builtDialMode === cfg.mode) return;
 
-    CUP_DIAL_VALUES.forEach((amount) => {
+    el.cupDial.innerHTML = "";
+    builtDialMode = cfg.mode;
+
+    cfg.values.forEach((amount) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "cup-dial-pill";
       btn.setAttribute("role", "option");
       btn.dataset.cups = String(amount);
-      btn.textContent = formatNumber(amount);
-      btn.setAttribute("aria-label", formatDryGrainCups(amount).text);
+      btn.dataset.mode = cfg.mode;
+      if (cfg.mode === "g") {
+        btn.textContent = String(amount);
+        btn.setAttribute("aria-label", `${amount} g`);
+      } else if (cfg.mode === "people") {
+        btn.textContent = String(amount);
+        const unit =
+          amount === 1
+            ? tOpt("setup.personSingular", "person")
+            : tOpt("setup.personPlural", "people");
+        btn.setAttribute("aria-label", `${amount} ${unit}`);
+      } else {
+        btn.textContent = formatNumber(amount);
+        btn.setAttribute("aria-label", formatDryGrainCups(amount).text);
+      }
       btn.setAttribute("aria-selected", "false");
       btn.tabIndex = -1;
       btn.addEventListener("click", () => {
@@ -5538,7 +6185,8 @@
           clearSuppressClick();
           return;
         }
-        const alreadySelected = Math.abs(state.cups - amount) < 1e-6;
+        const activeVal = getActiveModeConfig().value;
+        const alreadySelected = Math.abs(activeVal - amount) < 1e-6;
         if (alreadySelected) {
           scrollCupDialTo(amount, { smooth: true });
           return;
@@ -5547,6 +6195,9 @@
       });
       el.cupDial.appendChild(btn);
     });
+
+    if (dialListenersBound) return;
+    dialListenersBound = true;
 
     el.cupDial.addEventListener(
       "pointerdown",
@@ -5613,7 +6264,7 @@
       true
     );
 
-    // Pure browse scroll: never changes selected cup, math, visuals, or persisted storage.
+    // Pure browse scroll: never changes selected value, math, visuals, or persisted storage.
     el.cupDial.addEventListener(
       "scroll",
       () => {
@@ -5629,20 +6280,21 @@
     );
 
     el.cupDial.addEventListener("keydown", (e) => {
+      const c = getActiveModeConfig();
       let next = null;
       if (e.key === "ArrowLeft") {
-        next = Math.max(MIN_CUPS, Math.round((state.cups - CUP_STEP) / CUP_STEP) * CUP_STEP);
+        next = Math.max(c.min, Math.round((c.value - c.step) / c.step) * c.step);
       } else if (e.key === "ArrowRight") {
-        next = Math.min(MAX_CUPS, Math.round((state.cups + CUP_STEP) / CUP_STEP) * CUP_STEP);
+        next = Math.min(c.max, Math.round((c.value + c.step) / c.step) * c.step);
       } else if (e.key === "Home") {
-        next = MIN_CUPS;
+        next = c.min;
       } else if (e.key === "End") {
-        next = MAX_CUPS;
+        next = c.max;
       }
       if (next === null) return;
       e.preventDefault();
       commitCupValue(next, { persist: true, haptic: true, scroll: true, smooth: true });
-      const activePill = getDialPillByValue(state.cups);
+      const activePill = getDialPillByValue(getActiveModeConfig().value);
       if (activePill) activePill.focus({ preventScroll: true });
     });
 
@@ -5650,8 +6302,9 @@
       dialResizeObserver = new ResizeObserver(() => {
         const nextW = el.cupDial ? el.cupDial.clientWidth : 0;
         const nextSW = el.cupDial ? el.cupDial.scrollWidth : 0;
+        const activeVal = getActiveModeConfig().value;
         if (!dialInitialized) {
-          if (scrollCupDialTo(state.cups, { smooth: false })) {
+          if (scrollCupDialTo(activeVal, { smooth: false })) {
             dialInitialized = true;
             lastDialWidth = nextW;
             lastDialScrollWidth = nextSW;
@@ -5661,7 +6314,7 @@
         if (nextW !== lastDialWidth || nextSW !== lastDialScrollWidth) {
           lastDialWidth = nextW;
           lastDialScrollWidth = nextSW;
-          scrollCupDialTo(state.cups, { smooth: false });
+          scrollCupDialTo(activeVal, { smooth: false });
           return;
         }
         updateCupDialFades();
@@ -5674,18 +6327,20 @@
   }
 
   function renderCupControls() {
+    syncInputModeHeader();
     buildCupDial();
     updateCupDialSelection();
 
+    const activeVal = getActiveModeConfig().value;
     if (!dialInitialized) {
-      const positioned = scrollCupDialTo(state.cups, { smooth: false });
+      const positioned = scrollCupDialTo(activeVal, { smooth: false });
       if (positioned) {
         dialInitialized = true;
         lastDialWidth = el.cupDial ? el.cupDial.clientWidth : 0;
         lastDialScrollWidth = el.cupDial ? el.cupDial.scrollWidth : 0;
       } else if (typeof window.requestAnimationFrame === "function") {
         window.requestAnimationFrame(() => {
-          if (!dialInitialized && scrollCupDialTo(state.cups, { smooth: false })) {
+          if (!dialInitialized && scrollCupDialTo(getActiveModeConfig().value, { smooth: false })) {
             dialInitialized = true;
             lastDialWidth = el.cupDial ? el.cupDial.clientWidth : 0;
             lastDialScrollWidth = el.cupDial ? el.cupDial.scrollWidth : 0;
@@ -5807,6 +6462,141 @@
     }
   }
 
+  function formatSignedPct(pct) {
+    if (pct > 0) return `+${pct}%`;
+    return `${pct}%`;
+  }
+
+  function formatSignedDelta(delta, unit) {
+    if (delta > 0) return `+${delta} ${unit}`;
+    return `${delta} ${unit}`;
+  }
+
+  function buildTweaksCopySummary(grain, vesselId) {
+    const eff = getEffectiveCookTarget(grain, vesselId);
+    if (!eff.isTweaked) return "";
+    const parts = [];
+    if (eff.waterPct !== 0) {
+      parts.push(`${tOpt("tweaks.waterLabel", "Water")} ${formatSignedPct(eff.waterPct)}`);
+    }
+    if (eff.cookDelta !== 0) {
+      const unit = eff.isWhistle
+        ? tOpt("tweaks.whistleUnit", "whistles")
+        : tOpt("tweaks.minUnit", "min");
+      parts.push(
+        `${eff.isWhistle ? tOpt("tweaks.whistleLabel", "Whistles") : tOpt("tweaks.cookLabel", "Cook time")} ${formatSignedDelta(eff.cookDelta, unit)}`
+      );
+    }
+    return parts.join(", ");
+  }
+
+  function renderTweakControls(grain, vesselId) {
+    if (!grain) return;
+    const eff = getEffectiveCookTarget(grain, vesselId);
+    if (el.tweakedPillBtn) {
+      el.tweakedPillBtn.hidden = !eff.isTweaked;
+    }
+    if (el.tweakResetBtn) {
+      el.tweakResetBtn.hidden = !eff.isTweaked;
+    }
+    if (el.tweakWaterValue) {
+      el.tweakWaterValue.textContent = formatSignedPct(eff.waterPct);
+    }
+    if (el.tweakWaterSummary) {
+      const cupStandard = getCupStandard(state.cupStandardId);
+      const vesselData = grain.vessels[vesselId];
+      const batch = getScaledBatchForState(grain, vesselData, cupStandard);
+      el.tweakWaterSummary.textContent = `${batch.waterMl.toLocaleString("en-US")} ml`;
+    }
+    if (el.tweakWaterMinusBtn) {
+      el.tweakWaterMinusBtn.disabled = eff.waterPct <= MIN_WATER_PCT;
+    }
+    if (el.tweakWaterPlusBtn) {
+      el.tweakWaterPlusBtn.disabled = eff.waterPct >= MAX_WATER_PCT;
+    }
+
+    if (el.tweakCookLabel) {
+      el.tweakCookLabel.textContent = eff.isWhistle
+        ? tOpt("tweaks.whistleLabel", "Whistles")
+        : tOpt("tweaks.cookLabel", "Cook time");
+    }
+    if (el.tweakCookValue) {
+      const unit = eff.isWhistle
+        ? tOpt("tweaks.whistleUnit", "whistles")
+        : tOpt("tweaks.minUnit", "min");
+      el.tweakCookValue.textContent = formatSignedDelta(eff.cookDelta, unit);
+    }
+    if (el.tweakCookSummary) {
+      if (eff.isWhistle) {
+        const wUnit = tOpt("tweaks.whistleUnit", "whistles");
+        el.tweakCookSummary.textContent =
+          eff.cookDelta !== 0
+            ? `${eff.baseWhistles} → ${eff.whistleTarget} ${wUnit}`
+            : `${eff.whistleTarget} ${wUnit}`;
+      } else {
+        const mUnit = tOpt("tweaks.minUnit", "min");
+        el.tweakCookSummary.textContent =
+          eff.cookDelta !== 0
+            ? `~${eff.baseCookMinutes} → ~${eff.cookMinutes} ${mUnit}`
+            : `~${eff.cookMinutes} ${mUnit}`;
+      }
+    }
+    if (el.tweakCookMinusBtn) {
+      const minAllowed = Math.max(
+        eff.isWhistle ? -2 : -5,
+        1 - (eff.isWhistle ? eff.baseWhistles : eff.baseCookMinutes)
+      );
+      el.tweakCookMinusBtn.disabled = eff.cookDelta <= minAllowed;
+    }
+    if (el.tweakCookPlusBtn) {
+      const maxAllowed = eff.isWhistle ? 3 : 10;
+      el.tweakCookPlusBtn.disabled = eff.cookDelta >= maxAllowed;
+    }
+  }
+
+  function setTweakForSelection(patch) {
+    const grain = getGrainById(state.grainId);
+    if (!grain) return;
+    const key = getTweakKey(grain.id, state.vessel);
+    const current = getTweakForSelection(grain.id, state.vessel);
+    const vesselData = grain.vessels[state.vessel];
+    const effBefore = getEffectiveCookTarget(grain, state.vessel);
+    const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+
+    const nextWaterPct =
+      typeof patch.waterPct === "number"
+        ? m && typeof m.clampWaterPct === "function"
+          ? m.clampWaterPct(patch.waterPct)
+          : Math.max(MIN_WATER_PCT, Math.min(MAX_WATER_PCT, Math.round(patch.waterPct / WATER_PCT_STEP) * WATER_PCT_STEP))
+        : current.waterPct;
+    const baseTarget = effBefore.isWhistle ? effBefore.baseWhistles : effBefore.baseCookMinutes;
+    const nextCookDelta =
+      typeof patch.cookDelta === "number"
+        ? m && typeof m.clampCookDelta === "function"
+          ? m.clampCookDelta(patch.cookDelta, baseTarget, { isWhistle: effBefore.isWhistle })
+          : Math.max(
+              1 - baseTarget,
+              Math.max(effBefore.isWhistle ? -2 : -5, Math.min(effBefore.isWhistle ? 3 : 10, Math.round(patch.cookDelta)))
+            )
+        : current.cookDelta;
+
+    if (nextWaterPct === 0 && nextCookDelta === 0) {
+      delete state.tweaks[key];
+    } else {
+      state.tweaks[key] = { waterPct: nextWaterPct, cookDelta: nextCookDelta };
+    }
+    triggerHaptic("light");
+    saveState();
+    persistTweaksToStorage();
+    // If timer is idle and matches selection, update its Cook stage duration live
+    if (!isTimerEngaged() && vesselData) {
+      syncTimerToSelection(true);
+    }
+    renderScaler();
+    renderTimer();
+    scheduleScalerAnnouncement();
+  }
+
   function renderScaler() {
     const grain = getGrainById(state.grainId);
     if (!grain) return;
@@ -5816,6 +6606,7 @@
     const starred = isFavorite(grain.id);
     const grainName = trGrainName(grain);
     const vesselLabel = trVesselLabel(vesselMeta);
+    const eff = getEffectiveCookTarget(grain, state.vessel);
 
     populateGrainThumb(el.selectedGrainThumb, grain, { lazy: false });
     el.selectedGrainName.textContent = grainName;
@@ -5832,37 +6623,66 @@
       : tOpt("setup.addFavAria", "Add to favorites", { grain: grainName });
     el.selectedGrainSubtitle.textContent = trGrainSubtitle(grain);
 
-    const waterCups = state.cups * vesselData.waterRatio;
-    const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
-    const grainGrams = Math.round(
-      state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
-    );
+    const batch = getScaledBatchForState(grain, vesselData, cupStandard);
+    const waterCups = batch.waterCups;
+    const rawWaterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
+    const grainGrams = batch.grainGrams;
 
-    el.waterCupsValue.textContent = waterDisplay.heroValue;
-    el.waterUnitLabel.textContent =
-      waterDisplay.heroUnit === "cup"
-        ? tOpt("setup.cupSingular", "cup")
-        : waterDisplay.heroUnit === "cups"
-          ? tOpt("setup.cupPlural", "cups")
-          : waterDisplay.heroUnit;
-    el.waterFractionHint.textContent = "";
-    if (el.waterSecondaryValue) {
-      el.waterSecondaryValue.textContent = waterDisplay.secondaryText;
-    } else if (el.waterMlValue) {
-      el.waterMlValue.textContent = waterDisplay.waterMl.toLocaleString("en-US");
+    // Ensure displayed ml strictly matches rounded batch.waterMl (nearest 5 ml in g/people/tweaked modes)
+    const waterMlText = batch.waterMl.toLocaleString("en-US");
+    const useMlHero = state.inputMode !== "cups" || eff.waterPct !== 0 || !rawWaterDisplay.isCleanFraction;
+
+    if (useMlHero) {
+      el.waterCupsValue.textContent = waterMlText;
+      el.waterUnitLabel.textContent = "ml";
+      el.waterFractionHint.textContent = "";
+      if (el.waterSecondaryValue) {
+        const approxBreakdown =
+          typeof window !== "undefined" &&
+          window.GrainRatioMeasurements &&
+          typeof window.GrainRatioMeasurements.formatPracticalBreakdown === "function"
+            ? window.GrainRatioMeasurements.formatPracticalBreakdown(batch.waterMl, cupStandard.ml)
+            : rawWaterDisplay.secondaryText;
+        el.waterSecondaryValue.textContent = approxBreakdown || rawWaterDisplay.secondaryText;
+      }
+    } else {
+      el.waterCupsValue.textContent = rawWaterDisplay.heroValue;
+      el.waterUnitLabel.textContent =
+        rawWaterDisplay.heroUnit === "cup"
+          ? tOpt("setup.cupSingular", "cup")
+          : rawWaterDisplay.heroUnit === "cups"
+            ? tOpt("setup.cupPlural", "cups")
+            : rawWaterDisplay.heroUnit;
+      el.waterFractionHint.textContent = "";
+      if (el.waterSecondaryValue) {
+        el.waterSecondaryValue.textContent = `${waterMlText} ml`;
+      } else if (el.waterMlValue) {
+        el.waterMlValue.textContent = waterMlText;
+      }
     }
+
     updateWaterJarVisual(waterCups);
-    updateGrainBowlVisual(state.cups);
-    const dryGrainDisplay = formatDryGrainCups(state.cups);
-    el.grainCupsValue.textContent = dryGrainDisplay.value;
-    el.grainUnitLabel.textContent =
+    updateGrainBowlVisual(batch.dryCups);
+
+    const dryGrainDisplay = formatDryGrainCups(batch.dryCups);
+    const dryCupUnit =
       dryGrainDisplay.unit === "cup"
         ? tOpt("setup.cupSingular", "cup")
         : tOpt("setup.cupPlural", "cups");
-    if (el.grainSecondaryValue) {
-      el.grainSecondaryValue.textContent = `≈ ${grainGrams.toLocaleString("en-US")} g`;
-    } else if (el.grainGramsValue) {
-      el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
+    if (state.inputMode === "g") {
+      el.grainCupsValue.textContent = grainGrams.toLocaleString("en-US");
+      el.grainUnitLabel.textContent = "g";
+      if (el.grainSecondaryValue) {
+        el.grainSecondaryValue.textContent = `≈ ${dryGrainDisplay.value} ${dryCupUnit}`;
+      }
+    } else {
+      el.grainCupsValue.textContent = dryGrainDisplay.value;
+      el.grainUnitLabel.textContent = dryCupUnit;
+      if (el.grainSecondaryValue) {
+        el.grainSecondaryValue.textContent = `≈ ${grainGrams.toLocaleString("en-US")} g`;
+      } else if (el.grainGramsValue) {
+        el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
+      }
     }
 
     el.soakTimeValue.textContent = grain.soakOptional
@@ -5872,12 +6692,18 @@
       el.soakInfoBtn.hidden = !(grain.soakMinutes > 0);
     }
     el.cookSpecLabel.textContent = tOpt("setup.cook", "Cook");
-    el.cookEstimateValue.textContent = formatCookEstimate(vesselData.cookMinutes);
+    if (eff.isWhistle && eff.cookDelta !== 0) {
+      el.cookEstimateValue.textContent = `${eff.whistleTarget} ${tOpt("tweaks.whistleUnit", "whistles")}`;
+    } else {
+      el.cookEstimateValue.textContent = formatCookEstimate(eff.cookMinutes);
+    }
 
     el.releaseSpecLabel.textContent = isPressureVessel(state.vessel)
       ? tOpt("setup.release", "Release")
       : tOpt("setup.rest", "Rest");
     el.releaseTimeValue.textContent = formatShortMinutes(vesselData.naturalReleaseMinutes);
+
+    renderTweakControls(grain, state.vessel);
 
     el.soakNoteText.textContent = trGrainSoakNote(grain);
     el.vesselTipLabel.textContent = tOpt("notes.tipLabel", `${vesselLabel} tip:`, {
@@ -6012,7 +6838,15 @@
       const timeEl = document.createElement("span");
       timeEl.className = "stage-tab-time";
       const mins = Math.round(durations[idx] / 60000);
-      timeEl.textContent = idx === 1 ? formatCookEstimate(mins) : formatShortMinutes(mins);
+      if (idx === 1) {
+        const effCook = getEffectiveCookTarget(timerGrain, timerVessel.id);
+        timeEl.textContent =
+          effCook.isWhistle && effCook.cookDelta !== 0
+            ? `${effCook.whistleTarget} ${tOpt("tweaks.whistleUnit", "whistles")}`
+            : formatCookEstimate(mins);
+      } else {
+        timeEl.textContent = formatShortMinutes(mins);
+      }
 
       card.append(stepEl, nameEl, timeEl);
       container.appendChild(card);
@@ -6150,6 +6984,34 @@
 
     updateTimerDisplay();
 
+    const whistleEligible = isWhistleCounterEligible(t, timerGrain, timerVesselId);
+    const whistleCounterMode = isWhistleCounterActive(t, timerGrain, timerVesselId);
+    const effCook = getEffectiveCookTarget(timerGrain, timerVesselId);
+    const whistleTarget = Math.max(1, effCook.whistleTarget || 1);
+    const whistleCount = Math.max(0, Math.min(whistleTarget, Number(t.whistleCount) || 0));
+
+    if (el.cookingModeOverlay && el.cookingModeOverlay.dataset) {
+      if (whistleCounterMode) {
+        el.cookingModeOverlay.dataset.whistleMode = "true";
+      } else {
+        delete el.cookingModeOverlay.dataset.whistleMode;
+      }
+    }
+    if (el.cmCookModeToggle) {
+      el.cmCookModeToggle.hidden = !whistleEligible;
+    }
+    if (el.cmModeWhistlesBtn) {
+      el.cmModeWhistlesBtn.setAttribute("aria-pressed", String(whistleCounterMode));
+    }
+    if (el.cmModeTimerBtn) {
+      el.cmModeTimerBtn.setAttribute("aria-pressed", String(!whistleCounterMode));
+    }
+    if (whistleCounterMode && t.whistleStartedAtMs && whistleElapsedIntervalId === null) {
+      startWhistleElapsedLoop();
+    } else if (!whistleCounterMode) {
+      stopWhistleElapsedLoop();
+    }
+
     // Primary button, skip button, whistle controls & hint message
     const actionStageLabel =
       t.stageIndex === 0 && timerGrain.soakOptional ? "Optional Soak" : currentLabel;
@@ -6157,7 +7019,7 @@
       t.stageIndex === 0 && timerGrain.soakOptional
         ? tOpt("cm.skipOptionalSoak", "Skip optional soak")
         : tOpt("cm.skip", "Skip Stage");
-    const whistleCue = getWhistleCueState(t, timerGrain, timerVesselId);
+    const whistleCue = whistleCounterMode ? null : getWhistleCueState(t, timerGrain, timerVesselId);
 
     if (el.cmWhistleControlBox && el.cmWhistleStatusText && el.cmFirstWhistleBtn) {
       if (whistleCue) {
@@ -6195,6 +7057,14 @@
       primaryReadyNext = true;
       hintText = completionCopy.hintText;
       hintHighlight = true;
+      if (pendingConfirmAction) pendingConfirmAction = null;
+    } else if (whistleCounterMode) {
+      primaryLabel = tOpt("cm.whistlePlusOne", "+1 Whistle");
+      hintText = tOpt(
+        "cm.whistleCounterHint",
+        `Tap +1 after each whistle. Moves to release at ${whistleTarget}.`,
+        { target: whistleTarget }
+      );
       if (pendingConfirmAction) pendingConfirmAction = null;
     } else if (t.running) {
       primaryLabel = tOpt("cm.pause", "Pause");
@@ -6257,8 +7127,13 @@
         el.cmPrimaryBtn.removeAttribute("data-state");
       }
     }
+    if (el.cmWhistleMinusBtn) {
+      el.cmWhistleMinusBtn.hidden = !whistleCounterMode;
+      el.cmWhistleMinusBtn.disabled = !whistleCounterMode || whistleCount <= 0;
+    }
     if (el.cmAddMinuteBtn) {
-      el.cmAddMinuteBtn.disabled = Boolean(t.allDone || t.awaitingNext);
+      el.cmAddMinuteBtn.hidden = whistleCounterMode;
+      el.cmAddMinuteBtn.disabled = Boolean(t.allDone || t.awaitingNext || whistleCounterMode);
     }
     if (el.cmSkipBtn) {
       el.cmSkipBtn.disabled = skipDisabled;
@@ -6271,9 +7146,11 @@
         : tOpt("cm.reset", "Reset");
       el.cmResetBtn.setAttribute(
         "aria-label",
-        isCompletedDismissed
-          ? tOpt("cm.startOverAria", "Start over from Stage 1")
-          : tOpt("cm.resetAria", "Reset timer and start over")
+        whistleCounterMode
+          ? tOpt("cm.whistleResetAria", "Reset whistle count")
+          : isCompletedDismissed
+            ? tOpt("cm.startOverAria", "Start over from Stage 1")
+            : tOpt("cm.resetAria", "Reset timer and start over")
       );
     }
     if (el.cmStageHintText) {
@@ -6288,7 +7165,7 @@
     renderPendingConfirm();
   }
 
-  // Ultra-lightweight 5×7 dot-matrix glyphs (numeric + colon only, ~250 bytes, zero external fonts)
+  // Ultra-lightweight 5×7 dot-matrix glyphs (numeric + colon/slash/space only, zero external fonts)
   const DOT_MATRIX_GLYPHS = {
     "0": [14, 17, 17, 17, 17, 17, 14],
     "1": [4, 12, 4, 4, 4, 4, 14],
@@ -6300,7 +7177,9 @@
     "7": [31, 1, 2, 4, 8, 8, 8],
     "8": [14, 17, 17, 14, 17, 17, 14],
     "9": [14, 17, 17, 15, 1, 1, 14],
-    ":": [0, 0, 1, 0, 1, 0, 0]
+    ":": [0, 0, 1, 0, 1, 0, 0],
+    "/": [1, 2, 2, 4, 8, 8, 16],
+    " ": [0, 0, 0, 0, 0, 0, 0]
   };
   const DOT_RING_SEGMENTS = 60;
   let lastDotMatrixText = "";
@@ -6327,7 +7206,7 @@
     const chars = String(text || "00:00").split("");
     let cursorX = 0;
     const positions = chars.map((ch) => {
-      const cols = ch === ":" ? 1 : 5;
+      const cols = ch === ":" ? 1 : ch === " " ? 2 : 5;
       const x = cursorX;
       cursorX += cols * pitch + charGap;
       return { ch, cols, x };
@@ -6417,10 +7296,18 @@
     const timerVesselId = t.vessel || state.vessel;
     const timerVessel = getVesselMeta(timerVesselId);
     const completionCopy = getStageCompletionCopy(timerGrain, timerVessel, t.stageIndex);
-    const whistleCue = getWhistleCueState(t, timerGrain, timerVesselId);
+    const whistleCounterMode = isWhistleCounterActive(t, timerGrain, timerVesselId);
+    const whistleCue = whistleCounterMode ? null : getWhistleCueState(t, timerGrain, timerVesselId);
 
-    const ratio =
-      t.durationMs > 0 ? Math.min(1, Math.max(0, t.remainingMs / t.durationMs)) : 0;
+    let ratio;
+    if (whistleCounterMode) {
+      const eff = getEffectiveCookTarget(timerGrain, timerVesselId);
+      const target = Math.max(1, eff.whistleTarget || 1);
+      const count = Math.max(0, Math.min(target, Number(t.whistleCount) || 0));
+      ratio = count / target;
+    } else {
+      ratio = t.durationMs > 0 ? Math.min(1, Math.max(0, t.remainingMs / t.durationMs)) : 0;
+    }
     const dashOffset = t.allDone || t.awaitingNext ? 0 : RING_CIRCUMFERENCE * (1 - ratio);
     const isCompleteState = t.allDone || t.awaitingNext;
 
@@ -6445,6 +7332,13 @@
       subStatusText = t.alarmRinging
         ? completionCopy.headline
         : `${tOpt("cm.paused", "Paused")} · ${completionCopy.primaryActionLabel}`;
+    } else if (whistleCounterMode) {
+      const eff = getEffectiveCookTarget(timerGrain, timerVesselId);
+      const target = Math.max(1, eff.whistleTarget || 1);
+      const count = Math.max(0, Math.min(target, Number(t.whistleCount) || 0));
+      stageLabelText = tOpt("cm.stageCooking", "Cooking");
+      digitsText = `${count} / ${target}`;
+      subStatusText = tOpt("cm.whistlesSubtitle", "whistles");
     } else {
       if (t.stageIndex === 0) {
         stageLabelText = timerGrain.soakOptional
@@ -6486,12 +7380,12 @@
       }
     }
     updateDotProgressRing(ratio, {
-      isRunning: Boolean(t.running),
+      isRunning: Boolean(t.running || (whistleCounterMode && t.whistleStartedAtMs)),
       isCompleteState,
       isAlarm: Boolean(t.alarmRinging)
     });
     if (el.cmAccentDot && el.cmAccentDot.dataset) {
-      el.cmAccentDot.dataset.active = String(Boolean(t.running));
+      el.cmAccentDot.dataset.active = String(Boolean(t.running || (whistleCounterMode && t.whistleStartedAtMs)));
       el.cmAccentDot.dataset.alarm = String(Boolean(t.alarmRinging));
     }
     if (el.cmActiveStageLabel) {
@@ -6504,6 +7398,12 @@
     }
     if (el.cmTimerSubStatus) {
       el.cmTimerSubStatus.textContent = subStatusText;
+    }
+    if (el.cmWhistleElapsed) {
+      el.cmWhistleElapsed.hidden = !whistleCounterMode;
+      if (whistleCounterMode) {
+        updateWhistleElapsedDisplay();
+      }
     }
     if (el.mindfulQuoteBanner) {
       el.mindfulQuoteBanner.hidden = !t.allDone;
@@ -6529,28 +7429,31 @@
     const vesselMeta = getVesselMeta(state.vessel);
     const vesselData = grain.vessels[state.vessel];
     const cupStandard = getCupStandard(state.cupStandardId);
+    const eff = getEffectiveCookTarget(grain, state.vessel);
+    const batch = getScaledBatchForState(grain, vesselData, cupStandard);
 
     const grainName = trGrainName(grain);
     const vesselFull = trVesselFullLabel(vesselMeta);
     const cupFull = trCupFullLabel(cupStandard);
-    const waterCups = state.cups * vesselData.waterRatio;
+    const waterCups = batch.waterCups;
     const waterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
-    const grainGrams = Math.round(
-      state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
-    );
+    const grainGrams = batch.grainGrams;
     const localizedWhistles = vesselData.whistles
       ? trGrainWhistles(grain, state.vessel, vesselData.whistles)
       : "";
-    const cookStageText = localizedWhistles
-      ? `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(vesselData.cookMinutes)}${tOpt("copy.whistleEst", ` (estimate: ${localizedWhistles})`, { whistles: localizedWhistles })}`
-      : `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(vesselData.cookMinutes)}`;
+    const cookStageText =
+      eff.isWhistle && eff.cookDelta !== 0
+        ? `${trVesselStage(vesselMeta, 1)} ${eff.whistleTarget} ${tOpt("tweaks.whistleUnit", "whistles")}`
+        : localizedWhistles
+          ? `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(eff.cookMinutes)}${tOpt("copy.whistleEst", ` (estimate: ${localizedWhistles})`, { whistles: localizedWhistles })}`
+          : `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(eff.cookMinutes)}`;
 
     const soakStageText = grain.soakOptional
       ? `${trVesselStage(vesselMeta, 0)} ${formatShortMinutes(grain.soakMinutes)} (${tOpt("setup.optional", "optional")})`
       : `${trVesselStage(vesselMeta, 0)} ${formatShortMinutes(grain.soakMinutes)}`;
     const releaseStageText = `${trVesselStage(vesselMeta, 2)} ${formatShortMinutes(vesselData.naturalReleaseMinutes)}`;
 
-    const dryGrainDisplay = formatDryGrainCups(state.cups);
+    const dryGrainDisplay = formatDryGrainCups(batch.dryCups);
     const dryUnit =
       dryGrainDisplay.unit === "cup"
         ? tOpt("setup.cupSingular", "cup")
@@ -6559,16 +7462,27 @@
     const cupSizeLabel = tOpt("setup.cupNote", formatCupStandardLabel(cupStandard), {
       ml: cupStandard.ml
     });
+    const waterMlText = batch.waterMl.toLocaleString("en-US");
     const waterUnit =
       waterDisplay.heroUnit === "cup"
         ? tOpt("setup.cupSingular", "cup")
         : waterDisplay.heroUnit === "cups"
           ? tOpt("setup.cupPlural", "cups")
           : waterDisplay.heroUnit;
-    const waterCopyText =
-      currentLocale === "en"
+    const useMlCopy = state.inputMode !== "cups" || eff.waterPct !== 0 || !waterDisplay.isCleanFraction;
+    const approxBreakdown =
+      typeof window !== "undefined" &&
+      window.GrainRatioMeasurements &&
+      typeof window.GrainRatioMeasurements.formatPracticalBreakdown === "function"
+        ? window.GrainRatioMeasurements.formatPracticalBreakdown(batch.waterMl, cupStandard.ml)
+        : waterDisplay.secondaryText;
+    const waterCopyText = useMlCopy
+      ? approxBreakdown
+        ? `${waterMlText} ml (${approxBreakdown})`
+        : `${waterMlText} ml`
+      : currentLocale === "en"
         ? waterDisplay.copyText
-        : `${waterDisplay.heroValue} ${waterUnit} (${waterDisplay.secondaryText})`;
+        : `${waterDisplay.heroValue} ${waterUnit} (${waterMlText} ml)`;
     const grainSafety = trGrainSafetyNote(grain);
     const vesselSafety = trVesselSafetyNote(vesselMeta);
     const soakNote = trGrainSoakNote(grain);
@@ -6602,6 +7516,10 @@
         })
       ];
 
+      const tweaksSummary = buildTweaksCopySummary(grain, state.vessel);
+      if (tweaksSummary) {
+        lines.push(tOpt("copy.tweaks", `Tweaks: ${tweaksSummary}`, { summary: tweaksSummary }));
+      }
       if (soakNote) {
         lines.push(tOpt("copy.soakTip", `Soak tip: ${soakNote}`, { note: soakNote }));
       }
@@ -6875,16 +7793,80 @@
       }
     });
 
+    if (el.inputModeToggle) {
+      el.inputModeToggle.addEventListener("click", (e) => {
+        const btn =
+          e.target && typeof e.target.closest === "function"
+            ? e.target.closest("[data-input-mode]")
+            : null;
+        if (!btn) return;
+        setInputMode(btn.dataset.inputMode);
+      });
+    }
+
+    if (el.tweakedPillBtn) {
+      el.tweakedPillBtn.addEventListener("click", () => {
+        openNotesSheet(el.tweakedPillBtn);
+        if (el.tweakControlsBlock && typeof el.tweakControlsBlock.scrollIntoView === "function") {
+          el.tweakControlsBlock.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      });
+    }
+
+    if (el.cmModeWhistlesBtn) {
+      el.cmModeWhistlesBtn.addEventListener("click", () => setCookMode("whistle"));
+    }
+    if (el.cmModeTimerBtn) {
+      el.cmModeTimerBtn.addEventListener("click", () => setCookMode("timer"));
+    }
+    if (el.cmWhistleMinusBtn) {
+      el.cmWhistleMinusBtn.addEventListener("click", handleWhistleDecrement);
+    }
+
+    if (el.tweakWaterMinusBtn) {
+      el.tweakWaterMinusBtn.addEventListener("click", () => {
+        const cur = getTweakForSelection();
+        setTweakForSelection({ waterPct: cur.waterPct - WATER_PCT_STEP });
+      });
+    }
+    if (el.tweakWaterPlusBtn) {
+      el.tweakWaterPlusBtn.addEventListener("click", () => {
+        const cur = getTweakForSelection();
+        setTweakForSelection({ waterPct: cur.waterPct + WATER_PCT_STEP });
+      });
+    }
+    if (el.tweakCookMinusBtn) {
+      el.tweakCookMinusBtn.addEventListener("click", () => {
+        const cur = getTweakForSelection();
+        setTweakForSelection({ cookDelta: cur.cookDelta - 1 });
+      });
+    }
+    if (el.tweakCookPlusBtn) {
+      el.tweakCookPlusBtn.addEventListener("click", () => {
+        const cur = getTweakForSelection();
+        setTweakForSelection({ cookDelta: cur.cookDelta + 1 });
+      });
+    }
+    if (el.tweakResetBtn) {
+      el.tweakResetBtn.addEventListener("click", () => {
+        setTweakForSelection({ waterPct: 0, cookDelta: 0 });
+      });
+    }
+
     el.cupMinusBtn.addEventListener("click", () => {
-      const next = Math.max(MIN_CUPS, Math.round((state.cups - CUP_STEP) / CUP_STEP) * CUP_STEP);
-      if (next < state.cups - 1e-6) {
-        const hitMin = next <= MIN_CUPS + 1e-6;
+      const cfg = getActiveModeConfig();
+      const next = Math.max(cfg.min, Math.round((cfg.value - cfg.step) / cfg.step) * cfg.step);
+      if (next < cfg.value - 1e-6) {
+        const hitMin = next <= cfg.min + 1e-6;
         commitCupValue(next, {
           persist: true,
           haptic: true,
           scroll: true,
           smooth: true,
-          limitNote: hitMin ? "Minimum ½ cup reached." : ""
+          limitNote:
+            hitMin && cfg.mode === "cups"
+              ? "Minimum ½ cup reached."
+              : ""
         });
         if (
           hitMin &&
@@ -6898,15 +7880,19 @@
     });
 
     el.cupPlusBtn.addEventListener("click", () => {
-      const next = Math.min(MAX_CUPS, Math.round((state.cups + CUP_STEP) / CUP_STEP) * CUP_STEP);
-      if (next > state.cups + 1e-6) {
-        const hitMax = next >= MAX_CUPS - 1e-6;
+      const cfg = getActiveModeConfig();
+      const next = Math.min(cfg.max, Math.round((cfg.value + cfg.step) / cfg.step) * cfg.step);
+      if (next > cfg.value + 1e-6) {
+        const hitMax = next >= cfg.max - 1e-6;
         commitCupValue(next, {
           persist: true,
           haptic: true,
           scroll: true,
           smooth: true,
-          limitNote: hitMax ? "Maximum 8 cups reached." : ""
+          limitNote:
+            hitMax && cfg.mode === "cups"
+              ? "Maximum 8 cups reached."
+              : ""
         });
         if (
           hitMax &&
@@ -6924,8 +7910,6 @@
     el.personalNoteInput.addEventListener("input", () => {
       const grain = getGrainById(state.grainId);
       if (!grain) return;
-      const vesselMeta = getVesselMeta(state.vessel);
-      const vesselData = grain.vessels[state.vessel];
       const value = el.personalNoteInput.value.slice(0, 300);
       const hasContent = value.trim().length > 0;
       if (hasContent) {
@@ -6933,7 +7917,6 @@
       } else {
         delete state.notes[grain.id];
       }
-      syncNotesDockCue(grain, vesselMeta, vesselData, hasContent ? value : "");
       saveState();
       persistNotesToDurableStorage(state.notes);
       window.clearTimeout(noteStatusTimeoutId);

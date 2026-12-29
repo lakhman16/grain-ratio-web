@@ -109,6 +109,11 @@
           <div class="stepper-block">
             <div class="stepper-header">
               <span class="field-label field-label-friendly" id="cupsLabel" data-i18n="setup.howManyCups">How many cups?</span>
+              <div id="inputModeToggle" class="input-mode-toggle" role="group" aria-label="Measurement mode" data-i18n-aria-label="setup.inputModeAria">
+                <button type="button" class="mode-toggle-btn" data-input-mode="cups" aria-pressed="true" data-i18n="setup.modeCups">Cups</button>
+                <button type="button" class="mode-toggle-btn" data-input-mode="g" aria-pressed="false" data-i18n="setup.modeGrams">g</button>
+                <button type="button" class="mode-toggle-btn" data-input-mode="people" aria-pressed="false" data-i18n="setup.modePeople">People</button>
+              </div>
             </div>
             <div class="cup-controls" role="group" aria-labelledby="cupsLabel">
               <button id="cupMinusBtn" class="step-btn" type="button" aria-label="Decrease cups" data-i18n-aria-label="setup.decreaseCups">−</button>
@@ -145,6 +150,7 @@
                   <circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"/>
                 </svg>
               </button>
+              <button id="tweakedPillBtn" class="tweaked-pill-btn" type="button" aria-label="Custom water or cook tweak active — open tweaks" data-i18n="setup.tweakedPill" data-i18n-aria-label="setup.tweakedPillAria" hidden>Tweaked</button>
             </div>
             <button id="copyRatioBtn" class="icon-pill-btn" type="button" aria-label="Copy ratio summary" title="Copy grain, water, and stage summary" data-i18n-aria-label="setup.copyAria" data-i18n-title="setup.copyAria">
               <svg class="icon-copy" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -383,6 +389,11 @@
       </div>
 
       <div class="cm-timer-center">
+        <div id="cmCookModeToggle" class="cm-cook-mode-toggle" role="group" aria-label="Cook tracking mode" data-i18n-aria-label="cm.cookModeAria" hidden>
+          <button id="cmModeWhistlesBtn" type="button" class="mode-toggle-btn cm-mode-toggle-btn" data-cook-mode="whistle" aria-pressed="true" data-i18n="cm.cookModeWhistles">Whistles</button>
+          <button id="cmModeTimerBtn" type="button" class="mode-toggle-btn cm-mode-toggle-btn" data-cook-mode="timer" aria-pressed="false" data-i18n="cm.cookModeTimer">Timer</button>
+        </div>
+
         <div class="progress-ring-wrap cm-ring-wrap">
           <svg class="progress-ring" viewBox="0 0 220 220" aria-hidden="true">
             <circle class="progress-ring-track" cx="110" cy="110" r="98"/>
@@ -397,6 +408,7 @@
             <div id="cmDotMatrixDigits" class="cm-dot-matrix" aria-hidden="true"></div>
             <div id="cmTimerDigits" class="timer-digits cm-digits" aria-live="off">00:00</div>
             <span id="cmTimerSubStatus" class="timer-sub-status cm-sub-status">Pauses between stages</span>
+            <span id="cmWhistleElapsed" class="cm-whistle-elapsed" hidden>00:00</span>
           </div>
         </div>
 
@@ -427,6 +439,7 @@
         <button id="cmPrimaryBtn" class="btn btn-primary cm-primary-btn" type="button">Start Soak</button>
 
         <div class="cm-wet-hand-actions">
+          <button id="cmWhistleMinusBtn" class="btn btn-ghost cm-add-min-btn" type="button" aria-label="Undo one whistle" data-i18n="cm.whistleMinusOne" data-i18n-aria-label="cm.whistleMinusOneAria" hidden>-1</button>
           <button id="cmAddMinuteBtn" class="btn btn-ghost cm-add-min-btn" type="button" aria-label="Add 1 minute" data-i18n="cm.addMin" data-i18n-aria-label="cm.addMinAria">+1 min</button>
           <button id="cmResetBtn" class="btn btn-ghost cm-secondary-btn" type="button" aria-label="Reset timer and start over" data-i18n="cm.reset" data-i18n-aria-label="cm.resetAria">Reset</button>
         </div>
@@ -526,10 +539,43 @@
         <p id="safetyNoteLine" class="note-line note-safety" hidden><strong data-i18n="notes.safetyLabel">Safety:</strong> <span id="safetyNoteText"></span></p>
         <p id="selectedGrainSubtitle" class="note-subtitle"></p>
 
+        <div id="tweakControlsBlock" class="tweak-controls-block">
+          <div class="tweak-header-row">
+            <span class="field-label field-label-friendly" data-i18n="tweaks.title">Adjust water &amp; cook</span>
+            <button id="tweakResetBtn" class="tweak-reset-btn" type="button" aria-label="Reset water and cook adjustments" data-i18n="tweaks.reset" data-i18n-aria-label="tweaks.resetAria" hidden>Reset</button>
+          </div>
+
+          <div class="tweak-rows">
+            <div class="tweak-row">
+              <div class="tweak-row-meta">
+                <span class="tweak-row-label" data-i18n="tweaks.waterLabel">Water</span>
+                <span id="tweakWaterSummary" class="tweak-row-summary">0%</span>
+              </div>
+              <div class="tweak-stepper">
+                <button id="tweakWaterMinusBtn" class="tweak-step-btn" type="button" aria-label="Decrease water" data-i18n-aria-label="tweaks.decreaseWater">−</button>
+                <span id="tweakWaterValue" class="tweak-step-value">0%</span>
+                <button id="tweakWaterPlusBtn" class="tweak-step-btn" type="button" aria-label="Increase water" data-i18n-aria-label="tweaks.increaseWater">+</button>
+              </div>
+            </div>
+
+            <div class="tweak-row">
+              <div class="tweak-row-meta">
+                <span id="tweakCookLabel" class="tweak-row-label" data-i18n="tweaks.cookLabel">Cook time</span>
+                <span id="tweakCookSummary" class="tweak-row-summary">—</span>
+              </div>
+              <div class="tweak-stepper">
+                <button id="tweakCookMinusBtn" class="tweak-step-btn" type="button" aria-label="Decrease cook adjustment" data-i18n-aria-label="tweaks.decreaseCook">−</button>
+                <span id="tweakCookValue" class="tweak-step-value">0 min</span>
+                <button id="tweakCookPlusBtn" class="tweak-step-btn" type="button" aria-label="Increase cook adjustment" data-i18n-aria-label="tweaks.increaseCook">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="personal-note-block">
           <div class="label-with-meta">
-            <label class="field-label field-label-friendly" for="personalNoteInput" data-i18n="notes.myTweak">My cooking tweak</label>
-            <span id="personalNoteStatus" class="meta-count">Saved on this phone · reminder only (doesn't change timer)</span>
+            <label class="field-label field-label-friendly" for="personalNoteInput" data-i18n="tweaks.noteLabel">Personal note</label>
+            <span id="personalNoteStatus" class="meta-count">Saved on this device · note is reminder only</span>
           </div>
           <textarea
             id="personalNoteInput"
