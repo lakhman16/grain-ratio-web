@@ -1,4 +1,4 @@
-const CACHE_NAME = "grain-ratio-v27";
+const CACHE_NAME = "grain-ratio-v28";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",

@@ -12,7 +12,7 @@
   const SAVED_SETUPS_SCHEMA_VERSION = 1;
   const MAX_SAVED_SETUPS = 20;
   const MAX_SETUP_NAME_LENGTH = 40;
-  const NOTE_HELPER_TEXT = "Saved on this phone · reminder only (doesn't change timer)";
+  const NOTE_HELPER_TEXT = "Saved on this device · note is reminder only";
   const MIN_CUPS = 0.5;
   const MAX_CUPS = 8;
   const CUP_STEP = 0.5;
@@ -185,7 +185,6 @@
       "closeInfoModalBtn",
       "scalerSection",
       "selectedGrainSubtitle",
-      "cupsReadout",
       "cupMinusBtn",
       "cupPlusBtn",
       "cupDialWrap",
@@ -205,11 +204,7 @@
       "grainCupsValue",
       "grainUnitLabel",
       "grainGramsValue",
-      "cupStandardNote",
-      "nutritionSnapshot",
-      "servingsPill",
-      "kcalPill",
-      "proteinPill",
+      "grainSecondaryValue",
       "soakTimeValue",
       "soakInfoBtn",
       "cookSpecLabel",
@@ -221,8 +216,6 @@
       "mindfulQuoteAuthor",
       "bottomDock",
       "openNotesSheetBtn",
-      "notesCuePill",
-      "noteSavedBadge",
       "miniBarNotesBtn",
       "notesSheetModal",
       "notesSheetBackdrop",
@@ -250,13 +243,6 @@
       "preCookSafetyBadge",
       "preCookSafetyText",
       "switchToOpenPotBtn",
-      "quickCookPreview",
-      "quickStepSoakLabel",
-      "quickStepSoakText",
-      "quickStepCookLabel",
-      "quickStepCookText",
-      "quickStepReleaseLabel",
-      "quickStepReleaseText",
       "openCookingModeBtn",
       "openCookingModeLabel",
       "timerMiniBar",
@@ -880,6 +866,19 @@
     return Boolean(grain && grain.id === RAJMA_ID && vesselId !== "open_pot");
   }
 
+  function getFormattedQuoteLine(forcedIndex) {
+    if (!MINDFUL_QUOTES || MINDFUL_QUOTES.length === 0) return "";
+    const index =
+      typeof forcedIndex === "number" && forcedIndex >= 0 && forcedIndex < MINDFUL_QUOTES.length
+        ? forcedIndex
+        : lastQuoteIndex >= 0 && lastQuoteIndex < MINDFUL_QUOTES.length
+          ? lastQuoteIndex
+          : Math.floor(Math.random() * MINDFUL_QUOTES.length);
+    const quote = MINDFUL_QUOTES[index] || MINDFUL_QUOTES[0];
+    const text = `“${tOpt(`quote.${index}`, quote.text)}”`;
+    return quote.author ? `${text} — ${tOpt(`quote.${index}.author`, quote.author)}` : text;
+  }
+
   function getStageCompletionCopy(grain, vessel, stageIndex) {
     const vesselId = vessel && vessel.id ? vessel.id : "pressure_cooker";
     const grainName = grain ? trGrainName(grain) : "Timer";
@@ -987,6 +986,7 @@
         alarmPrimaryLabel: releaseAction
       };
     }
+    const doneQuote = getFormattedQuoteLine();
     if (isPressureVessel(vesselId)) {
       const dismissLbl = tOpt("cm.dismissAlarm", "Dismiss Alarm");
       const releaseEnded = tOpt("cm.releaseEnded", "Release timer ended");
@@ -996,7 +996,7 @@
           grain: grainName,
           headline: releaseEnded
         }),
-        alarmBody: releaseDoneMsg,
+        alarmBody: doneQuote ? `${releaseDoneMsg}\n${doneQuote}` : releaseDoneMsg,
         bannerSubtitleMuted: tOpt("notif.releaseBannerMuted", `Sound muted. ${releaseDoneMsg}`, { msg: releaseDoneMsg }),
         bannerSubtitleRinging: releaseDoneMsg,
         hintText: releaseDoneMsg,
@@ -1006,13 +1006,14 @@
     }
     const readyLbl = tOpt("cm.readyToServe", "Ready to serve");
     const dismissLbl = tOpt("cm.dismissAlarm", "Dismiss Alarm");
+    const readyBodyBase = tOpt("notif.readyAlarmBody", "All stages done — tap to dismiss & fluff gently.");
     return {
       headline: readyLbl,
       alarmTitle: tOpt("notif.alarmTitleTemplate", `${grainName} · ${readyLbl}`, {
         grain: grainName,
         headline: readyLbl
       }),
-      alarmBody: tOpt("notif.readyAlarmBody", "All stages done — tap to dismiss & fluff gently."),
+      alarmBody: doneQuote ? `${readyBodyBase}\n${doneQuote}` : readyBodyBase,
       bannerSubtitleMuted: tOpt("notif.readyBannerMuted", "All stages complete (sound muted). Ready to serve."),
       bannerSubtitleRinging: tOpt("notif.readyBannerRinging", "Alarm ringing — fluff gently and serve."),
       hintText: `${readyLbl} — ${grainName}`,
@@ -3251,6 +3252,7 @@
     } else {
       t.awaitingNext = false;
       t.allDone = true;
+      renderMindfulQuote();
     }
 
     if (withAlarm) {
@@ -4408,7 +4410,6 @@
     const val = String(Boolean(expanded));
     if (el.openNotesSheetBtn) el.openNotesSheetBtn.setAttribute("aria-expanded", val);
     if (el.miniBarNotesBtn) el.miniBarNotesBtn.setAttribute("aria-expanded", val);
-    if (el.quickCookPreview) el.quickCookPreview.setAttribute("aria-expanded", val);
   }
 
   function openNotesSheet(triggerEl = null) {
@@ -4519,7 +4520,7 @@
           parseBoldSegments(
             tOpt(
               "info.cupSize.intro",
-              "[[How many cups?]] is the number of scoops you measure. [[Size of your cup]] is how big your scoop is — pick the one closest to your kitchen cup so ml and grams match."
+              "Match the cup you actually scoop with so ml and grams stay accurate."
             )
           )
         ),
@@ -4545,7 +4546,7 @@
         )
       );
     } else if (topic === "ratio") {
-      title = tOpt("info.ratio.title", "What does the ratio mean?");
+      title = tOpt("info.ratio.title", "Batch & nutrition");
       if (grain && vesselMeta && vesselData) {
         const ratioStr = formatNumber(vesselData.waterRatio);
         const waterWord =
@@ -4575,6 +4576,82 @@
             )
           ])
         );
+
+        const cupStandard = getCupStandard(state.cupStandardId);
+        const batchGrams = Math.round(
+          state.cups * (cupStandard.ml / 240) * grain.gramsPer240mlCup
+        );
+        const batchNutrition =
+          typeof window !== "undefined" &&
+          window.GrainRatioMeasurements &&
+          typeof window.GrainRatioMeasurements.calculateBatchNutrition === "function"
+            ? window.GrainRatioMeasurements.calculateBatchNutrition(batchGrams, grain.nutrition)
+            : null;
+        if (batchNutrition) {
+          const box = document.createElement("div");
+          box.className = "batch-nutrition-box";
+          box.id = "batchNutritionBox";
+
+          const heading = document.createElement("p");
+          heading.className = "batch-nutrition-heading";
+          heading.textContent = tOpt("info.ratio.batchHeading", "Batch estimate");
+
+          const grid = document.createElement("div");
+          grid.className = "batch-nutrition-grid";
+
+          const roundedServings = Math.max(1, Math.round(batchNutrition.servingsRaw));
+          const servingsVal =
+            currentLocale === "en"
+              ? batchNutrition.servingsText.replace(/\s+servings?$/i, "")
+              : `~${roundedServings}`;
+          const kcalVal = `~${batchNutrition.kcal.toLocaleString("en-US")} kcal`;
+          const proteinVal = `~${Math.round(batchNutrition.proteinGrams)} g`;
+          const dryWeightVal = tOpt(
+            "info.ratio.dryWeightValue",
+            `${batchGrams.toLocaleString("en-US")} g`,
+            { g: batchGrams.toLocaleString("en-US") }
+          );
+
+          const items = [
+            {
+              id: "batchServingsValue",
+              label: tOpt("info.ratio.servingsLabel", "Servings"),
+              value: servingsVal
+            },
+            {
+              id: "batchCaloriesValue",
+              label: tOpt("info.ratio.caloriesLabel", "Calories"),
+              value: kcalVal
+            },
+            {
+              id: "batchProteinValue",
+              label: tOpt("info.ratio.proteinLabel", "Protein"),
+              value: proteinVal
+            },
+            {
+              id: "batchDryWeightValue",
+              label: tOpt("info.ratio.dryWeightLabel", "Dry weight"),
+              value: dryWeightVal
+            }
+          ];
+
+          items.forEach((item) => {
+            const cell = document.createElement("div");
+            cell.className = "batch-nutrition-cell";
+            const valEl = document.createElement("strong");
+            valEl.className = "batch-nutrition-value";
+            valEl.id = item.id;
+            valEl.textContent = item.value;
+            const lblEl = document.createElement("span");
+            lblEl.className = "batch-nutrition-label";
+            lblEl.textContent = item.label;
+            cell.append(valEl, lblEl);
+            grid.appendChild(cell);
+          });
+
+          box.append(heading, grid);
+          el.infoModalBody.append(box);
+        }
       } else {
         el.infoModalBody.append(
           createInfoParagraph(
@@ -5392,9 +5469,6 @@
   function updateCupDialSelection() {
     el.cupMinusBtn.disabled = state.cups <= MIN_CUPS + 1e-6;
     el.cupPlusBtn.disabled = state.cups >= MAX_CUPS - 1e-6;
-    if (el.cupsReadout) {
-      el.cupsReadout.textContent = formatDryGrainCups(state.cups).text;
-    }
     if (!el.cupDial) return;
     const pills = el.cupDial.querySelectorAll(".cup-dial-pill");
     pills.forEach((btn) => {
@@ -5733,79 +5807,6 @@
     }
   }
 
-  function getNotesDockCueText(grain, vesselMeta, vesselData) {
-    if (vesselData && typeof vesselData.whistles === "string" && vesselData.whistles.trim()) {
-      return trGrainWhistles(grain, state.vessel, vesselData.whistles.trim());
-    }
-    if (vesselMeta && vesselData && Array.isArray(vesselMeta.stageLabels) && vesselMeta.stageLabels[1]) {
-      return `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(vesselData.cookMinutes)}`;
-    }
-    if (grain && grain.soakOptional) {
-      return tOpt("setup.optSoak", "Optional soak");
-    }
-    return "";
-  }
-
-  function syncNotesDockCue(grain, vesselMeta, vesselData, savedNote) {
-    const trimmedNote = (savedNote || "").trim();
-    const hasNote = trimmedNote.length > 0;
-    if (el.noteSavedBadge) {
-      if (hasNote) {
-        const oneLine = trimmedNote.replace(/\s+/g, " ");
-        el.noteSavedBadge.textContent = tOpt("dock.noteSaved", "Note saved");
-        el.noteSavedBadge.title = oneLine;
-        el.noteSavedBadge.hidden = false;
-      } else {
-        el.noteSavedBadge.textContent = "";
-        el.noteSavedBadge.removeAttribute("title");
-        el.noteSavedBadge.hidden = true;
-      }
-    }
-    if (el.notesCuePill) {
-      if (hasNote) {
-        el.notesCuePill.textContent = "";
-        el.notesCuePill.hidden = true;
-      } else {
-        const cueText = getNotesDockCueText(grain, vesselMeta, vesselData);
-        el.notesCuePill.textContent = cueText;
-        el.notesCuePill.hidden = !cueText;
-      }
-    }
-  }
-
-  function syncQuickCookPreview(grain, vesselMeta, vesselData) {
-    if (!el.quickCookPreview || !grain || !vesselData) return;
-    if (el.quickStepSoakLabel) {
-      el.quickStepSoakLabel.textContent = grain.soakOptional
-        ? tOpt("setup.optSoak", "Opt. soak")
-        : tOpt("setup.soak", "Soak");
-    }
-    if (el.quickStepSoakText) {
-      el.quickStepSoakText.textContent =
-        trGrainSoakNote(grain) || formatShortMinutes(grain.soakMinutes);
-    }
-    if (el.quickStepCookLabel) {
-      el.quickStepCookLabel.textContent = tOpt("setup.cook", "Cook");
-    }
-    if (el.quickStepCookText) {
-      const cookEst = formatCookEstimate(vesselData.cookMinutes);
-      const baseCook = vesselData.whistles
-        ? `${trGrainWhistles(grain, state.vessel, vesselData.whistles)} · ${cookEst}`
-        : cookEst;
-      const tipText = trGrainTip(grain, state.vessel, vesselData.tip);
-      el.quickStepCookText.textContent = tipText ? `${baseCook} · ${tipText}` : baseCook;
-    }
-    if (el.quickStepReleaseLabel) {
-      el.quickStepReleaseLabel.textContent = isPressureVessel(state.vessel)
-        ? tOpt("setup.release", "Release")
-        : tOpt("setup.rest", "Rest");
-    }
-    if (el.quickStepReleaseText) {
-      const releaseEst = formatShortMinutes(vesselData.naturalReleaseMinutes);
-      el.quickStepReleaseText.textContent = releaseEst;
-    }
-  }
-
   function renderScaler() {
     const grain = getGrainById(state.grainId);
     if (!grain) return;
@@ -5818,7 +5819,7 @@
 
     populateGrainThumb(el.selectedGrainThumb, grain, { lazy: false });
     el.selectedGrainName.textContent = grainName;
-    el.selectedGrainMeta.textContent = `${trRegionLabel(grain.region)} · ${trCategoryLabel(grain.category)} · ${vesselLabel}`;
+    el.selectedGrainMeta.textContent = `${trRegionLabel(grain.region)} · ${trCategoryLabel(grain.category)}`;
     el.selectedFavBtn.setAttribute("aria-pressed", String(starred));
     el.selectedFavBtn.setAttribute(
       "aria-label",
@@ -5858,43 +5859,10 @@
       dryGrainDisplay.unit === "cup"
         ? tOpt("setup.cupSingular", "cup")
         : tOpt("setup.cupPlural", "cups");
-    if (el.cupsReadout) {
-      el.cupsReadout.textContent = `${dryGrainDisplay.value} ${el.grainUnitLabel.textContent}`;
-    }
-    el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
-    el.cupStandardNote.textContent = tOpt("setup.cupNote", formatCupStandardLabel(cupStandard), {
-      ml: cupStandard.ml
-    });
-
-    if (el.nutritionSnapshot) {
-      const batchNutrition =
-        typeof window !== "undefined" &&
-        window.GrainRatioMeasurements &&
-        typeof window.GrainRatioMeasurements.calculateBatchNutrition === "function"
-          ? window.GrainRatioMeasurements.calculateBatchNutrition(grainGrams, grain.nutrition)
-          : null;
-      if (batchNutrition) {
-        const roundedServings = Math.max(1, Math.round(batchNutrition.servingsRaw));
-        if (el.servingsPill) {
-          el.servingsPill.textContent =
-            currentLocale === "en"
-              ? batchNutrition.servingsText
-              : tOpt("setup.servings", batchNutrition.servingsText, { count: roundedServings });
-        }
-        if (el.kcalPill) {
-          el.kcalPill.textContent = tOpt("setup.kcal", batchNutrition.kcalText, {
-            kcal: batchNutrition.kcal.toLocaleString("en-US")
-          });
-        }
-        if (el.proteinPill) {
-          el.proteinPill.textContent = tOpt("setup.protein", batchNutrition.proteinText, {
-            g: Math.round(batchNutrition.proteinGrams)
-          });
-        }
-        el.nutritionSnapshot.hidden = false;
-      } else {
-        el.nutritionSnapshot.hidden = true;
-      }
+    if (el.grainSecondaryValue) {
+      el.grainSecondaryValue.textContent = `≈ ${grainGrams.toLocaleString("en-US")} g`;
+    } else if (el.grainGramsValue) {
+      el.grainGramsValue.textContent = grainGrams.toLocaleString("en-US");
     }
 
     el.soakTimeValue.textContent = grain.soakOptional
@@ -5919,30 +5887,56 @@
     const localizedWhistles = vesselData.whistles
       ? trGrainWhistles(grain, state.vessel, vesselData.whistles)
       : null;
-    el.vesselTipText.textContent = localizedWhistles
-      ? isPressureVessel(state.vessel)
-        ? tOpt("notes.tipWithWhistlesPressure", `${localizedWhistles} (estimate). ${localizedTip}`, {
-            whistles: localizedWhistles,
-            tip: localizedTip
-          })
-        : tOpt("notes.tipWithWhistles", `${localizedWhistles}. ${localizedTip}`, {
-            whistles: localizedWhistles,
-            tip: localizedTip
-          })
-      : localizedTip;
-    el.textureNoteText.textContent = trGrainTextureNote(grain);
-
     const localizedGrainSafety = trGrainSafetyNote(grain);
     const localizedVesselSafety = trVesselSafetyNote(vesselMeta);
+
+    // Deduplicate repetitive phrasing between grain safetyNote and vessel tip (e.g., Rajma Open Pot)
+    const tipNorm = String(localizedTip || "").trim().toLowerCase();
+    const safetyNorm = String(localizedGrainSafety || "").trim().toLowerCase();
+    const isTipDuplicateOfSafety =
+      Boolean(tipNorm && safetyNorm) &&
+      (tipNorm === safetyNorm ||
+        (tipNorm.length >= 28 && safetyNorm.includes(tipNorm.slice(0, 28))) ||
+        (safetyNorm.length >= 28 && tipNorm.includes(safetyNorm.slice(0, 28))));
+
+    const tipLineEl =
+      el.vesselTipText && typeof el.vesselTipText.closest === "function"
+        ? el.vesselTipText.closest(".note-line")
+        : null;
+    if (isTipDuplicateOfSafety && !localizedWhistles) {
+      el.vesselTipText.textContent = "";
+      if (tipLineEl) tipLineEl.hidden = true;
+    } else {
+      const tipBody = isTipDuplicateOfSafety ? "" : localizedTip;
+      el.vesselTipText.textContent = localizedWhistles
+        ? tipBody
+          ? isPressureVessel(state.vessel)
+            ? tOpt("notes.tipWithWhistlesPressure", `${localizedWhistles} (estimate). ${tipBody}`, {
+                whistles: localizedWhistles,
+                tip: tipBody
+              })
+            : tOpt("notes.tipWithWhistles", `${localizedWhistles}. ${tipBody}`, {
+                whistles: localizedWhistles,
+                tip: tipBody
+              })
+          : localizedWhistles
+        : tipBody;
+      if (tipLineEl) tipLineEl.hidden = !el.vesselTipText.textContent;
+    }
+    el.textureNoteText.textContent = trGrainTextureNote(grain);
+
     if (el.safetyNoteLine && el.safetyNoteText) {
       const safetyParts = [];
       if (localizedGrainSafety) safetyParts.push(localizedGrainSafety);
-      if (localizedVesselSafety) safetyParts.push(localizedVesselSafety);
+      if (localizedVesselSafety && (!localizedGrainSafety || state.vessel !== "open_pot")) {
+        safetyParts.push(localizedVesselSafety);
+      }
       const combinedSafety = safetyParts.join(" ");
       el.safetyNoteText.textContent = combinedSafety;
       el.safetyNoteLine.hidden = !combinedSafety;
     }
 
+    // Setup banner: show ONLY for critical grain-level food-safety hazards (e.g., Rajma)
     if (el.preCookSafetyCard && el.preCookSafetyText) {
       const blockedRajma = isUnvalidatedRajmaPreset(grain, state.vessel);
       let severity = "info";
@@ -5959,10 +5953,10 @@
           { note: localizedGrainSafety || "" }
         ).trim();
         showOpenPotAction = true;
-      } else {
+      } else if (localizedGrainSafety) {
         severity = "info";
         badgeLabel = tOpt("setup.badgeInfo", "Information");
-        guidanceText = [localizedGrainSafety, localizedVesselSafety].filter(Boolean).join(" ");
+        guidanceText = localizedGrainSafety;
       }
 
       if (guidanceText) {
@@ -5984,8 +5978,6 @@
     if (el.personalNoteInput.value !== savedNote) {
       el.personalNoteInput.value = savedNote;
     }
-    syncNotesDockCue(grain, vesselMeta, vesselData, savedNote);
-    syncQuickCookPreview(grain, vesselMeta, vesselData);
     el.personalNoteStatus.textContent = tOpt("notes.helperText", NOTE_HELPER_TEXT);
     syncCookingLaunchers();
   }
@@ -6513,6 +6505,12 @@
     if (el.cmTimerSubStatus) {
       el.cmTimerSubStatus.textContent = subStatusText;
     }
+    if (el.mindfulQuoteBanner) {
+      el.mindfulQuoteBanner.hidden = !t.allDone;
+      if (t.allDone && lastQuoteIndex < 0) {
+        renderMindfulQuote();
+      }
+    }
 
     syncCookingLaunchers();
   }
@@ -6799,9 +6797,6 @@
 
     if (el.openNotesSheetBtn) {
       el.openNotesSheetBtn.addEventListener("click", () => openNotesSheet(el.openNotesSheetBtn));
-    }
-    if (el.quickCookPreview) {
-      el.quickCookPreview.addEventListener("click", () => openNotesSheet(el.quickCookPreview));
     }
     if (el.miniBarNotesBtn) {
       el.miniBarNotesBtn.addEventListener("click", (event) => {
