@@ -109,7 +109,12 @@ test("index.html and styles.css implement balanced Setup layout, 3-column stage 
   assert.doesNotMatch(html, /id="switchToOpenPotBtn"/);
   assert.match(css, /\.app-main\s*\{[^}]*flex:\s*1 0 auto;/s);
   assert.match(css, /\.cup-dial-pill\[data-mode="g"\]\s*\{[^}]*min-width:\s*3\.45rem;/s);
-  assert.match(css, /--dial-pad-x:\s*1\.85rem;/);
+  assert.match(css, /--dial-chevron-slot:\s*1\.35rem;/);
+  assert.match(css, /margin-inline:\s*var\(--dial-chevron-slot\);/);
   assert.match(css, /\.cm-wet-hand-actions\.cm-wet-hand-actions-single\s*\{[^}]*grid-template-columns:\s*1fr;/s);
   assert.match(css, /--cm-dot-off:\s*rgba\(255,\s*255,\s*255,\s*0\.24\)/);
+  const ml = JSON.parse(fs.readFileSync(path.join(I18N_DIR, "ml.json"), "utf8"));
+  assert.doesNotMatch(ml["info.ratio.body"], /\{vessel\}-ൽ/);
+  assert.match(ml["grain.rajma-kidney-beans.safetyNote"], /തുറന്ന പാത്ര ഏകദേശ സമയം/);
+  assert.doesNotMatch(ml["grain.rajma-kidney-beans.tip.pressure_cooker"], /6–12/);
 });

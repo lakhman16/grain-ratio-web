@@ -846,8 +846,9 @@ code {
 .cup-dial-wrap {
   --dial-pill-w: 2.65rem;
   --dial-gap: 0.28rem;
-  --dial-pad-x: 1.85rem;
-  --dial-fade-w: 1.75rem;
+  --dial-chevron-slot: 1.35rem;
+  --dial-pad-x: 0.45rem;
+  --dial-fade-w: 1.85rem;
   position: relative;
   display: flex;
   flex: 1;
@@ -887,8 +888,8 @@ code {
     linear-gradient(
       to right,
       var(--surface-inset) 0%,
-      var(--surface-inset) 62%,
-      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
+      var(--surface-inset) 74%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 86%,
       transparent 100%
     );
 }
@@ -900,8 +901,8 @@ code {
     linear-gradient(
       to left,
       var(--surface-inset) 0%,
-      var(--surface-inset) 62%,
-      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
+      var(--surface-inset) 74%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 86%,
       transparent 100%
     );
 }
@@ -914,6 +915,7 @@ code {
   align-items: center;
   gap: var(--dial-gap);
   height: auto;
+  margin-inline: var(--dial-chevron-slot);
   padding: 3px var(--dial-pad-x);
   overflow-x: auto;
   overflow-y: hidden;
@@ -4606,8 +4608,8 @@ body.a11y-layout .setups-form-actions .btn {
     linear-gradient(
       to right,
       var(--surface-inset) 0%,
-      var(--surface-inset) 62%,
-      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
+      var(--surface-inset) 74%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 86%,
       transparent 100%
     );
 }
@@ -4618,8 +4620,8 @@ body.a11y-layout .setups-form-actions .btn {
     linear-gradient(
       to left,
       var(--surface-inset) 0%,
-      var(--surface-inset) 62%,
-      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
+      var(--surface-inset) 74%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 86%,
       transparent 100%
     );
 }
