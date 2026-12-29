@@ -38,9 +38,11 @@
     return String(whole);
   }
 
-  function formatCupUnit(cupsValue) {
-    if (!Number.isFinite(cupsValue) || cupsValue <= 0) return "cups";
-    return cupsValue <= 1 + 1e-6 ? "cup" : "cups";
+  function formatCupUnit(cupsValue, units) {
+    const singular = (units && units.cup) || "cup";
+    const plural = (units && units.cups) || "cups";
+    if (!Number.isFinite(cupsValue) || cupsValue <= 0) return plural;
+    return cupsValue <= 1 + 1e-6 ? singular : plural;
   }
 
   /**
@@ -79,14 +81,14 @@
     return null;
   }
 
-  function formatQuarterCupLabel(totalQuarters) {
+  function formatQuarterCupLabel(totalQuarters, units) {
     const whole = Math.floor(totalQuarters / 4);
     const rem = totalQuarters % 4;
     const step = QUARTER_STEPS[rem];
     const value = totalQuarters / 4;
     const qty = formatCupQuantity(whole, step.symbol);
     // Singular "cup" for <= 1 cup (e.g., "¼ cup", "½ cup", "¾ cup", "1 cup"); plural above 1.
-    const unit = value <= 1 + 1e-6 ? "cup" : "cups";
+    const unit = formatCupUnit(value, units);
     return `${qty} ${unit}`;
   }
 
@@ -100,11 +102,12 @@
    * - Never emits a tbsp remainder whose rounded volume reaches or exceeds
    *   the next clean quarter-cup step (promotes cleanly instead).
    */
-  function formatPracticalBreakdown(waterMl, cupMl) {
+  function formatPracticalBreakdown(waterMl, cupMl, units) {
     if (!Number.isFinite(waterMl) || waterMl <= 0 || !Number.isFinite(cupMl) || cupMl <= 0) {
       return "";
     }
 
+    const tbspUnit = (units && units.tbsp) || "tbsp";
     const quarterMl = cupMl / 4;
     let baseQuarters = Math.floor((waterMl + 1e-6) / quarterMl);
     const baseMl = baseQuarters * quarterMl;
@@ -124,17 +127,17 @@
 
     if (baseQuarters === 0) {
       if (tbsp <= 0) {
-        return "< 1 tbsp";
+        return `< 1 ${tbspUnit}`;
       }
-      return `${tbsp} tbsp`;
+      return `${tbsp} ${tbspUnit}`;
     }
 
-    const cupPart = formatQuarterCupLabel(baseQuarters);
+    const cupPart = formatQuarterCupLabel(baseQuarters, units);
     if (tbsp <= 0) {
       return cupPart;
     }
 
-    return `${cupPart} + ${tbsp} tbsp`;
+    return `${cupPart} + ${tbsp} ${tbspUnit}`;
   }
 
   /**
@@ -142,26 +145,26 @@
    * - Clean kitchen fraction (within 0.005 cups): hero Unicode fraction + ml below.
    * - Non-clean value: hero ml + practical normalized "cup + tbsp" breakdown below.
    */
-  function formatWaterMeasurement(waterCups, cupMl) {
+  function formatWaterMeasurement(waterCups, cupMl, units) {
     const safeCups = Number.isFinite(waterCups) && waterCups >= 0 ? waterCups : 0;
     const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
     const waterMl = Math.round(safeCups * safeCupMl);
     const clean = matchCleanFraction(safeCups);
 
     if (clean) {
-      const unit = clean.value === 0 || clean.value > 1 + 1e-6 ? "cups" : "cup";
+      const unit = clean.value === 0 ? formatCupUnit(0, units) : formatCupUnit(clean.value, units);
       return {
         mode: "fraction",
         isCleanFraction: true,
         waterMl,
         heroValue: clean.display,
-        heroUnit: clean.value === 0 ? "cups" : unit,
+        heroUnit: unit,
         secondaryText: `${waterMl.toLocaleString("en-US")} ml`,
-        copyText: `${clean.display} ${clean.value === 0 ? "cups" : unit} (${waterMl.toLocaleString("en-US")} ml)`
+        copyText: `${clean.display} ${unit} (${waterMl.toLocaleString("en-US")} ml)`
       };
     }
 
-    const breakdown = formatPracticalBreakdown(waterMl, safeCupMl);
+    const breakdown = formatPracticalBreakdown(waterMl, safeCupMl, units);
     const mlText = waterMl.toLocaleString("en-US");
     return {
       mode: "ml",
@@ -177,11 +180,11 @@
   /**
    * Formats a dry-grain cup count with Unicode kitchen fractions (e.g., 0.5 -> "½ cup", 1.5 -> "1½ cups").
    */
-  function formatDryGrainCups(cups) {
+  function formatDryGrainCups(cups, units) {
     const safeCups = Number.isFinite(cups) && cups >= 0 ? cups : 0;
     const clean = matchCleanFraction(safeCups);
     if (clean) {
-      const unit = formatCupUnit(clean.value);
+      const unit = formatCupUnit(clean.value, units);
       return {
         value: clean.display,
         unit,
@@ -189,7 +192,7 @@
       };
     }
     const rounded = String(Math.round((safeCups + Number.EPSILON) * 100) / 100);
-    const unit = formatCupUnit(safeCups);
+    const unit = formatCupUnit(safeCups, units);
     return {
       value: rounded,
       unit,
@@ -198,24 +201,41 @@
   }
 
   /**
+   * Formats a dry-grain cup count using kitchen-friendly quarter-cup fractions
+   * plus whole tablespoons (never raw decimal cups like "1.07 cups").
+   */
+  function formatDryGrainPractical(cups, cupMl, units) {
+    const safeCups = Number.isFinite(cups) && cups >= 0 ? cups : 0;
+    const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
+    const clean = matchCleanFraction(safeCups);
+    if (clean) {
+      const unit = formatCupUnit(clean.value, units);
+      return `${clean.display} ${unit}`;
+    }
+    const mlEquiv = safeCups * safeCupMl;
+    return formatPracticalBreakdown(mlEquiv, safeCupMl, units);
+  }
+
+  /**
    * Formats the standard tablespoon (15 ml) equivalent of a cup volume.
    * Examples: 240 -> "16 tbsp", 200 -> "≈ 13⅓ tbsp", 180 -> "12 tbsp".
    */
-  function formatCupTbspEquivalent(cupMl) {
+  function formatCupTbspEquivalent(cupMl, units) {
     if (!Number.isFinite(cupMl) || cupMl <= 0) return "";
+    const tbspUnit = (units && units.tbsp) || "tbsp";
     const exactTbsp = cupMl / TBSP_ML;
     const roundedInt = Math.round(exactTbsp);
     if (Math.abs(exactTbsp - roundedInt) < 1e-6) {
-      return `${roundedInt} tbsp`;
+      return `${roundedInt} ${tbspUnit}`;
     }
     const whole = Math.floor(exactTbsp);
     const frac = exactTbsp - whole;
     for (const candidate of CLEAN_FRACTIONS) {
       if (Math.abs(frac - candidate.value) <= 0.01) {
-        return `≈ ${formatCupQuantity(whole, candidate.symbol)} tbsp`;
+        return `≈ ${formatCupQuantity(whole, candidate.symbol)} ${tbspUnit}`;
       }
     }
-    return `≈ ${Math.round(exactTbsp * 10) / 10} tbsp`;
+    return `≈ ${Math.round(exactTbsp * 10) / 10} ${tbspUnit}`;
   }
 
   /**
@@ -506,6 +526,7 @@
     formatWaterMeasurement,
     formatCupUnit,
     formatDryGrainCups,
+    formatDryGrainPractical,
     formatCupTbspEquivalent,
     computeDryGrainFillRatio,
     computeWaterJarFillRatio,

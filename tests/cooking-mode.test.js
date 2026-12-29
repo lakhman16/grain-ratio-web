@@ -339,7 +339,7 @@ test("Start Cooking CTA and floating mini-bar route all timer controls through C
   assert.equal(app.getEl("cookingModeOverlay").hidden, false);
   app.getEl("cmPrimaryBtn").click();
   assert.equal(app.getSavedTimer().running, true);
-  assert.equal(app.getEl("openCookingModeLabel").textContent, "Open Cooking Mode");
+  assert.equal(app.getEl("openCookingModeLabel").textContent, "Resume Cooking");
   assert.equal(app.getEl("timerMiniBar").hidden, true);
   assert.equal(app.doc.body.classList.contains("mini-bar-visible"), false);
 

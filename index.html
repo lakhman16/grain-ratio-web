@@ -221,48 +221,68 @@
             </div>
           </div>
 
-          <p class="timing-meta" aria-label="Stage durations" data-i18n-aria-label="aria.timingMeta">
-            <span class="timing-item-with-info">
-              <span><span data-i18n="setup.soak">Soak</span> <strong id="soakTimeValue">—</strong></span>
-              <button id="soakInfoBtn" class="info-btn info-btn-xs" type="button" data-info-topic="soak" aria-label="Why soak before cooking?" title="Why soaking helps" data-i18n-aria-label="setup.soakAbout" data-i18n-title="setup.soakAbout">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9.5"/>
-                  <line x1="12" y1="11" x2="12" y2="16.2"/>
-                  <circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"/>
-                </svg>
-              </button>
-            </span>
-            <span class="meta-sep" aria-hidden="true">·</span>
-            <span><span id="cookSpecLabel" data-i18n="setup.cook">Cook</span> <strong id="cookEstimateValue">—</strong></span>
-            <span class="meta-sep" aria-hidden="true">·</span>
-            <span><span id="releaseSpecLabel">Release</span> <strong id="releaseTimeValue">—</strong></span>
-          </p>
+          <div class="timing-meta timing-stage-strip" role="group" aria-label="Stage durations" data-i18n-aria-label="aria.timingMeta">
+            <div class="timing-stage-col">
+              <span class="timing-stage-label timing-item-with-info">
+                <span data-i18n="setup.soak">Soak</span>
+                <button id="soakInfoBtn" class="info-btn info-btn-xs" type="button" data-info-topic="soak" aria-label="Why soak before cooking?" title="Why soaking helps" data-i18n-aria-label="setup.soakAbout" data-i18n-title="setup.soakAbout">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.5"/>
+                    <line x1="12" y1="11" x2="12" y2="16.2"/>
+                    <circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"/>
+                  </svg>
+                </button>
+              </span>
+              <strong id="soakTimeValue" class="timing-stage-value">—</strong>
+            </div>
+            <div class="timing-stage-col">
+              <span id="cookSpecLabel" class="timing-stage-label" data-i18n="setup.cook">Cook</span>
+              <strong id="cookEstimateValue" class="timing-stage-value">—</strong>
+            </div>
+            <div class="timing-stage-col">
+              <span id="releaseSpecLabel" class="timing-stage-label">Release</span>
+              <strong id="releaseTimeValue" class="timing-stage-value">—</strong>
+            </div>
+          </div>
         </div>
       </section>
 
-      <div id="preCookSafetyCard" class="pre-cook-safety-card" role="note" hidden>
-        <div class="pre-cook-safety-header">
-          <svg class="pre-cook-safety-icon" data-icon="caution" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-            <line x1="12" y1="9" x2="12" y2="13"/>
-            <line x1="12" y1="17" x2="12.01" y2="17"/>
-          </svg>
-          <svg class="pre-cook-safety-icon" data-icon="critical" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/>
-            <line x1="12" y1="8" x2="12" y2="12"/>
-            <line x1="12" y1="16" x2="12.01" y2="16"/>
-          </svg>
-          <span id="preCookSafetyBadge" class="pre-cook-safety-badge">Information</span>
+      <div id="setupMiddleZone" class="setup-middle-zone">
+        <div id="preCookSafetyCard" class="pre-cook-safety-card" role="note" hidden>
+          <div class="pre-cook-safety-header">
+            <svg class="pre-cook-safety-icon" data-icon="caution" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+              <line x1="12" y1="9" x2="12" y2="13"/>
+              <line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <svg class="pre-cook-safety-icon" data-icon="critical" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <span id="preCookSafetyBadge" class="pre-cook-safety-badge">Safety</span>
+          </div>
+          <p id="preCookSafetyText" class="pre-cook-safety-text"></p>
+          <button id="switchToOpenPotBtn" class="btn btn-secondary btn-sm pre-cook-safety-action" type="button" data-i18n="setup.useOpenPot" hidden>
+            Use Open Pot guidance
+          </button>
         </div>
-        <p id="preCookSafetyText" class="pre-cook-safety-text"></p>
-        <button id="switchToOpenPotBtn" class="btn btn-secondary btn-sm pre-cook-safety-action" type="button" data-i18n="setup.useOpenPot" hidden>
-          Use Open Pot guidance
-        </button>
+
+        <blockquote id="setupQuoteBanner" class="setup-quote-banner" aria-label="Mindful cooking quote" data-i18n-aria-label="aria.quoteBanner">
+          <span id="setupQuoteText" class="mindful-quote-text">“Cook mindfully, eat gratefully, waste nothing.”</span>
+          <cite id="setupQuoteAuthor" class="mindful-quote-author" hidden></cite>
+        </blockquote>
       </div>
 
-      <button id="openCookingModeBtn" class="btn btn-primary start-cooking-cta" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
-        <span id="openCookingModeLabel">Start Cooking</span>
-      </button>
+      <div id="setupCtaAnchor" class="setup-cta-anchor">
+        <div id="setupSessionStatus" class="setup-session-status" role="status" aria-live="polite" hidden>
+          <span id="setupSessionDot" class="setup-session-dot" aria-hidden="true"></span>
+          <span id="setupSessionText" class="setup-session-text"></span>
+        </div>
+        <button id="openCookingModeBtn" class="btn btn-primary start-cooking-cta" type="button" aria-haspopup="dialog" aria-controls="cookingModeOverlay" aria-expanded="false">
+          <span id="openCookingModeLabel">Start Cooking</span>
+        </button>
+      </div>
     </main>
 
     <!-- Bottom-docked pull-up tab (idle) / active timer mini-bar (active) -->
@@ -582,7 +602,7 @@
             class="personal-note-input"
             rows="2"
             maxlength="300"
-            placeholder="e.g., use 10 ml less water for old rice, or 3 whistles for softer dal"
+            placeholder="e.g., add a pinch of salt, or soak overnight in winter"
             data-i18n-placeholder="notes.placeholder"
           ></textarea>
         </div>

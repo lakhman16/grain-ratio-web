@@ -348,7 +348,7 @@ test("Rajma presets are blocked before cooking except Open Pot, soak modal drops
   assert.equal(app.getEl("switchToOpenPotBtn").hidden, true);
   assert.equal(app.getEl("preCookSafetyCard").hidden, false);
   assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "info");
-  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Information");
+  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Safety");
   assert.match(app.getEl("preCookSafetyText").textContent, /at least 30 minutes/i);
   assert.equal(app.getEl("releaseSpecLabel").textContent, "Rest");
   assert.equal(app.getEl("safetyNoteLine").hidden, false);
@@ -417,8 +417,8 @@ test("Rest/Release labels, unified 4-vessel guidance severities, Open Pot Stage 
     },
   });
   mountedDone.getEl("openCookingModeBtn").click();
-  assert.equal(mountedDone.getEl("cmActiveStageLabel").textContent, "Release timer ended");
-  assert.equal(mountedDone.getEl("cmTimerSubStatus").textContent, PRESSURE_RELEASE_DONE_MSG);
+  assert.equal(mountedDone.getEl("cmActiveStageLabel").textContent, "Release Ended");
+  assert.equal(mountedDone.getEl("cmTimerSubStatus").textContent, "");
   assert.equal(mountedDone.getEl("cmStageHintText").textContent, PRESSURE_RELEASE_DONE_MSG);
   assert.doesNotMatch(mountedDone.getEl("cmStageHintText").textContent, /ready to serve/i);
 });
@@ -532,7 +532,7 @@ test("All 16 grains x 4 vessels render unified guidance with correct severity an
       } else if (hasGrainHazard) {
         assert.equal(card.hidden, false, `${grain.id}.${vesselId} grain hazard must be visible`);
         assert.equal(card.dataset.severity, "info", `${grain.id}.${vesselId}`);
-        assert.equal(badge.textContent, "Information", `${grain.id}.${vesselId}`);
+        assert.equal(badge.textContent, "Safety", `${grain.id}.${vesselId}`);
         assert.ok(text.textContent.trim().length > 20, `${grain.id}.${vesselId} guidance must be non-empty`);
       } else {
         assert.equal(card.hidden, true, `${grain.id}.${vesselId} non-hazard Setup banner must be hidden`);
