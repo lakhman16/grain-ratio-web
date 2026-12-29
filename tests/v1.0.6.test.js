@@ -484,7 +484,7 @@ test("Native Capacitor SW bypass unregisters existing SWs and evicts legacy grai
   assert.ok(loadHandler);
   loadHandler();
   assert.equal(webRegisterArg, "./sw.js");
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v28";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v29";/);
 });
 
 test("100% key and placeholder parity across all 7 locale JSONs including v1.0.6 keys", () => {
