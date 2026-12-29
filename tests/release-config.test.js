@@ -178,3 +178,92 @@ test("IzzyOnDroid metadata, license, and release workflow files are valid", () =
   assert.match(workflow, /sha256sum/);
   assert.match(workflow, /softprops\/action-gh-release@v2/);
 });
+
+test("configure-android-release patches AndroidManifest (RECORD_AUDIO, strip INTERNET) and MainActivity idempotently", () => {
+  const {
+    patchAndroidManifest,
+    patchMainActivityJava,
+  } = require("../scripts/configure-android-release.js");
+
+  const templateManifest = `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="@string/app_name">
+    </application>
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>
+`;
+
+  const patchedManifest = patchAndroidManifest(templateManifest);
+  assert.match(patchedManifest, /xmlns:tools="http:\/\/schemas\.android\.com\/tools"/);
+  assert.match(
+    patchedManifest,
+    /<uses-permission android:name="android\.permission\.RECORD_AUDIO" \/>/
+  );
+  assert.match(
+    patchedManifest,
+    /<uses-permission android:name="android\.permission\.INTERNET" tools:node="remove" \/>/
+  );
+  // Ensure no unremoved INTERNET declaration remains
+  const internetLines = patchedManifest
+    .split(/\r?\n/)
+    .filter((l) => l.includes("android.permission.INTERNET"));
+  assert.equal(internetLines.length, 1);
+  assert.match(internetLines[0], /tools:node="remove"/);
+  // Idempotent on second run
+  assert.equal(patchAndroidManifest(patchedManifest), patchedManifest);
+
+  const templateActivity = `package com.lakhman16.grainratio;
+
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {}
+`;
+
+  const patchedActivity = patchMainActivityJava(templateActivity);
+  assert.match(patchedActivity, /package com\.lakhman16\.grainratio;/);
+  assert.match(patchedActivity, /extends BridgeActivity/);
+  assert.match(patchedActivity, /new BridgeWebChromeClient\(getBridge\(\)\)/);
+  assert.match(patchedActivity, /onPermissionRequest/);
+  assert.match(patchedActivity, /PermissionRequest\.RESOURCE_AUDIO_CAPTURE/);
+  assert.match(patchedActivity, /Manifest\.permission\.RECORD_AUDIO/);
+  assert.match(patchedActivity, /ActivityCompat\.requestPermissions/);
+  assert.match(patchedActivity, /onRequestPermissionsResult/);
+  assert.match(patchedActivity, /onPermissionRequestCanceled/);
+  // Idempotent on second run
+  assert.equal(patchMainActivityJava(patchedActivity), patchedActivity);
+
+  // Full directory configureAndroidRelease patches gradle + manifest + MainActivity idempotently
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "graincue-android-mic-"));
+  try {
+    const appDir = path.join(tmp, "app");
+    const javaDir = path.join(appDir, "src/main/java/com/lakhman16/grainratio");
+    const valuesDir = path.join(appDir, "src/main/res/values");
+    fs.mkdirSync(javaDir, { recursive: true });
+    fs.mkdirSync(valuesDir, { recursive: true });
+    fs.writeFileSync(path.join(appDir, "build.gradle"), CAPACITOR_TEMPLATE_GRADLE, "utf8");
+    fs.writeFileSync(
+      path.join(valuesDir, "strings.xml"),
+      `<resources><string name="app_name">GrainCue</string><string name="title_activity_main">GrainCue</string></resources>`,
+      "utf8"
+    );
+    fs.writeFileSync(path.join(appDir, "src/main/AndroidManifest.xml"), templateManifest, "utf8");
+    fs.writeFileSync(path.join(javaDir, "MainActivity.java"), templateActivity, "utf8");
+
+    configureAndroidRelease(tmp);
+    const m1 = fs.readFileSync(path.join(appDir, "src/main/AndroidManifest.xml"), "utf8");
+    const a1 = fs.readFileSync(path.join(javaDir, "MainActivity.java"), "utf8");
+    configureAndroidRelease(tmp);
+    assert.equal(fs.readFileSync(path.join(appDir, "src/main/AndroidManifest.xml"), "utf8"), m1);
+    assert.equal(fs.readFileSync(path.join(javaDir, "MainActivity.java"), "utf8"), a1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+
+  // Debug APK workflow also runs configure-android-release.js
+  const debugWorkflow = fs.readFileSync(
+    path.join(rootDir, ".github/workflows/build-android.yml"),
+    "utf8"
+  );
+  assert.match(debugWorkflow, /node scripts\/configure-android-release\.js/);
+});
+

@@ -213,10 +213,213 @@ function verifyAppStringsXml(xml, expectedName = EXPECTED_APP_NAME) {
   }
 }
 
+function patchAndroidManifest(xml) {
+  let updated = xml;
+
+  if (!/<manifest\b/.test(updated)) {
+    throw new Error("Could not locate `<manifest>` element in AndroidManifest.xml.");
+  }
+
+  // Ensure xmlns:tools is declared on <manifest> so tools:node="remove" is valid.
+  if (!/xmlns:tools\s*=/.test(updated)) {
+    updated = updated.replace(
+      /<manifest\b/,
+      '<manifest xmlns:tools="http://schemas.android.com/tools"'
+    );
+  }
+
+  // Remove any plain INTERNET permission declaration (without tools:node="remove").
+  updated = updated.replace(
+    /^[ \t]*<uses-permission\b(?![^>]*tools:node\s*=\s*["']remove["'])[^>]*android:name\s*=\s*["']android\.permission\.INTERNET["'][^>]*\/>\s*\r?\n?/gm,
+    ""
+  );
+
+  const permissionsToAdd = [];
+  if (
+    !/<uses-permission\b[^>]*android:name\s*=\s*["']android\.permission\.RECORD_AUDIO["'][^>]*\/>/.test(
+      updated
+    )
+  ) {
+    permissionsToAdd.push(
+      '    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
+    );
+  }
+  if (
+    !/<uses-permission\b[^>]*android:name\s*=\s*["']android\.permission\.INTERNET["'][^>]*tools:node\s*=\s*["']remove["'][^>]*\/>/.test(
+      updated
+    ) &&
+    !/<uses-permission\b[^>]*tools:node\s*=\s*["']remove["'][^>]*android:name\s*=\s*["']android\.permission\.INTERNET["'][^>]*\/>/.test(
+      updated
+    )
+  ) {
+    permissionsToAdd.push(
+      '    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />'
+    );
+  }
+
+  if (permissionsToAdd.length > 0) {
+    if (!/<\/manifest>/.test(updated)) {
+      throw new Error("Could not locate closing `</manifest>` tag in AndroidManifest.xml.");
+    }
+    const block = `\n${permissionsToAdd.join("\n")}\n`;
+    updated = updated.replace(/<\/manifest>/, `${block}</manifest>`);
+  }
+
+  return updated;
+}
+
+const MAIN_ACTIVITY_MARKER = "GrainCue: audio capture WebView permission bridge";
+
+function patchMainActivityJava(source) {
+  if (source.includes(MAIN_ACTIVITY_MARKER)) {
+    return source;
+  }
+
+  const pkgMatch = source.match(/^\s*package\s+([a-zA-Z0-9_.]+)\s*;/m);
+  if (!pkgMatch) {
+    throw new Error("Could not locate `package ...;` declaration in MainActivity.java.");
+  }
+  const packageName = pkgMatch[1];
+
+  return `package ${packageName};
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.webkit.PermissionRequest;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
+
+public class MainActivity extends BridgeActivity {
+    // ${MAIN_ACTIVITY_MARKER}
+    private static final int REQUEST_RECORD_AUDIO_PERMISSION = 4101;
+    private PermissionRequest pendingAudioPermissionRequest = null;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
+                @Override
+                public void onPermissionRequest(final PermissionRequest request) {
+                    runOnUiThread(() -> {
+                        if (!handleAudioPermissionRequest(request)) {
+                            super.onPermissionRequest(request);
+                        }
+                    });
+                }
+
+                @Override
+                public void onPermissionRequestCanceled(final PermissionRequest request) {
+                    runOnUiThread(() -> {
+                        if (pendingAudioPermissionRequest == request) {
+                            pendingAudioPermissionRequest = null;
+                        }
+                        super.onPermissionRequestCanceled(request);
+                    });
+                }
+            });
+        }
+    }
+
+    private boolean handleAudioPermissionRequest(final PermissionRequest request) {
+        boolean wantsAudio = false;
+        String[] resources = request.getResources();
+        if (resources != null) {
+            for (String res : resources) {
+                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                    wantsAudio = true;
+                    break;
+                }
+            }
+        }
+        if (!wantsAudio) {
+            return false;
+        }
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            try {
+                request.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE });
+            } catch (IllegalStateException ignored) {
+                // Request was already settled or cancelled by WebView.
+            }
+            return true;
+        }
+
+        if (pendingAudioPermissionRequest != null && pendingAudioPermissionRequest != request) {
+            try {
+                pendingAudioPermissionRequest.deny();
+            } catch (IllegalStateException ignored) {
+                // Ignore stale WebView request.
+            }
+        }
+        pendingAudioPermissionRequest = request;
+        ActivityCompat.requestPermissions(
+                this,
+                new String[] { Manifest.permission.RECORD_AUDIO },
+                REQUEST_RECORD_AUDIO_PERMISSION
+        );
+        return true;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_RECORD_AUDIO_PERMISSION) {
+            return;
+        }
+        final PermissionRequest pending = pendingAudioPermissionRequest;
+        pendingAudioPermissionRequest = null;
+        if (pending == null) {
+            return;
+        }
+        boolean granted = grantResults != null
+                && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        try {
+            if (granted) {
+                pending.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE });
+            } else {
+                pending.deny();
+            }
+        } catch (IllegalStateException ignored) {
+            // Request was already settled or cancelled by WebView.
+        }
+    }
+}
+`;
+}
+
+function findMainActivityPath(appDir) {
+  const javaRoot = path.join(appDir, "src/main/java");
+  if (!fs.existsSync(javaRoot)) return null;
+  const preferred = path.join(javaRoot, "com/lakhman16/grainratio/MainActivity.java");
+  if (fs.existsSync(preferred)) return preferred;
+
+  const stack = [javaRoot];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        stack.push(full);
+      } else if (entry.isFile() && entry.name === "MainActivity.java") {
+        return full;
+      }
+    }
+  }
+  return null;
+}
+
 function configureAndroidRelease(androidDir = defaultAndroidDir, options = {}) {
   const appDir = path.join(androidDir, "app");
   const gradlePath = path.join(appDir, "build.gradle");
   const stringsPath = path.join(appDir, "src/main/res/values/strings.xml");
+  const manifestPath = path.join(appDir, "src/main/AndroidManifest.xml");
+  const mainActivityPath = findMainActivityPath(appDir);
   const googleServicesPath = path.join(appDir, "google-services.json");
 
   if (!fs.existsSync(gradlePath)) {
@@ -244,6 +447,28 @@ function configureAndroidRelease(androidDir = defaultAndroidDir, options = {}) {
   } else {
     console.log("android/app/build.gradle is already configured for release signing.");
   }
+
+  if (fs.existsSync(manifestPath)) {
+    const currentManifest = fs.readFileSync(manifestPath, "utf8");
+    const updatedManifest = patchAndroidManifest(currentManifest);
+    if (updatedManifest !== currentManifest) {
+      fs.writeFileSync(manifestPath, updatedManifest, "utf8");
+      console.log("Patched AndroidManifest.xml (added RECORD_AUDIO, stripped INTERNET with tools:node=\"remove\").");
+    } else {
+      console.log("AndroidManifest.xml is already configured for offline audio detection.");
+    }
+  }
+
+  if (mainActivityPath && fs.existsSync(mainActivityPath)) {
+    const currentActivity = fs.readFileSync(mainActivityPath, "utf8");
+    const updatedActivity = patchMainActivityJava(currentActivity);
+    if (updatedActivity !== currentActivity) {
+      fs.writeFileSync(mainActivityPath, updatedActivity, "utf8");
+      console.log(`Patched ${path.relative(androidDir, mainActivityPath)} with WebView audio capture permission bridge.`);
+    } else {
+      console.log("MainActivity.java already includes WebView audio capture permission bridge.");
+    }
+  }
 }
 
 if (require.main === module) {
@@ -256,6 +481,9 @@ if (require.main === module) {
 module.exports = {
   EXPECTED_APP_NAME,
   patchAppBuildGradle,
+  patchAndroidManifest,
+  patchMainActivityJava,
+  findMainActivityPath,
   verifyAppStringsXml,
   configureAndroidRelease,
 };
