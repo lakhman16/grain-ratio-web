@@ -223,11 +223,12 @@ public class MainActivity extends BridgeActivity {}
   assert.match(patchedActivity, /package com\.lakhman16\.grainratio;/);
   assert.match(patchedActivity, /extends BridgeActivity/);
   assert.match(patchedActivity, /new BridgeWebChromeClient\(getBridge\(\)\)/);
-  assert.match(patchedActivity, /onPermissionRequest/);
+  assert.match(patchedActivity, /onPermissionRequest[\s\S]*?runOnUiThread\(/);
+  assert.match(patchedActivity, /private static final int REQUEST_RECORD_AUDIO_PERMISSION = (\d+);/);
+  assert.match(patchedActivity, /ActivityCompat\.requestPermissions\([\s\S]*?REQUEST_RECORD_AUDIO_PERMISSION/);
+  assert.match(patchedActivity, /onRequestPermissionsResult[\s\S]*?requestCode != REQUEST_RECORD_AUDIO_PERMISSION/);
   assert.match(patchedActivity, /PermissionRequest\.RESOURCE_AUDIO_CAPTURE/);
   assert.match(patchedActivity, /Manifest\.permission\.RECORD_AUDIO/);
-  assert.match(patchedActivity, /ActivityCompat\.requestPermissions/);
-  assert.match(patchedActivity, /onRequestPermissionsResult/);
   assert.match(patchedActivity, /onPermissionRequestCanceled/);
   // Idempotent on second run
   assert.equal(patchMainActivityJava(patchedActivity), patchedActivity);

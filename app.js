@@ -133,6 +133,7 @@
   let autoListenStarting = false;
   let autoListenState = "idle"; // "idle" | "calibrating" | "listening" | "detecting" | "cooldown" | "error"
   let autoListenErrorCode = "";
+  let autoListenErrorName = "";
   let autoListenLevel = 0;
   let autoListenProgress = 0;
   let autoListenSensitivity = "medium";
@@ -3571,6 +3572,16 @@
     if (el.cmAutoListenBtn) {
       el.cmAutoListenBtn.hidden = !showPill;
       el.cmAutoListenBtn.setAttribute("aria-pressed", String(isListening));
+      if (el.cmAutoListenBtn.dataset) {
+        if (isListening) {
+          el.cmAutoListenBtn.dataset.active = "true";
+        } else {
+          delete el.cmAutoListenBtn.dataset.active;
+        }
+      }
+      if (!isListening && autoListenState === "error" && document.activeElement === el.cmAutoListenBtn && typeof el.cmAutoListenBtn.blur === "function") {
+        el.cmAutoListenBtn.blur();
+      }
     }
     if (el.cmAutoListenLabel) {
       el.cmAutoListenLabel.textContent = isListening
@@ -3585,7 +3596,19 @@
       }
     }
     if (el.cmAutoListenStatusText && showStrip) {
-      el.cmAutoListenStatusText.textContent = getAutoListenStatusText();
+      const statusText = getAutoListenStatusText();
+      el.cmAutoListenStatusText.textContent = statusText;
+      if (
+        autoListenState === "error" &&
+        autoListenErrorName &&
+        typeof document.createElement === "function" &&
+        typeof el.cmAutoListenStatusText.appendChild === "function"
+      ) {
+        const tag = document.createElement("span");
+        tag.className = "cm-al-error-tag";
+        tag.textContent = ` (${autoListenErrorName})`;
+        el.cmAutoListenStatusText.appendChild(tag);
+      }
     }
     if (el.cmAutoListenBarFill) {
       const pct = Math.max(0, Math.min(100, Math.round(autoListenLevel * 100)));
@@ -3634,6 +3657,7 @@
     if (clearError) {
       autoListenState = "idle";
       autoListenErrorCode = "";
+      autoListenErrorName = "";
     }
     renderAutoListenUI();
     if (hadActivity && !skipWakeLockSync) {
@@ -3668,6 +3692,9 @@
         autoListenProgress = 0;
         autoListenState = "error";
         autoListenErrorCode = (info && info.code) || "error";
+        autoListenErrorName =
+          (info && typeof info.errorName === "string" && info.errorName) ||
+          (info && info.error && typeof info.error.name === "string" ? info.error.name : "");
         if (autoListenController) {
           const ctrl = autoListenController;
           autoListenController = null;
@@ -3686,6 +3713,7 @@
 
     autoListenSensitivity = loadWhistleSensitivity();
     autoListenErrorCode = "";
+    autoListenErrorName = "";
     autoListenState = "calibrating";
     autoListenLevel = 0;
     autoListenProgress = 0;
@@ -3705,6 +3733,7 @@
       autoListenActive = false;
       autoListenState = "error";
       autoListenErrorCode = "unsupported";
+      autoListenErrorName = "";
       renderAutoListenUI({ whistleCounterMode: true });
       syncWakeLock();
       return;
@@ -3722,6 +3751,7 @@
       if (autoListenState !== "error") {
         autoListenState = "error";
         autoListenErrorCode = (res && res.code) || "error";
+        autoListenErrorName = (res && typeof res.errorName === "string") ? res.errorName : "";
       }
       renderAutoListenUI();
       syncWakeLock();

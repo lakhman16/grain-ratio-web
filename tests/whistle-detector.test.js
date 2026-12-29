@@ -269,7 +269,9 @@ test("mic controller requests raw audio, stops tracks and closes AudioContext on
   const deniedRes = await deniedCtrl.start();
   assert.equal(deniedRes.ok, false);
   assert.equal(deniedRes.code, "permission-denied");
+  assert.equal(deniedRes.errorName, "NotAllowedError");
   assert.equal(deniedErrors[0].code, "permission-denied");
+  assert.equal(deniedErrors[0].errorName, "NotAllowedError");
 
   // Missing mediaDevices error mapping
   const unsupportedCtrl = createWhistleMicController({
@@ -279,4 +281,146 @@ test("mic controller requests raw audio, stops tracks and closes AudioContext on
   const unsupportedRes = await unsupportedCtrl.start();
   assert.equal(unsupportedRes.ok, false);
   assert.equal(unsupportedRes.code, "unsupported");
+  assert.equal(unsupportedRes.errorName, "");
 });
+
+test("mic controller retries once with { audio: true } after 250ms on NotReadableError/OverconstrainedError/AbortError and propagates errorName", async () => {
+  for (const errName of ["NotReadableError", "OverconstrainedError", "AbortError"]) {
+    const calls = [];
+    const sleeps = [];
+    const events = [];
+    let attempt = 0;
+
+    const makeStream = (label) => ({
+      getTracks: () => [{ stop: () => { events.push(`stop:${label}`); } }],
+    });
+    class FakeAudioContext {
+      constructor() {
+        this.state = "running";
+        this.sampleRate = 48000;
+        this.id = ++attempt;
+      }
+      createMediaStreamSource() {
+        if (this.id === 1 && errName === "NotReadableError") {
+          // Simulate partial stream + AudioContext acquired before failing
+          const err = new Error("hal busy");
+          err.name = errName;
+          throw err;
+        }
+        return {
+          connect() {},
+          disconnect() { events.push(`disconnect:${this.id}`); },
+        };
+      }
+      createAnalyser() {
+        return {
+          fftSize: 0,
+          smoothingTimeConstant: 0,
+          frequencyBinCount: 1024,
+          getByteFrequencyData(arr) { arr.fill(10); },
+        };
+      }
+      close() {
+        events.push(`close:${this.id}`);
+        return Promise.resolve();
+      }
+    }
+
+    const ctrl = createWhistleMicController({
+      mediaDevices: {
+        async getUserMedia(constraints) {
+          calls.push(constraints);
+          if (calls.length === 1) {
+            if (errName === "NotReadableError") {
+              events.push("acquire:1");
+              return makeStream("1");
+            }
+            const err = new Error(errName);
+            err.name = errName;
+            throw err;
+          }
+          events.push("acquire:2");
+          return makeStream("2");
+        },
+      },
+      AudioContextCtor: FakeAudioContext,
+      setIntervalFn: () => 1,
+      clearIntervalFn: () => {},
+      sleepFn: async (ms) => {
+        sleeps.push(ms);
+        events.push(`sleep:${ms}`);
+      },
+    });
+
+    const res = await ctrl.start();
+    assert.equal(res.ok, true, `expected fallback success for ${errName}`);
+    assert.equal(res.usedFallback, true);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[0], {
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+    });
+    assert.deepEqual(calls[1], { audio: true });
+    assert.deepEqual(sleeps, [250]);
+
+    if (errName === "NotReadableError") {
+      // Partial stream + AudioContext from attempt 1 must be stopped/closed BEFORE retry sleep
+      const stop1 = events.indexOf("stop:1");
+      const close1 = events.indexOf("close:1");
+      const sleepIdx = events.indexOf("sleep:250");
+      const acq2 = events.indexOf("acquire:2");
+      assert.ok(stop1 > -1 && stop1 < sleepIdx, `expected stop:1 before sleep (${events})`);
+      assert.ok(close1 > -1 && close1 < sleepIdx, `expected close:1 before sleep (${events})`);
+      assert.ok(sleepIdx < acq2, `expected sleep before retry acquire (${events})`);
+    }
+    ctrl.stop();
+  }
+
+  // If both raw and fallback fail, propagate final errorName and code cleanly
+  const reported = [];
+  const calls = [];
+  const failingCtrl = createWhistleMicController({
+    mediaDevices: {
+      async getUserMedia(constraints) {
+        calls.push(constraints);
+        const err = new Error("still locked");
+        err.name = "NotReadableError";
+        throw err;
+      },
+    },
+    AudioContextCtor: class {},
+    sleepFn: async () => {},
+    onError: (info) => reported.push(info),
+  });
+  const failRes = await failingCtrl.start();
+  assert.equal(calls.length, 2);
+  assert.equal(failRes.ok, false);
+  assert.equal(failRes.code, "mic-busy");
+  assert.equal(failRes.errorName, "NotReadableError");
+  assert.equal(reported.length, 1);
+  assert.equal(reported[0].code, "mic-busy");
+  assert.equal(reported[0].errorName, "NotReadableError");
+
+  // NotAllowedError must NOT retry with fallback
+  let deniedCalls = 0;
+  const noRetryCtrl = createWhistleMicController({
+    mediaDevices: {
+      async getUserMedia() {
+        deniedCalls += 1;
+        const err = new Error("denied");
+        err.name = "NotAllowedError";
+        throw err;
+      },
+    },
+    AudioContextCtor: class {},
+    sleepFn: async () => { throw new Error("should not sleep on NotAllowedError"); },
+  });
+  const noRetryRes = await noRetryCtrl.start();
+  assert.equal(deniedCalls, 1);
+  assert.equal(noRetryRes.code, "permission-denied");
+  assert.equal(noRetryRes.errorName, "NotAllowedError");
+});
+

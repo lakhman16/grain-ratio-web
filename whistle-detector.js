@@ -297,18 +297,33 @@
     };
   }
 
+  const RAW_AUDIO_CONSTRAINTS = Object.freeze({
+    audio: Object.freeze({
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false
+    })
+  });
+  const FALLBACK_AUDIO_CONSTRAINTS = Object.freeze({ audio: true });
+  const DEFAULT_RETRY_DELAY_MS = 250;
+  const FALLBACK_RETRY_ERROR_NAMES = new Set([
+    "NotReadableError",
+    "OverconstrainedError",
+    "AbortError"
+  ]);
+
   function mapMicError(err) {
     const name = err && typeof err.name === "string" ? err.name : "";
     if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
-      return { code: "permission-denied", error: err };
+      return { code: "permission-denied", errorName: name, error: err };
     }
     if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-      return { code: "no-mic", error: err };
+      return { code: "no-mic", errorName: name, error: err };
     }
     if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError") {
-      return { code: "mic-busy", error: err };
+      return { code: "mic-busy", errorName: name, error: err };
     }
-    return { code: "error", error: err };
+    return { code: "error", errorName: name, error: err };
   }
 
   function createWhistleMicController(options) {
@@ -317,6 +332,9 @@
     const pollIntervalMs = Number.isFinite(opts.pollIntervalMs)
       ? Math.max(25, opts.pollIntervalMs)
       : DEFAULT_POLL_INTERVAL_MS;
+    const retryDelayMs = Number.isFinite(opts.retryDelayMs)
+      ? Math.max(0, opts.retryDelayMs)
+      : DEFAULT_RETRY_DELAY_MS;
     const onFrame = typeof opts.onFrame === "function" ? opts.onFrame : () => {};
     const onWhistle = typeof opts.onWhistle === "function" ? opts.onWhistle : () => {};
     const onError = typeof opts.onError === "function" ? opts.onError : () => {};
@@ -342,6 +360,8 @@
 
     const setIntervalFn = opts.setIntervalFn || ((fn, ms) => globalThis.setInterval(fn, ms));
     const clearIntervalFn = opts.clearIntervalFn || ((id) => globalThis.clearInterval(id));
+    const sleepFn =
+      opts.sleepFn || ((ms) => new Promise((resolve) => globalThis.setTimeout(resolve, ms)));
     const nowFn = opts.nowFn || (() => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now()));
 
     let active = false;
@@ -402,36 +422,18 @@
       cleanupNodes(prevStream, prevCtx, prevSource);
     }
 
-    async function start() {
-      if (active) {
-        return { ok: true, alreadyActive: true };
-      }
-      const mediaDevices = getMediaDevices();
-      const AudioCtx = getAudioContextCtor();
-      if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function" || !AudioCtx) {
-        const info = { code: "unsupported", error: null };
-        onError(info);
-        return { ok: false, code: info.code };
-      }
-
-      const token = ++sessionToken;
+    async function attemptOpen(mediaDevices, AudioCtx, constraints, token) {
       let acquiredStream = null;
       let acquiredCtx = null;
       let acquiredSource = null;
 
       try {
-        acquiredStream = await mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false
-          }
-        });
+        acquiredStream = await mediaDevices.getUserMedia(constraints);
 
         // Stopped while waiting for permission dialog: immediately release mic
         if (token !== sessionToken) {
           cleanupNodes(acquiredStream, null, null);
-          return { ok: false, code: "cancelled" };
+          return { cancelled: true };
         }
 
         acquiredCtx = new AudioCtx();
@@ -440,7 +442,7 @@
         }
         if (token !== sessionToken) {
           cleanupNodes(acquiredStream, acquiredCtx, null);
-          return { ok: false, code: "cancelled" };
+          return { cancelled: true };
         }
 
         acquiredSource = acquiredCtx.createMediaStreamSource(acquiredStream);
@@ -450,49 +452,97 @@
         // Connect source -> analyser only (never to destination to prevent feedback)
         acquiredSource.connect(analyser);
 
-        stream = acquiredStream;
-        audioCtx = acquiredCtx;
-        sourceNode = acquiredSource;
-        analyserNode = analyser;
-        bins = new Uint8Array(analyser.frequencyBinCount);
-        detector.reset();
-        active = true;
-
-        const tick = () => {
-          if (!active || !analyserNode || !audioCtx || !bins) return;
-          analyserNode.getByteFrequencyData(bins);
-          const result = detector.processFrame({
-            bins,
-            sampleRate: audioCtx.sampleRate || 48000,
-            fftSize: analyserNode.fftSize || DEFAULT_FFT_SIZE,
-            timestampMs: nowFn()
-          });
-          onFrame(result);
-          if (result.triggered) {
-            onWhistle(result);
-          }
+        return {
+          ok: true,
+          stream: acquiredStream,
+          audioCtx: acquiredCtx,
+          sourceNode: acquiredSource,
+          analyser
         };
-
-        // Emit immediate initial frame so UI shows calibrating right away
-        onFrame({
-          state: "calibrating",
-          level: 0,
-          progress: 0,
-          triggered: false,
-          cooldownRemainingMs: 0
-        });
-        pollId = setIntervalFn(tick, pollIntervalMs);
-
-        return { ok: true };
       } catch (err) {
         cleanupNodes(acquiredStream, acquiredCtx, acquiredSource);
         if (token !== sessionToken) {
-          return { ok: false, code: "cancelled" };
+          return { cancelled: true };
         }
-        const mapped = mapMicError(err);
-        onError(mapped);
-        return { ok: false, code: mapped.code };
+        return { ok: false, error: err };
       }
+    }
+
+    async function start() {
+      if (active) {
+        return { ok: true, alreadyActive: true };
+      }
+      const mediaDevices = getMediaDevices();
+      const AudioCtx = getAudioContextCtor();
+      if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function" || !AudioCtx) {
+        const info = { code: "unsupported", errorName: "", error: null };
+        onError(info);
+        return { ok: false, code: info.code, errorName: info.errorName };
+      }
+
+      const token = ++sessionToken;
+      let usedFallback = false;
+      let opened = await attemptOpen(mediaDevices, AudioCtx, RAW_AUDIO_CONSTRAINTS, token);
+
+      if (opened.cancelled) {
+        return { ok: false, code: "cancelled", errorName: "" };
+      }
+
+      if (!opened.ok) {
+        const errName = opened.error && typeof opened.error.name === "string" ? opened.error.name : "";
+        if (FALLBACK_RETRY_ERROR_NAMES.has(errName)) {
+          await sleepFn(retryDelayMs);
+          if (token !== sessionToken) {
+            return { ok: false, code: "cancelled", errorName: "" };
+          }
+          usedFallback = true;
+          opened = await attemptOpen(mediaDevices, AudioCtx, FALLBACK_AUDIO_CONSTRAINTS, token);
+          if (opened.cancelled) {
+            return { ok: false, code: "cancelled", errorName: "" };
+          }
+        }
+      }
+
+      if (!opened.ok) {
+        const mapped = mapMicError(opened.error);
+        onError(mapped);
+        return { ok: false, code: mapped.code, errorName: mapped.errorName };
+      }
+
+      stream = opened.stream;
+      audioCtx = opened.audioCtx;
+      sourceNode = opened.sourceNode;
+      analyserNode = opened.analyser;
+      bins = new Uint8Array(analyserNode.frequencyBinCount);
+      detector.reset();
+      active = true;
+
+      const tick = () => {
+        if (!active || !analyserNode || !audioCtx || !bins) return;
+        analyserNode.getByteFrequencyData(bins);
+        const result = detector.processFrame({
+          bins,
+          sampleRate: audioCtx.sampleRate || 48000,
+          fftSize: analyserNode.fftSize || DEFAULT_FFT_SIZE,
+          timestampMs: nowFn()
+        });
+        onFrame(result);
+        if (result.triggered) {
+          onWhistle(result);
+        }
+      };
+
+      // Emit immediate initial frame so UI shows calibrating right away
+      onFrame({
+        state: "calibrating",
+        level: 0,
+        progress: 0,
+        triggered: false,
+        cooldownRemainingMs: 0
+      });
+      pollId = setIntervalFn(tick, pollIntervalMs);
+
+      return { ok: true, usedFallback };
     }
 
     function setSensitivity(level) {

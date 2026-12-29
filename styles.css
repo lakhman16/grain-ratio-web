@@ -5297,9 +5297,17 @@ body.a11y-layout .stepper-header {
   transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
 
-.cm-auto-listen-pill:hover {
-  color: var(--cm-text, var(--text));
-  border-color: var(--cm-accent, var(--accent));
+@media (hover: hover) {
+  .cm-auto-listen-pill:hover {
+    color: var(--cm-text, var(--text));
+    border-color: var(--cm-accent, var(--accent));
+  }
+}
+
+.cm-auto-listen-pill[aria-pressed="false"] {
+  background: var(--cm-surface, var(--surface-inset));
+  border-color: var(--cm-border, var(--border-strong));
+  color: var(--cm-muted, var(--text-muted));
 }
 
 .cm-auto-listen-pill[aria-pressed="true"] {
@@ -5339,6 +5347,15 @@ body.a11y-layout .stepper-header {
 
 .cm-auto-listen-strip[data-state="error"] .cm-al-status-text {
   color: var(--danger, #c62828);
+}
+
+.cm-al-error-tag {
+  font-size: 0.66rem;
+  font-weight: 500;
+  opacity: 0.72;
+  color: var(--cm-muted, var(--text-soft));
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  white-space: nowrap;
 }
 
 .cm-al-top-row {
@@ -5521,6 +5538,13 @@ body.a11y-layout .stepper-header {
 :root[data-theme="matrix"] .cm-auto-listen-strip,
 :root[data-theme="matrix"] .cm-al-sens-group {
   border-style: dotted;
+}
+
+:root[data-theme="matrix"] .cm-auto-listen-pill[aria-pressed="false"] {
+  background: var(--cm-surface, #0a0a0a);
+  border-color: var(--cm-border, #333333);
+  border-style: dotted;
+  color: var(--cm-muted, #a3a3a3);
 }
 
 :root[data-theme="matrix"] .cm-auto-listen-pill[aria-pressed="true"] {
