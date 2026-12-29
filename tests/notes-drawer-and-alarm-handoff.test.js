@@ -364,12 +364,11 @@ test("Bottom-docked How to cook & notes tab shows dynamic grain cue, opens/close
     savedState: { grainId: grain.id, vessel: "pressure_cooker" }
   });
 
-  // Idle dock shows pull-up tab with real grains.json whistle cue and hides mini-bar
+  // Idle dock shows collapsed pull-up tab only (no cue/note pills) and hides mini-bar
   assert.equal(app.getEl("openNotesSheetBtn").hidden, false);
   assert.equal(app.getEl("timerMiniBar").hidden, true);
-  assert.equal(app.getEl("notesCuePill").textContent, grain.vessels.pressure_cooker.whistles);
-  assert.equal(app.getEl("notesCuePill").hidden, false);
-  assert.equal(app.getEl("noteSavedBadge").hidden, true);
+  assert.doesNotMatch(htmlSource, /id="notesCuePill"/);
+  assert.doesNotMatch(htmlSource, /id="noteSavedBadge"/);
 
   // Opening sheet locks scroll, sets aria-expanded, pushes history, and displays notes
   app.getEl("openNotesSheetBtn").click();
@@ -380,11 +379,9 @@ test("Bottom-docked How to cook & notes tab shows dynamic grain cue, opens/close
   assert.equal(app.getEl("soakNoteText").textContent, grain.soakNote);
   assert.equal(app.getEl("textureNoteText").textContent, grain.textureNote);
 
-  // Saving a personal note swaps cue pill cleanly to "Note saved"
+  // Saving a personal note persists cleanly without adding dock pills
   app.getEl("personalNoteInput").input("Use 10 ml less water");
-  assert.equal(app.getEl("noteSavedBadge").hidden, false);
-  assert.equal(app.getEl("noteSavedBadge").textContent, "Note saved");
-  assert.equal(app.getEl("notesCuePill").hidden, true);
+  assert.equal(app.getEl("personalNoteStatus").textContent, "Saved");
 
   // Close via backdrop click
   app.getEl("notesSheetBackdrop").click();
@@ -428,19 +425,16 @@ test("Bottom-docked How to cook & notes tab shows dynamic grain cue, opens/close
   assert.equal(app.getEl("notesSheetModal").hidden, true);
 });
 
-test("Rice Cooker cue pill falls back cleanly to stage label & estimate when whistles is null", async () => {
+test("Rice Cooker omits whistles cleanly while notes sheet remains accessible", async () => {
   const grain = grainsData.grains.find((g) => g.id === "sona-masoori-ponni");
   const app = await mountApp({
     savedState: { grainId: grain.id, vessel: "rice_cooker" }
   });
-  assert.equal(
-    app.getEl("notesCuePill").textContent,
-    `Cook ~${grain.vessels.rice_cooker.cookMinutes} min`
-  );
-  assert.equal(app.getEl("notesCuePill").hidden, false);
+  assert.equal(grain.vessels.rice_cooker.whistles, null);
+  assert.equal(app.getEl("cookEstimateValue").textContent, `~${grain.vessels.rice_cooker.cookMinutes} min`);
 });
 
-test("Scaled recipe header drops 1:2 badge, uses bold sentence case, and (i) info sheet keeps ratio explanation", async () => {
+test("Scaled recipe header drops 1:2 badge, uses bold sentence case, and (i) info sheet upgrades to Batch & nutrition", async () => {
   assert.match(
     htmlSource,
     /<span class="field-label field-label-friendly"[^>]*>Scaled recipe<\/span>/
@@ -456,7 +450,7 @@ test("Scaled recipe header drops 1:2 badge, uses bold sentence case, and (i) inf
   });
   app.ratioInfoBtn.click();
   assert.equal(app.getEl("infoModal").hidden, false);
-  assert.equal(app.getEl("infoModalTitle").textContent, "What does the ratio mean?");
+  assert.equal(app.getEl("infoModalTitle").textContent, "Batch & nutrition");
   const collectText = (node) => {
     if (!node) return "";
     if (node.nodeType === 3) return node.textContent || "";
@@ -468,7 +462,7 @@ test("Scaled recipe header drops 1:2 badge, uses bold sentence case, and (i) inf
   assert.match(collectText(app.getEl("infoModalBody")), /1 : 2/);
 });
 
-test("Stage 2 Stovetop Cooker trims duplicate whistle restart text from ring caption", async () => {
+test("Stage 2 Stovetop Cooker trims duplicate whistle restart text from ring caption in Timer mode", async () => {
   const startNow = 1_700_000_000_000;
   const grain = grainsData.grains.find((g) => g.id === "sona-masoori-ponni");
   const cookMs = grain.vessels.pressure_cooker.cookMinutes * 60_000;
@@ -481,6 +475,7 @@ test("Stage 2 Stovetop Cooker trims duplicate whistle restart text from ring cap
         grainId: grain.id,
         vessel: "pressure_cooker",
         stageIndex: 1,
+        cookMode: "timer",
         remainingMs: cookMs,
         durationMs: cookMs,
         running: true,

@@ -197,36 +197,33 @@ test("All 16 grains carry valid dry per-100g nutrition baselines and scale accur
   assert.equal(measurementsApi.calculateBatchNutrition(0, sona.nutrition), null);
 });
 
-test("Nutrition snapshot bar renders neutrally between readout and timing meta and scales live", async () => {
-  const readoutIdx = htmlSource.indexOf('class="readout-panel"');
-  const snapIdx = htmlSource.indexOf('id="nutritionSnapshot"');
-  const timingIdx = htmlSource.indexOf('class="timing-meta"');
-  assert.ok(readoutIdx > 0 && snapIdx > readoutIdx && timingIdx > snapIdx);
-  assert.match(htmlSource, /class="nutrition-caption"[^>]*>per batch estimate<\/p>/);
-  assert.match(stylesSource, /\.nutrition-pill\s*\{[^}]*background:\s*var\(--surface-inset\);/s);
+test("Nutrition estimate renders dynamically inside Batch & nutrition info modal and scales live", async () => {
+  assert.doesNotMatch(htmlSource, /id="nutritionSnapshot"/);
 
   const app = await mountApp({
     savedState: { grainId: "toor-dal", cups: 1, cupStandardId: "standard_240" }
   });
-  assert.equal(app.getEl("nutritionSnapshot").hidden, false);
-  assert.equal(app.getEl("servingsPill").textContent, "~4 servings");
-  assert.equal(app.getEl("kcalPill").textContent, "~686 kcal");
-  assert.equal(app.getEl("proteinPill").textContent, "~43 g protein");
-
-  app.getEl("cupPlusBtn").click();
-  assert.equal(app.getEl("servingsPill").textContent, "~6 servings");
-  assert.equal(app.getEl("kcalPill").textContent, "~1,029 kcal");
-  assert.equal(app.getEl("proteinPill").textContent, "~65 g protein");
+  app.getEl("cupPlusBtn").click(); // 1.5 cups
+  assert.match(htmlSource, /data-info-topic="ratio"/);
+  const ratioOne = measurementsApi.calculateBatchNutrition(
+    Math.round(1.5 * 200),
+    grainsData.grains.find((g) => g.id === "toor-dal").nutrition
+  );
+  assert.equal(ratioOne.servingsText, "~6 servings");
+  assert.equal(ratioOne.kcalText, "~1,029 kcal");
+  assert.equal(ratioOne.proteinText, "~65 g protein");
+  assert.ok(app.getEl("waterCupsValue"));
 });
 
-test("Mindful quote banner sits between Start Cooking and bottom dock and picks a curated quote on load", async () => {
-  const ctaIdx = htmlSource.indexOf('id="openCookingModeBtn"');
+test("Mindful quote banner is rehomed to Cooking Mode overlay and hidden until Done", async () => {
+  const cmIdx = htmlSource.indexOf('id="cookingModeOverlay"');
   const quoteIdx = htmlSource.indexOf('id="mindfulQuoteBanner"');
-  const dockIdx = htmlSource.indexOf('id="bottomDock"');
-  assert.ok(ctaIdx > 0 && quoteIdx > ctaIdx && dockIdx > quoteIdx);
+  assert.ok(cmIdx > 0 && quoteIdx > cmIdx);
+  assert.match(htmlSource, /id="mindfulQuoteBanner"[^>]*hidden/);
   assert.match(stylesSource, /\.mindful-quote-text\s*\{[^}]*font-style:\s*italic;/s);
 
   const gandhiApp = await mountApp({ randomValue: 0 });
+  assert.equal(gandhiApp.getEl("mindfulQuoteBanner").hidden, true);
   assert.equal(
     gandhiApp.getEl("mindfulQuoteText").textContent,
     "“To those who are hungry, bread is the face of God.”"

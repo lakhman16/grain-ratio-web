@@ -276,7 +276,7 @@ test("All 7 locale JSONs have valid syntax, zero duplicate keys, 100% key/placeh
     assert.match(swSource, new RegExp(`"\\./data/i18n/${code}\\.json"`));
   }
 
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v27";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v28";/);
 });
 
 test("Language picker lists all 7 languages, persists choice, uses requested short labels, and falls back to en", async () => {
@@ -308,8 +308,11 @@ test("Language picker lists all 7 languages, persists choice, uses requested sho
 });
 
 test("All three (i) info sheets, mismatch banner, Copy output, and vessel tips are localized with zero (estimate) leak", async () => {
-  // Check English cup-size typo fix
-  assert.match(localeDicts.en["info.cupSize.intro"], /\[\[How many cups\?\]\] is the/);
+  // Check trimmed 1-sentence English cup-size intro
+  assert.equal(
+    localeDicts.en["info.cupSize.intro"],
+    "Match the cup you actually scoop with so ml and grams stay accurate."
+  );
 
   // Non-English pressure-cooker notes templates never leak English "(estimate)"
   for (const code of ["ta", "ml", "hi", "kn", "te", "ja"]) {

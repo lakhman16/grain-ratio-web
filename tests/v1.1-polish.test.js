@@ -196,7 +196,6 @@ test("v1.1 setup screen keeps favorite star grouped with grain title, unified ne
   assert.match(htmlSource, /class="active-grain-title-row"[\s\S]*?id="selectedGrainName"[\s\S]*?id="selectedFavBtn"[\s\S]*?<\/div>/);
   assert.doesNotMatch(stylesSource, /data-severity="caution"/);
   assert.match(stylesSource, /\.pre-cook-safety-text\s*\{[^}]*min-height:\s*calc\(3 \* 1\.3em\);/s);
-  assert.match(stylesSource, /\.nutrition-snapshot\s*\{[^}]*flex-direction:\s*row;/s);
   assert.doesNotMatch(htmlSource, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
   assert.doesNotMatch(stylesSource, /@font-face/);
 });
@@ -293,43 +292,17 @@ test("3-theme system cycles Light -> Dark -> AMOLED Dot -> Light, persists theme
   assert.match(stylesSource, /\.cm-dot-matrix\s*\{[^}]*display:\s*none;/s);
   assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.cooking-mode-overlay:not\(\.cm-a11y-mode\)\s+\.cm-dot-matrix\s*\{[^}]*display:\s*flex;/s);
   assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.cooking-mode-overlay:not\(\.cm-a11y-mode\)\s+\.cm-digits\s*\{[^}]*position:\s*absolute;/s);
-  assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.notes-dock-tab,[\s\S]*?\.app-footer,[\s\S]*?\.picker-sheet\s*\{[^}]*border-bottom-style:\s*none;/s);
+  assert.match(stylesSource, /:root\[data-theme="matrix"\]\s+\.notes-dock-tab,[\s\S]*?\.picker-sheet\s*\{[^}]*border-bottom-style:\s*none;/s);
   assert.doesNotMatch(stylesSource, /prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)\s*\{/);
   assert.match(htmlSource, /class="icon-matrix"/);
 });
 
-test("Quick Cook Steps preview uses existing data, opens How to cook & notes, and is height-gated cleanly", async () => {
-  const app = await mountApp();
-
-  assert.match(stylesSource, /\.quick-cook-preview\s*\{[^}]*display:\s*none;/s);
-  assert.match(stylesSource, /@media\s*\(min-height:\s*840px\)\s*\{\s*\.quick-cook-preview\s*\{\s*display:\s*flex;/s);
-  assert.doesNotMatch(stylesSource, /@media\s*\(max-height:\s*879px\)/);
-  assert.doesNotMatch(stylesSource, /@media\s*\(max-height:\s*869px\)/);
-  assert.match(stylesSource, /body\.a11y-layout\s+\.quick-cook-step-text\s*\{[^}]*white-space:\s*normal;/s);
-  assert.match(stylesSource, /body\.a11y-layout\s+\.pre-cook-safety-text\s*\{[^}]*min-height:\s*0;/s);
-
-  const preview = app.getEl("quickCookPreview");
-  assert.equal(app.getEl("quickStepSoakLabel").textContent, "Soak");
-  assert.match(app.getEl("quickStepSoakText").textContent, /Rinse 2–3×/);
-  assert.equal(app.getEl("quickStepCookLabel").textContent, "Cook");
-  assert.match(app.getEl("quickStepCookText").textContent, /2–3 whistles/);
-  assert.equal(app.getEl("quickStepReleaseLabel").textContent, "Release");
-  assert.match(app.getEl("quickStepReleaseText").textContent, /10 min/);
-
-  // Tapping preview opens existing How to cook & notes modal
-  assert.equal(app.getEl("notesSheetModal").hidden, true);
-  preview.click();
-  assert.equal(app.getEl("notesSheetModal").hidden, false);
-  assert.equal(preview.getAttribute("aria-expanded"), "true");
-  app.getEl("closeNotesSheetBtn").click();
-  assert.equal(app.getEl("notesSheetModal").hidden, true);
-  assert.equal(preview.getAttribute("aria-expanded"), "false");
-
-  // Switching to Open Pot updates Release -> Rest and keeps preview in sync
-  const openPotBtn = app.getEl("vesselFilters").children.find((b) => b.textContent === "Open Pot");
-  assert.ok(openPotBtn);
-  openPotBtn.click();
-  assert.equal(app.getEl("quickStepReleaseLabel").textContent, "Rest");
+test("Quick Cook Steps preview and obsolete 840px height-gating media query are removed in v1.0.6", () => {
+  assert.doesNotMatch(htmlSource, /id="quickCookPreview"/);
+  assert.doesNotMatch(stylesSource, /\.quick-cook-preview/);
+  assert.doesNotMatch(stylesSource, /@media\s*\(min-height:\s*840px\)/);
+  assert.doesNotMatch(stylesSource, /body\.mini-bar-visible/);
+  assert.doesNotMatch(htmlSource, /class="app-footer"/);
 });
 
 test("v1.1 triggers light 10ms haptic pulse on vessel switch, cup size switch, and Start/Pause", async () => {

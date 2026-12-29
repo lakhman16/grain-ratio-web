@@ -405,8 +405,9 @@ test("Option A removes inline Stage Timer, restores symmetrical 50/50 top-aligne
   assert.ok(htmlSource.indexOf('id="fullScreenIntentNotice"') > cmIdx);
   assert.ok(htmlSource.indexOf('id="timerLockNotice"') > cmIdx);
 
-  // Stacked DRY GRAIN secondary line (no stranded middle dot)
-  assert.match(htmlSource, /class="result-secondary result-secondary-stack"/);
+  // Clean single-line DRY GRAIN secondary line (cup footnote removed in v1.0.6)
+  assert.match(htmlSource, /id="grainSecondaryValue" class="result-secondary"/);
+  assert.doesNotMatch(htmlSource, /id="cupStandardNote"/);
   assert.doesNotMatch(htmlSource, /id="grainGramsValue">—<\/span> g ·/);
 
   // Symmetrical 50/50 top-aligned neutral readout
@@ -423,5 +424,4 @@ test("Option A removes inline Stage Timer, restores symmetrical 50/50 top-aligne
   assert.match(stylesSource, /\.segment-btn\[aria-pressed="true"\]\s*\{[^}]*--active-soft-bg/s);
   assert.match(stylesSource, /#cmWakeLockBtn\[aria-pressed="true"\]:not\(:disabled\),[\s\S]*--toggle-active-bg/);
   assert.match(stylesSource, /--toggle-active-icon:/);
-  assert.match(stylesSource, /body\.mini-bar-visible \.app-shell/);
 });

@@ -368,37 +368,26 @@ test("Rest/Release labels, unified 4-vessel guidance severities, Open Pot Stage 
     initialState: { grainId: "sona-masoori-ponni", vessel: "pressure_cooker", cups: 1, cupStandardId: "standard_240" },
   });
 
-  // Stovetop Cooker -> Release + Information guidance
+  // Stovetop Cooker -> Release, no generic vessel banner on Setup for non-hazard grains
   assert.equal(app.getEl("releaseSpecLabel").textContent, "Release");
-  assert.equal(app.getEl("preCookSafetyCard").hidden, false);
-  assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "info");
-  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Information");
-  assert.match(app.getEl("preCookSafetyText").textContent, /vent\/weight care/i);
-  assert.match(app.getEl("preCookSafetyText").textContent, /not a cooker capacity check/i);
-
-  // Instant Pot -> Release + Information guidance
-  app.clickVessel("Instant Pot");
-  assert.equal(app.getEl("releaseSpecLabel").textContent, "Release");
-  assert.equal(app.getEl("preCookSafetyCard").hidden, false);
-  assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "info");
-  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Information");
-
-  // Rice Cooker -> Rest + Information guidance
-  app.clickVessel("Rice Cooker");
-  assert.equal(app.getEl("releaseSpecLabel").textContent, "Rest");
-  assert.equal(app.getEl("preCookSafetyCard").hidden, false);
-  assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "info");
-  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Information");
-  assert.match(app.getEl("preCookSafetyText").textContent, /supplied measuring cup/i);
+  assert.equal(app.getEl("preCookSafetyCard").hidden, true);
   assert.equal(app.getEl("safetyNoteLine").hidden, false);
 
-  // Open Pot -> Rest + Information guidance + Stage 2 completion uses rest covered
+  // Instant Pot -> Release, no generic vessel banner on Setup
+  app.clickVessel("Instant Pot");
+  assert.equal(app.getEl("releaseSpecLabel").textContent, "Release");
+  assert.equal(app.getEl("preCookSafetyCard").hidden, true);
+
+  // Rice Cooker -> Rest, no generic vessel banner on Setup
+  app.clickVessel("Rice Cooker");
+  assert.equal(app.getEl("releaseSpecLabel").textContent, "Rest");
+  assert.equal(app.getEl("preCookSafetyCard").hidden, true);
+  assert.equal(app.getEl("safetyNoteLine").hidden, false);
+
+  // Open Pot -> Rest, no generic vessel banner on Setup + Stage 2 completion uses rest covered
   app.clickVessel("Open Pot");
   assert.equal(app.getEl("releaseSpecLabel").textContent, "Rest");
-  assert.equal(app.getEl("preCookSafetyCard").hidden, false);
-  assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "info");
-  assert.equal(app.getEl("preCookSafetyBadge").textContent, "Information");
-  assert.match(app.getEl("preCookSafetyText").textContent, /low simmer/i);
+  assert.equal(app.getEl("preCookSafetyCard").hidden, true);
 
   app.getEl("openCookingModeBtn").click();
   assert.match(appSource, /Simmer done — turn off heat and rest covered/);
@@ -434,12 +423,12 @@ test("Rest/Release labels, unified 4-vessel guidance severities, Open Pot Stage 
   assert.doesNotMatch(mountedDone.getEl("cmStageHintText").textContent, /ready to serve/i);
 });
 
-test("Offline packaging includes data/grains.json and sw.js v27 upgrades cleanly from v26 without clearing state or reloading", async () => {
+test("Offline packaging includes data/grains.json and sw.js v28 upgrades cleanly from v27 without clearing state or reloading", async () => {
   assert.match(buildWwwSource, /"data"/);
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v27";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v28";/);
   assert.match(swSource, /"\.\/data\/grains\.json"/);
 
-  const cachesStore = new Map([["grain-ratio-v26", new Map([["./index.html", "old-html"]])]]);
+  const cachesStore = new Map([["grain-ratio-v27", new Map([["./index.html", "old-html"]])]]);
   let claimed = false;
   let skipped = false;
   const listeners = new Map();
@@ -481,25 +470,25 @@ test("Offline packaging includes data/grains.json and sw.js v27 upgrades cleanly
 
   vm.runInContext(swSource, swCtx, { filename: "sw.js" });
 
-  // Install v27
+  // Install v28
   let installPromise;
   listeners.get("install")({ waitUntil: (p) => { installPromise = p; } });
   await installPromise;
   assert.equal(skipped, true);
-  assert.ok(cachesStore.has("grain-ratio-v27"));
-  assert.equal(cachesStore.get("grain-ratio-v27").get("./data/grains.json"), "fresh:./data/grains.json");
-  assert.equal(cachesStore.get("grain-ratio-v27").get("./app.js"), "fresh:./app.js");
-  assert.equal(cachesStore.get("grain-ratio-v27").get("./index.html"), "fresh:./index.html");
+  assert.ok(cachesStore.has("grain-ratio-v28"));
+  assert.equal(cachesStore.get("grain-ratio-v28").get("./data/grains.json"), "fresh:./data/grains.json");
+  assert.equal(cachesStore.get("grain-ratio-v28").get("./app.js"), "fresh:./app.js");
+  assert.equal(cachesStore.get("grain-ratio-v28").get("./index.html"), "fresh:./index.html");
 
-  // Activate v27 -> deletes v26 without touching localStorage or reloading
+  // Activate v28 -> deletes v27 without touching localStorage or reloading
   let activatePromise;
   listeners.get("activate")({ waitUntil: (p) => { activatePromise = p; } });
   await activatePromise;
   assert.equal(claimed, true);
-  assert.equal(cachesStore.has("grain-ratio-v26"), false);
-  assert.equal(cachesStore.has("grain-ratio-v27"), true);
+  assert.equal(cachesStore.has("grain-ratio-v27"), false);
+  assert.equal(cachesStore.has("grain-ratio-v28"), true);
 
-  // Offline fetch serves updated v27 asset
+  // Offline fetch serves updated v28 asset
   let fetchPromise;
   listeners.get("fetch")({
     request: { method: "GET", url: "https://example.test/data/grains.json", mode: "cors" },
@@ -534,14 +523,19 @@ test("All 16 grains x 4 vessels render unified guidance with correct severity an
       const card = app.getEl("preCookSafetyCard");
       const badge = app.getEl("preCookSafetyBadge");
       const text = app.getEl("preCookSafetyText");
-      assert.equal(card.hidden, false, `${grain.id}.${vesselId} guidance must be visible`);
-      assert.ok(text.textContent.trim().length > 20, `${grain.id}.${vesselId} guidance must be non-empty`);
+      const hasGrainHazard = Boolean(grain.safetyNote);
       if (grain.id === "rajma-kidney-beans" && vesselId !== "open_pot") {
+        assert.equal(card.hidden, false, `${grain.id}.${vesselId} critical hazard must be visible`);
         assert.equal(card.dataset.severity, "critical", `${grain.id}.${vesselId}`);
         assert.equal(badge.textContent, "Critical", `${grain.id}.${vesselId}`);
-      } else {
+        assert.ok(text.textContent.trim().length > 20, `${grain.id}.${vesselId} guidance must be non-empty`);
+      } else if (hasGrainHazard) {
+        assert.equal(card.hidden, false, `${grain.id}.${vesselId} grain hazard must be visible`);
         assert.equal(card.dataset.severity, "info", `${grain.id}.${vesselId}`);
         assert.equal(badge.textContent, "Information", `${grain.id}.${vesselId}`);
+        assert.ok(text.textContent.trim().length > 20, `${grain.id}.${vesselId} guidance must be non-empty`);
+      } else {
+        assert.equal(card.hidden, true, `${grain.id}.${vesselId} non-hazard Setup banner must be hidden`);
       }
       checked += 1;
     }

@@ -476,7 +476,7 @@ test("Save, restore, rename, delete, duplicate names, and preservation of favori
   const savedItem = rawStored.setups[0];
   assert.deepEqual(
     Object.keys(savedItem).sort(),
-    ["createdAt", "cupStandardId", "cups", "grainId", "id", "name", "updatedAt", "vesselId"]
+    ["createdAt", "cupStandardId", "cups", "grainId", "grams", "id", "inputMode", "name", "people", "updatedAt", "vesselId"]
   );
 
   // Duplicate name allowed with non-blocking hint

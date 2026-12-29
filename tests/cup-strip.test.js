@@ -356,10 +356,9 @@ async function mountApp({ savedCups = 1, cupDialWidth = 220 } = {}) {
   };
 }
 
-test("initial load jumps immediately to saved cup without animation and populates header readout", async () => {
+test("initial load jumps immediately to saved cup without animation", async () => {
   const app = await mountApp({ savedCups: 6, cupDialWidth: 220 });
   assert.equal(app.getSelectedCup(), 6);
-  assert.equal(app.getEl("cupsReadout").textContent, "6 cups");
   assert.equal(app.getEl("grainCupsValue").textContent, "6");
   assert.equal(app.getEl("grainUnitLabel").textContent, "cups");
   assert.equal(app.cupDial.scrollToCalls.length, 0);
@@ -372,7 +371,8 @@ test("initial load jumps immediately to saved cup without animation and populate
 
   const halfApp = await mountApp({ savedCups: 0.5, cupDialWidth: 220 });
   assert.equal(halfApp.getSelectedCup(), 0.5);
-  assert.equal(halfApp.getEl("cupsReadout").textContent, "½ cup");
+  assert.equal(halfApp.getEl("grainCupsValue").textContent, "½");
+  assert.equal(halfApp.getEl("grainUnitLabel").textContent, "cup");
   assert.equal(halfApp.cupDial.scrollLeft, 0);
   assert.equal(halfApp.cupDialWrap.dataset.fadeLeft, "false");
   assert.equal(halfApp.cupDialWrap.dataset.fadeRight, "true");
@@ -394,7 +394,7 @@ test("scrolling the strip only browses and never changes selection, readout, mat
   app.flushTimers();
 
   assert.equal(app.getSelectedCup(), 1);
-  assert.equal(app.getEl("cupsReadout").textContent, "1 cup");
+  assert.equal(app.getEl("grainCupsValue").textContent, "1");
   assert.equal(app.getEl("waterCupsValue").textContent, initialWater);
   assert.equal(app.getEl("grainGramsValue").textContent, initialGrams);
   assert.equal(app.getEl("waterJarFill").getAttribute("y"), initialJarFillY);
@@ -427,7 +427,7 @@ test("tapping a pill updates selection, readout, and storage immediately while h
   pill5.click();
 
   assert.equal(app.getSelectedCup(), 1);
-  assert.equal(app.getEl("cupsReadout").textContent, "1 cup");
+  assert.equal(app.getEl("grainCupsValue").textContent, "1");
   assert.equal(app.prefSets.length, initialPrefCount);
 
   // Quick tap immediately after a canceled drag must select right away
@@ -436,7 +436,7 @@ test("tapping a pill updates selection, readout, and storage immediately while h
   pill25.click();
 
   assert.equal(app.getSelectedCup(), 2.5);
-  assert.equal(app.getEl("cupsReadout").textContent, "2½ cups");
+  assert.equal(app.getEl("grainCupsValue").textContent, "2½");
   assert.deepEqual({ ...app.prefSets.at(-1) }, { key: "grainratio_cups_v1", value: "2.5" });
   assert.equal(JSON.parse(app.localStore.get("grainratio_state_v1")).cups, 2.5);
 });
@@ -446,7 +446,7 @@ test("minus and plus buttons step by 0.5 and smoothly scroll only with inline ne
 
   app.getEl("cupMinusBtn").click();
   assert.equal(app.getSelectedCup(), 0.5);
-  assert.equal(app.getEl("cupsReadout").textContent, "½ cup");
+  assert.equal(app.getEl("grainCupsValue").textContent, "½");
   assert.equal(app.getEl("cupMinusBtn").disabled, true);
   assert.deepEqual({ ...app.getPill(0.5).scrollIntoViewCalls.at(-1) }, {
     behavior: "smooth",
@@ -456,7 +456,7 @@ test("minus and plus buttons step by 0.5 and smoothly scroll only with inline ne
 
   app.getEl("cupPlusBtn").click();
   assert.equal(app.getSelectedCup(), 1);
-  assert.equal(app.getEl("cupsReadout").textContent, "1 cup");
+  assert.equal(app.getEl("grainCupsValue").textContent, "1");
   assert.equal(app.getEl("cupMinusBtn").disabled, false);
   assert.deepEqual({ ...app.getPill(1).scrollIntoViewCalls.at(-1) }, {
     behavior: "smooth",
@@ -465,15 +465,15 @@ test("minus and plus buttons step by 0.5 and smoothly scroll only with inline ne
   });
 });
 
-test("CSS and HTML use free horizontal scrolling, dynamic fades, scroll-margin-inline, and header readout", () => {
+test("CSS and HTML use free horizontal scrolling, dynamic fades, scroll-margin-inline, and inputModeToggle", () => {
   assert.match(stylesSource, /\.cup-dial\s*\{[^}]*scroll-snap-type:\s*none;/s);
   assert.match(stylesSource, /\.cup-dial\s*\{[^}]*overscroll-behavior-x:\s*contain;/s);
   assert.doesNotMatch(stylesSource, /scroll-snap-type:\s*x\s+mandatory/);
   assert.doesNotMatch(stylesSource, /\.cup-dial::before\s*,/);
   assert.match(stylesSource, /\.cup-dial-pill\s*\{[^}]*scroll-margin-inline:/s);
-  assert.match(stylesSource, /\.cups-header-readout\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/s);
   assert.match(stylesSource, /\.cup-dial-wrap\[data-fade-left="true"\]::before/);
   assert.match(stylesSource, /\.cup-dial-wrap\[data-fade-right="true"\]::after/);
-  assert.match(htmlSource, /id="cupsReadout"/);
+  assert.doesNotMatch(htmlSource, /id="cupsReadout"/);
+  assert.match(htmlSource, /id="inputModeToggle"/);
   assert.match(htmlSource, /id="cupDialWrap"/);
 });

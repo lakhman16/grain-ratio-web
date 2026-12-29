@@ -231,7 +231,7 @@ test("First whistle heard is shown only on Stovetop Cooker Cook stage with real 
   });
   assert.equal(soakApp.getEl("cmWhistleControlBox").hidden, true);
 
-  // Stage 1 (Cook) on pressure_cooker: visible with real whistles text
+  // Stage 1 (Cook) on pressure_cooker in Timer mode: visible with real whistles text
   const cookApp = await mountApp({
     savedState: {
       grainId: grain.id,
@@ -240,6 +240,7 @@ test("First whistle heard is shown only on Stovetop Cooker Cook stage with real 
         grainId: grain.id,
         vessel: "pressure_cooker",
         stageIndex: 1,
+        cookMode: "timer",
         remainingMs: cookMs,
         durationMs: cookMs,
         running: false,
@@ -330,6 +331,7 @@ test("First whistle heard anchors cook countdown, updates LiveTimer wrapper, pre
         grainId: grain.id,
         vessel: "pressure_cooker",
         stageIndex: 1,
+        cookMode: "timer",
         remainingMs: cookMs,
         durationMs: cookMs,
         running: false,
