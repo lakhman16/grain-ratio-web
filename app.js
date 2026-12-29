@@ -282,7 +282,6 @@
       "preCookSafetyIcon",
       "preCookSafetyBadge",
       "preCookSafetyText",
-      "switchToOpenPotBtn",
       "openCookingModeBtn",
       "openCookingModeLabel",
       "timerMiniBar",
@@ -2392,11 +2391,9 @@
     scrollCupDialTo(state.cups, { smooth: false });
 
     const focusTarget =
-      check.restricted && el.switchToOpenPotBtn && !el.switchToOpenPotBtn.hidden
-        ? el.switchToOpenPotBtn
-        : el.openCookingModeBtn && !el.openCookingModeBtn.disabled
-          ? el.openCookingModeBtn
-          : el.openSetupsBtn;
+      el.openCookingModeBtn && !el.openCookingModeBtn.disabled
+        ? el.openCookingModeBtn
+        : el.openSetupsBtn;
     restoreTriggerFocus(focusTarget, el.openSetupsBtn);
 
     const summary = buildScalerAnnouncementText();
@@ -3623,9 +3620,7 @@
         ? vesselData.whistles.trim()
         : "";
     const whistlesText = rawWhistles ? trGrainWhistles(grain, "pressure_cooker", rawWhistles) : "";
-    const targetSuffix = whistlesText
-      ? tOpt("cm.whistleEstimateSuffix", ` · Estimate: ${whistlesText}`, { whistles: whistlesText })
-      : "";
+    const whistlesInline = formatInlineWhistles(whistlesText);
     const isFresh =
       !timer.running &&
       !timer.whistleConfirmed &&
@@ -3637,13 +3632,13 @@
         return {
           phase: "anchored_running",
           anchored: true,
-          buttonLabel: tOpt("cm.whistleRestartBtn", "Restart from 1st whistle"),
-          statusText: `${tOpt("cm.whistleStatusAnchoredRun", "First whistle logged · follow model manual")}${targetSuffix}`,
-          hintText: whistlesText
+          buttonLabel: tOpt("cm.whistleRestartBtn", "Restart from first whistle"),
+          statusText: tOpt("cm.whistleStatusAnchoredRun", "First whistle logged · follow model manual"),
+          hintText: whistlesInline
             ? tOpt(
                 "cm.whistleHintAnchored",
-                `Whistle counts are estimates (${whistlesText}), not a doneness test. Follow your model manual.`,
-                { whistles: whistlesText }
+                `Whistle counts are estimates: ${whistlesInline}, not a doneness test. Follow your model manual.`,
+                { whistles: whistlesInline }
               )
             : tOpt("cm.whistleHintLowerHeat", "Lower heat slightly as directed by your model manual."),
           subStatusText: tOpt("cm.whistleSubRun", "Cooking · lower heat")
@@ -3652,8 +3647,8 @@
       return {
         phase: "anchored_paused",
         anchored: true,
-        buttonLabel: tOpt("cm.whistleRestartBtn", "Restart from 1st whistle"),
-        statusText: `${tOpt("cm.whistleStatusAnchoredPause", "Paused after first whistle")}${targetSuffix}`,
+        buttonLabel: tOpt("cm.whistleRestartBtn", "Restart from first whistle"),
+        statusText: tOpt("cm.whistleStatusAnchoredPause", "Paused after first whistle"),
         hintText: tOpt("cm.whistleHintPaused", "Timer paused after first whistle."),
         subStatusText: tOpt("cm.paused", "Paused")
       };
@@ -3664,7 +3659,7 @@
         phase: "running_unanchored",
         anchored: false,
         buttonLabel: tOpt("cm.firstWhistle", "First whistle heard"),
-        statusText: `${tOpt("cm.whistleStatusRun", `Hear the first whistle? Tap to restart ${cookMins} min`, { mins: cookMins })}${targetSuffix}`,
+        statusText: tOpt("cm.whistleStatusRun", `Hear the first whistle? Tap to restart ${cookMins} min`, { mins: cookMins }),
         hintText: tOpt("cm.whistleHintPressure", "Pressure cooking"),
         subStatusText: tOpt("cm.whistleSubCounting", "Counting down…")
       };
@@ -3675,12 +3670,12 @@
         phase: "waiting",
         anchored: false,
         buttonLabel: tOpt("cm.firstWhistle", "First whistle heard"),
-        statusText: `${tOpt("cm.whistleStatusWait", "Waiting for first whistle")}${targetSuffix}`,
+        statusText: tOpt("cm.whistleStatusWait", "Waiting for first whistle"),
         hintText: tOpt(
           "cm.whistleHintWait",
           "Follow your model manual for when timing starts. Whistles are estimates, not a universal pressure signal."
         ),
-        subStatusText: tOpt("cm.whistleSubWait", "Waiting for 1st whistle")
+        subStatusText: tOpt("cm.whistleSubWait", "Waiting for first whistle")
       };
     }
 
@@ -3688,10 +3683,25 @@
       phase: "paused_unanchored",
       anchored: false,
       buttonLabel: tOpt("cm.firstWhistle", "First whistle heard"),
-      statusText: `${tOpt("cm.whistleStatusPause", `Paused · tap to start ${cookMins} min from first whistle`, { mins: cookMins })}${targetSuffix}`,
+      statusText: tOpt("cm.whistleStatusPause", `Paused · tap to start ${cookMins} min from first whistle`, { mins: cookMins }),
       hintText: tOpt("cm.paused", "Paused"),
       subStatusText: tOpt("cm.paused", "Paused")
     };
+  }
+
+  function formatInlineWhistles(text, style = "comma") {
+    const raw = String(text || "").trim();
+    if (!raw) return "";
+    // Match ASCII (...) or fullwidth （...） trailing heat modifier
+    const m = raw.match(/^(.+?)\s*(?:\(([^()]+)\)|（([^（）]+)）)\s*$/);
+    if (!m) return raw;
+    const base = m[1].trim();
+    const heat = (m[2] || m[3] || "").trim();
+    if (!heat) return base;
+    if (style === "on" && state.lang === "en") {
+      return `${base} on ${heat}`;
+    }
+    return `${base}, ${heat}`;
   }
 
   function handleFirstWhistleHeard() {
@@ -5305,6 +5315,22 @@
     return Boolean(el.cookingModeOverlay && !el.cookingModeOverlay.hidden);
   }
 
+  function switchUnvalidatedRajmaToOpenPot() {
+    triggerHaptic("light");
+    state.vessel = "open_pot";
+    syncTimerToSelection(false);
+    saveState();
+    renderAll();
+    scheduleScalerAnnouncement();
+    if (
+      el.openCookingModeBtn &&
+      !el.openCookingModeBtn.disabled &&
+      typeof el.openCookingModeBtn.focus === "function"
+    ) {
+      el.openCookingModeBtn.focus();
+    }
+  }
+
   function syncCookingLaunchers() {
     const t = state.timer;
     const cmOpen = isCookingModeOpen();
@@ -5312,12 +5338,22 @@
     const activeGrain = getGrainById(state.grainId);
     const blockedRajma = !engaged && isUnvalidatedRajmaPreset(activeGrain, state.vessel);
 
+    const isMiniBarActive = Boolean(
+      !cmOpen &&
+        !t.allDone &&
+        (t.running ||
+          t.awaitingNext ||
+          t.alarmRinging ||
+          (t.durationMs > 0 && t.remainingMs < t.durationMs))
+    );
+
     if (el.openCookingModeBtn) {
-      el.openCookingModeBtn.disabled = blockedRajma;
+      el.openCookingModeBtn.disabled = false;
+      el.openCookingModeBtn.removeAttribute("aria-disabled");
       if (blockedRajma) {
-        el.openCookingModeBtn.setAttribute("aria-disabled", "true");
+        el.openCookingModeBtn.dataset.action = "use-open-pot";
       } else {
-        el.openCookingModeBtn.removeAttribute("aria-disabled");
+        delete el.openCookingModeBtn.dataset.action;
       }
     }
     const timerGrainForCta = engaged ? getGrainById(t.grainId || state.grainId) : null;
@@ -5330,40 +5366,46 @@
     );
 
     if (el.setupSessionStatus && el.setupSessionText) {
-      if (engaged && timerGrainForCta) {
+      if (engaged && timerGrainForCta && !isMiniBarActive) {
         const timerVesselMeta = getVesselMeta(timerVesselIdForCta);
-        const stageLabel = t.allDone
-          ? tOpt("cm.complete", "Done")
-          : t.stageIndex === 0 && timerGrainForCta.soakOptional
-            ? tOpt("cm.stageOptSoak", "Optional Soak")
-            : trVesselStage(timerVesselMeta, t.stageIndex);
-        const whistleActive = isWhistleCounterActive(t, timerGrainForCta, timerVesselIdForCta);
-        let timeLabel = "";
-        let statusState = "paused";
-        if (t.allDone) {
-          timeLabel = tOpt("cm.readyToServe", "Ready to serve");
-          statusState = "ready";
-        } else if (t.alarmRinging || t.awaitingNext) {
-          timeLabel = tOpt("setup.sessionReady", "Ready");
-          statusState = "ready";
-        } else if (whistleActive) {
-          const effW = getEffectiveCookTarget(timerGrainForCta, timerVesselIdForCta);
-          const targetW = Math.max(1, effW.whistleTarget || 1);
-          const countW = Math.max(0, Math.min(targetW, Number(t.whistleCount) || 0));
-          timeLabel = `${countW} / ${targetW} ${tOpt("tweaks.whistleUnit", "whistles")}`;
-          statusState = t.whistleStartedAtMs ? "running" : "paused";
-        } else if (t.running) {
-          timeLabel = formatClock(t.remainingMs);
-          statusState = "running";
-        } else {
-          const pausedWord = tOpt("setup.sessionPaused", "Paused");
-          timeLabel = `${formatClock(t.remainingMs)} · ${pausedWord}`;
-          statusState = "paused";
-        }
         const parts = [];
         if (timerMismatch) parts.push(trGrainName(timerGrainForCta));
-        if (stageLabel) parts.push(stageLabel);
-        if (timeLabel) parts.push(timeLabel);
+        let statusState = "paused";
+        if (t.allDone) {
+          parts.push(
+            tOpt(
+              "setup.sessionDone",
+              `${tOpt("cm.complete", "Done")} · ${tOpt("cm.readyToServe", "Ready to serve")}`
+            )
+          );
+          statusState = "ready";
+        } else {
+          const stageLabel =
+            t.stageIndex === 0 && timerGrainForCta.soakOptional
+              ? tOpt("cm.stageOptSoak", "Optional Soak")
+              : trVesselStage(timerVesselMeta, t.stageIndex);
+          const whistleActive = isWhistleCounterActive(t, timerGrainForCta, timerVesselIdForCta);
+          let timeLabel = "";
+          if (t.alarmRinging || t.awaitingNext) {
+            timeLabel = tOpt("setup.sessionReady", "Ready");
+            statusState = "ready";
+          } else if (whistleActive) {
+            const effW = getEffectiveCookTarget(timerGrainForCta, timerVesselIdForCta);
+            const targetW = Math.max(1, effW.whistleTarget || 1);
+            const countW = Math.max(0, Math.min(targetW, Number(t.whistleCount) || 0));
+            timeLabel = `${countW} / ${targetW} ${tOpt("tweaks.whistleUnit", "whistles")}`;
+            statusState = t.whistleStartedAtMs ? "running" : "paused";
+          } else if (t.running) {
+            timeLabel = formatClock(t.remainingMs);
+            statusState = "running";
+          } else {
+            const pausedWord = tOpt("setup.sessionPaused", "Paused");
+            timeLabel = `${formatClock(t.remainingMs)} · ${pausedWord}`;
+            statusState = "paused";
+          }
+          if (stageLabel) parts.push(stageLabel);
+          if (timeLabel) parts.push(timeLabel);
+        }
         el.setupSessionText.textContent = parts.join(" · ");
         el.setupSessionStatus.dataset.state = statusState;
         el.setupSessionStatus.hidden = false;
@@ -5392,15 +5434,6 @@
       .forEach((btn) => {
         btn.setAttribute("aria-expanded", String(cmOpen));
       });
-
-    const isMiniBarActive = Boolean(
-      !cmOpen &&
-        !t.allDone &&
-        (t.running ||
-          t.awaitingNext ||
-          t.alarmRinging ||
-          (t.durationMs > 0 && t.remainingMs < t.durationMs))
-    );
 
     if (el.timerMiniBar) {
       el.timerMiniBar.hidden = !isMiniBarActive;
@@ -5443,9 +5476,7 @@
     if (!el.cookingModeOverlay || isCookingModeOpen()) return;
     const activeGrain = getGrainById(state.grainId);
     if (!isTimerEngaged() && isUnvalidatedRajmaPreset(activeGrain, state.vessel)) {
-      if (el.switchToOpenPotBtn && typeof el.switchToOpenPotBtn.focus === "function") {
-        el.switchToOpenPotBtn.focus();
-      }
+      switchUnvalidatedRajmaToOpenPot();
       return;
     }
     lastCookingModeTrigger = triggerEl || el.openCookingModeBtn || document.activeElement;
@@ -6790,7 +6821,28 @@
 
     renderTweakControls(grain, state.vessel);
 
-    el.soakNoteText.textContent = trGrainSoakNote(grain);
+    const localizedGrainSafety = trGrainSafetyNote(grain);
+    const rawSoakNote = trGrainSoakNote(grain);
+    const soakLineEl =
+      el.soakNoteText && typeof el.soakNoteText.closest === "function"
+        ? el.soakNoteText.closest(".note-line")
+        : null;
+    if (localizedGrainSafety && rawSoakNote) {
+      // If safetyNote already begins with the soak+discard opener (e.g., Rajma), drop the duplicated opener sentence
+      const safetyLower = localizedGrainSafety.toLowerCase();
+      const parts = rawSoakNote.split(/(?<=[.!?।。])\s+/).map((s) => s.trim()).filter(Boolean);
+      const uniqueParts = parts.filter((sentence) => {
+        const norm = sentence.toLowerCase();
+        const probe = norm.slice(0, Math.min(20, norm.length));
+        return !(probe.length >= 10 && safetyLower.includes(probe));
+      });
+      const dedupedSoak = uniqueParts.join(" ").trim();
+      el.soakNoteText.textContent = dedupedSoak;
+      if (soakLineEl) soakLineEl.hidden = !dedupedSoak;
+    } else {
+      el.soakNoteText.textContent = rawSoakNote;
+      if (soakLineEl) soakLineEl.hidden = !rawSoakNote;
+    }
     el.vesselTipLabel.textContent = tOpt("notes.tipLabel", `${vesselLabel} tip:`, {
       vessel: vesselLabel
     });
@@ -6798,7 +6850,9 @@
     const localizedWhistles = vesselData.whistles
       ? trGrainWhistles(grain, state.vessel, vesselData.whistles)
       : null;
-    const localizedGrainSafety = trGrainSafetyNote(grain);
+    const localizedWhistlesForPressureTip = localizedWhistles
+      ? formatInlineWhistles(localizedWhistles, "on")
+      : null;
     const localizedVesselSafety = trVesselSafetyNote(vesselMeta);
 
     // Deduplicate repetitive phrasing between grain safetyNote and vessel tip (e.g., Rajma Open Pot)
@@ -6822,8 +6876,8 @@
       el.vesselTipText.textContent = localizedWhistles
         ? tipBody
           ? isPressureVessel(state.vessel)
-            ? tOpt("notes.tipWithWhistlesPressure", `${localizedWhistles} (estimate). ${tipBody}`, {
-                whistles: localizedWhistles,
+            ? tOpt("notes.tipWithWhistlesPressure", `${localizedWhistlesForPressureTip} (estimate). ${tipBody}`, {
+                whistles: localizedWhistlesForPressureTip,
                 tip: tipBody
               })
             : tOpt("notes.tipWithWhistles", `${localizedWhistles}. ${tipBody}`, {
@@ -6854,7 +6908,6 @@
       let severity = "info";
       let badgeLabel = tOpt("setup.badgeInfo", "Safety");
       let guidanceText = "";
-      let showOpenPotAction = false;
 
       if (blockedRajma) {
         severity = "critical";
@@ -6864,7 +6917,6 @@
           `Not validated for dried Rajma (kidney beans). Use Open Pot: ${localizedGrainSafety || ""}`.trim(),
           { note: localizedGrainSafety || "" }
         ).trim();
-        showOpenPotAction = true;
       } else if (localizedGrainSafety) {
         severity = "info";
         badgeLabel = tOpt("setup.badgeInfo", "Safety");
@@ -6877,12 +6929,10 @@
         el.preCookSafetyCard.dataset.severity = severity;
         if (el.preCookSafetyBadge) el.preCookSafetyBadge.textContent = badgeLabel;
         el.preCookSafetyText.textContent = guidanceText;
-        if (el.switchToOpenPotBtn) el.switchToOpenPotBtn.hidden = !showOpenPotAction;
       } else {
         el.preCookSafetyCard.hidden = true;
         el.preCookSafetyCard.removeAttribute("data-severity");
         el.preCookSafetyText.textContent = "";
-        if (el.switchToOpenPotBtn) el.switchToOpenPotBtn.hidden = true;
       }
     }
     if (el.setupQuoteBanner) {
@@ -7253,6 +7303,17 @@
             ? tOpt("cm.startOverAria", "Start over from Stage 1")
             : tOpt("cm.resetAria", "Reset timer and start over")
       );
+      const wetHandRow =
+        typeof el.cmResetBtn.closest === "function"
+          ? el.cmResetBtn.closest(".cm-wet-hand-actions")
+          : el.cmResetBtn.parentElement;
+      if (wetHandRow && wetHandRow.classList) {
+        if (t.allDone) {
+          wetHandRow.classList.add("cm-wet-hand-actions-single");
+        } else {
+          wetHandRow.classList.remove("cm-wet-hand-actions-single");
+        }
+      }
     }
     if (el.cmStageHintText) {
       el.cmStageHintText.textContent = hintText;
@@ -8156,23 +8217,6 @@
       el.cmFirstWhistleBtn.addEventListener("click", handleFirstWhistleHeard);
     }
 
-    if (el.switchToOpenPotBtn) {
-      el.switchToOpenPotBtn.addEventListener("click", () => {
-        triggerHaptic("light");
-        state.vessel = "open_pot";
-        syncTimerToSelection(false);
-        saveState();
-        renderAll();
-        scheduleScalerAnnouncement();
-        if (
-          el.openCookingModeBtn &&
-          !el.openCookingModeBtn.disabled &&
-          typeof el.openCookingModeBtn.focus === "function"
-        ) {
-          el.openCookingModeBtn.focus();
-        }
-      });
-    }
     if (el.openCookingModeBtn) {
       el.openCookingModeBtn.addEventListener("click", () => {
         openCookingMode(el.openCookingModeBtn);

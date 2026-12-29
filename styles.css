@@ -846,8 +846,8 @@ code {
 .cup-dial-wrap {
   --dial-pill-w: 2.65rem;
   --dial-gap: 0.28rem;
-  --dial-pad-x: 1.35rem;
-  --dial-fade-w: 1.55rem;
+  --dial-pad-x: 1.85rem;
+  --dial-fade-w: 1.75rem;
   position: relative;
   display: flex;
   flex: 1;
@@ -2646,9 +2646,9 @@ code {
 }
 
 .cooking-mode-overlay .whistle-btn {
-  background: var(--cm-surface-elevated);
-  border: 1.5px solid var(--cm-dot-active);
-  color: var(--cm-ink);
+  background: transparent;
+  border: 1px solid var(--cm-border-strong);
+  color: var(--cm-ink-muted);
   border-radius: var(--radius-pill);
 }
 
@@ -5252,8 +5252,13 @@ body.a11y-layout .lang-header-btn {
   display: none;
 }
 
-.cm-wet-hand-actions:has(> button:not([hidden]):only-child) {
+.cm-wet-hand-actions.cm-wet-hand-actions-single {
   grid-template-columns: 1fr;
+}
+
+.cm-wet-hand-actions.cm-wet-hand-actions-single #cmResetBtn {
+  grid-column: 1 / -1;
+  width: 100%;
 }
 
 /* Ensure long non-Latin mode labels never push header/toggle past 360px */

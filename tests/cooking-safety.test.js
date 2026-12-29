@@ -321,10 +321,8 @@ test("Rajma presets are blocked before cooking except Open Pot, soak modal drops
     assert.equal(app.getEl("preCookSafetyCard").hidden, false, label);
     assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "critical", label);
     assert.equal(app.getEl("preCookSafetyBadge").textContent, "Critical", label);
-    assert.equal(app.getEl("switchToOpenPotBtn").hidden, false, label);
-    assert.equal(app.getEl("openCookingModeBtn").disabled, true, label);
-    app.getEl("openCookingModeBtn").click();
-    assert.equal(app.getEl("cookingModeOverlay").hidden, true, `${label} must not open`);
+    assert.equal(app.getEl("openCookingModeBtn").dataset.action, "use-open-pot", label);
+    assert.equal(app.getEl("openCookingModeBtn").disabled, false, label);
 
     app.getEl("copyRatioBtn").click();
     await new Promise((r) => setImmediate(r));
@@ -342,10 +340,11 @@ test("Rajma presets are blocked before cooking except Open Pot, soak modal drops
   assert.match(modalBodyText, /6–12 hours/i);
   app.getEl("closeInfoModalBtn").click();
 
-  // Switch via action button to Open Pot
-  app.getEl("switchToOpenPotBtn").click();
+  // Clicking single bottom-anchored CTA switches to Open Pot instead of opening cooking mode
+  app.getEl("openCookingModeBtn").click();
+  assert.equal(app.getEl("cookingModeOverlay").hidden, true, "must switch to Open Pot first, not open timer");
   assert.equal(app.getEl("openCookingModeBtn").disabled, false);
-  assert.equal(app.getEl("switchToOpenPotBtn").hidden, true);
+  assert.equal(app.getEl("openCookingModeBtn").dataset.action, undefined);
   assert.equal(app.getEl("preCookSafetyCard").hidden, false);
   assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "info");
   assert.equal(app.getEl("preCookSafetyBadge").textContent, "Safety");

@@ -39,10 +39,10 @@ test("localized unit labels prevent English cup/cups/tbsp leaks across all 7 loc
     const breakdown = formatPracticalBreakdown(255, 240, units);
     assert.ok(breakdown.includes(units.cup), `${loc} breakdown must include ${units.cup}: ${breakdown}`);
     assert.ok(breakdown.includes(units.tbsp), `${loc} breakdown must include ${units.tbsp}: ${breakdown}`);
-    if (loc === "ja") {
-      assert.equal(waterClean.heroUnit, "カップ");
+    if (loc !== "en") {
+      assert.notEqual(units.tbsp, "tbsp", `${loc} must localize info.cupSize.tbspUnit`);
       assert.doesNotMatch(`${waterClean.heroValue} ${waterClean.heroUnit}`, /\bcups?\b/i);
-      assert.doesNotMatch(breakdown, /\bcups?\b|\btbsp\b/i);
+      assert.doesNotMatch(breakdown, /\bcups?\b|\btbsp\b/i, `${loc} leaked English unit: ${breakdown}`);
     }
   }
 });
@@ -56,6 +56,9 @@ test("7-locale key/placeholder parity and v1.0.6 polish strings", () => {
   assert.equal(en["cm.confirmSkipBtn"], "Skip Stage");
   assert.equal(en["setup.resumeCooking"], "Resume Cooking");
   assert.equal(en["setup.openTimer"], "Open Timer");
+  assert.equal(en["setup.sessionDone"], "Done · Ready to serve");
+  assert.equal(en["cm.whistleSubWait"], "Waiting for first whistle");
+  assert.equal(en["cm.whistleRestartBtn"], "Restart from first whistle");
   assert.match(en["grain.rajma-kidney-beans.stage2Hint"], /100°C/);
   assert.match(en["grain.rajma-kidney-beans.stage2Hint"], /30 min/);
   assert.doesNotMatch(en["notes.placeholder"], /10 ml|3 whistles/i);
@@ -69,6 +72,13 @@ test("7-locale key/placeholder parity and v1.0.6 polish strings", () => {
       const locPh = (String(dict[k]).match(placeholderRe) || []).sort();
       assert.deepEqual(locPh, enPh, `placeholder mismatch for ${loc}.${k}`);
     }
+    if (loc === "ja") {
+      assert.equal(dict["setup.sessionDone"], "できあがり");
+    }
+    assert.doesNotMatch(dict["cm.whistleHintAnchored"], /\([^)]*\{whistles\}[^)]*\)/, `${loc} nested parens in whistleHintAnchored`);
+    assert.doesNotMatch(dict["grain.rajma-kidney-beans.safetyNote"], /70\s*min/, `${loc} hardcoded 70 min in Rajma safetyNote`);
+    assert.match(dict["grain.rajma-kidney-beans.safetyNote"], /~1 hr 10 min/, `${loc} missing ~1 hr 10 min in Rajma safetyNote`);
+    assert.doesNotMatch(dict["grain.rajma-kidney-beans.tip.open_pot"], /70\s*min/, `${loc} hardcoded 70 min in Rajma Open Pot tip`);
   }
 });
 
@@ -81,6 +91,11 @@ test("app.js wires v1.0.6 polish behaviors (boil override, hr/min tweak readout,
   assert.match(appSource, /const showWhistlesInHeader = effCook\.isWhistle && t\.cookMode !== "timer"/);
   assert.match(appSource, /formatDryGrainRoundedLocalized\(batch\.dryCups, cupStandard\.ml\)/);
   assert.match(appSource, /if \(el\.setupQuoteBanner\) \{\s*el\.setupQuoteBanner\.hidden = showingSafetyCard;/);
+  // Final v1.0.6 audit checks
+  assert.match(appSource, /if \(engaged && timerGrainForCta && !isMiniBarActive\)/);
+  assert.match(appSource, /wetHandRow\.classList\.add\("cm-wet-hand-actions-single"\)/);
+  assert.match(appSource, /function formatInlineWhistles\(/);
+  assert.doesNotMatch(appSource, /switchToOpenPotBtn/);
 });
 
 test("index.html and styles.css implement balanced Setup layout, 3-column stage strip, and wider gram pills", () => {
@@ -91,7 +106,10 @@ test("index.html and styles.css implement balanced Setup layout, 3-column stage 
   assert.match(html, /id="setupQuoteBanner"/);
   assert.match(html, /id="setupSessionStatus"/);
   assert.match(html, /id="setupCtaAnchor"/);
+  assert.doesNotMatch(html, /id="switchToOpenPotBtn"/);
   assert.match(css, /\.app-main\s*\{[^}]*flex:\s*1 0 auto;/s);
   assert.match(css, /\.cup-dial-pill\[data-mode="g"\]\s*\{[^}]*min-width:\s*3\.45rem;/s);
+  assert.match(css, /--dial-pad-x:\s*1\.85rem;/);
+  assert.match(css, /\.cm-wet-hand-actions\.cm-wet-hand-actions-single\s*\{[^}]*grid-template-columns:\s*1fr;/s);
   assert.match(css, /--cm-dot-off:\s*rgba\(255,\s*255,\s*255,\s*0\.24\)/);
 });
