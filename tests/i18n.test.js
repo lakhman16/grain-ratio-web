@@ -65,7 +65,7 @@ class FakeElement {
     this.children = [];
     this.parentNode = null;
     this.style = { setProperty() {}, removeProperty() {} };
-    this.hidden = ["cookingModeOverlay", "infoModal", "grainPickerModal", "notesSheetModal", "setupsModal", "langModal"].includes(id);
+    this.hidden = ["cookingModeOverlay", "infoModal", "grainPickerModal", "notesSheetModal", "setupsModal", "langModal", "whistlePrivacyModal"].includes(id);
     this.disabled = false;
     this._textContent = "";
     this.value = "";

@@ -123,8 +123,20 @@
     }
   };
 
+  const WHISTLE_EXPLAINER_KEY = "graincue_whistle_explainer_seen_v1";
+  const WHISTLE_SENS_KEY = "graincue_whistle_sensitivity_v1";
+
   let timerIntervalId = null;
   let whistleElapsedIntervalId = null;
+  let autoListenController = null;
+  let autoListenActive = false;
+  let autoListenStarting = false;
+  let autoListenState = "idle"; // "idle" | "calibrating" | "listening" | "detecting" | "cooldown" | "error"
+  let autoListenErrorCode = "";
+  let autoListenLevel = 0;
+  let autoListenProgress = 0;
+  let autoListenSensitivity = "medium";
+  let lastWhistlePrivacyTrigger = null;
   let builtDialMode = null;
   let alarmIntervalId = null;
   let pendingConfirmAction = null; // null | "skip" | "reset"
@@ -372,7 +384,20 @@
       "langModal",
       "langModalBackdrop",
       "closeLangModalBtn",
-      "langList"
+      "langList",
+      "cmAutoListenBtn",
+      "cmAutoListenLabel",
+      "cmAutoListenStrip",
+      "cmAutoListenBarFill",
+      "cmAutoListenDotMeter",
+      "cmAutoListenHoldFill",
+      "cmAutoListenSensGroup",
+      "cmAutoListenStatusText",
+      "whistlePrivacyModal",
+      "whistlePrivacyBackdrop",
+      "closeWhistlePrivacyBtn",
+      "whistlePrivacyAllowBtn",
+      "whistlePrivacyCancelBtn"
     ];
     ids.forEach((id) => {
       el[id] = document.getElementById(id);
@@ -2615,7 +2640,11 @@
   async function syncWakeLock() {
     const supported = isWakeLockSupported();
     const shouldHold =
-      supported && state.keepAwake && state.timer.running && !document.hidden && isCookingModeOpen();
+      supported &&
+      state.keepAwake &&
+      (state.timer.running || isAutoListenActive()) &&
+      !document.hidden &&
+      isCookingModeOpen();
     const seq = ++wakeLockSeq;
 
     if (!shouldHold) {
@@ -2642,7 +2671,7 @@
       if (
         seq !== wakeLockSeq ||
         !state.keepAwake ||
-        !state.timer.running ||
+        (!state.timer.running && !isAutoListenActive()) ||
         document.hidden ||
         !isCookingModeOpen()
       ) {
@@ -3451,6 +3480,309 @@
     }
   }
 
+  /* -------------------- Hands-Free Auto-Listen Whistle Detection -------------------- */
+
+  function isAutoListenActive() {
+    return Boolean(autoListenActive || autoListenStarting);
+  }
+
+  function loadWhistleSensitivity() {
+    try {
+      const saved = localStorage.getItem(WHISTLE_SENS_KEY);
+      if (saved === "low" || saved === "medium" || saved === "high") {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return "medium";
+  }
+
+  function saveWhistleSensitivity(next) {
+    try {
+      localStorage.setItem(WHISTLE_SENS_KEY, next);
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+
+  function hasSeenWhistleExplainer() {
+    try {
+      return localStorage.getItem(WHISTLE_EXPLAINER_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  function markWhistleExplainerSeen() {
+    try {
+      localStorage.setItem(WHISTLE_EXPLAINER_KEY, "1");
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+
+  function getAutoListenStatusText() {
+    if (autoListenState === "error") {
+      if (autoListenErrorCode === "permission-denied") {
+        return tOpt("cm.alErrPermission", "Microphone access needed — manual +1 stays ready");
+      }
+      if (autoListenErrorCode === "no-mic") {
+        return tOpt("cm.alErrNoMic", "No microphone found — manual +1 stays ready");
+      }
+      if (autoListenErrorCode === "mic-busy") {
+        return tOpt("cm.alErrBusy", "Microphone busy — manual +1 stays ready");
+      }
+      if (autoListenErrorCode === "unsupported") {
+        return tOpt("cm.alErrUnsupported", "Audio detection unavailable — use manual +1");
+      }
+      return tOpt("cm.alErrGeneric", "Could not start microphone — manual +1 stays ready");
+    }
+    if (autoListenState === "calibrating") {
+      return tOpt("cm.alCalibrating", "Calibrating room noise…");
+    }
+    if (autoListenState === "detecting") {
+      return tOpt("cm.alDetecting", "Whistle detected… holding");
+    }
+    if (autoListenState === "cooldown") {
+      return tOpt("cm.alCooldown", "Whistle heard · cooldown");
+    }
+    return tOpt("cm.alListening", "Listening · keep phone near stove");
+  }
+
+  function renderAutoListenUI(options = {}) {
+    const whistleCounterMode =
+      options.whistleCounterMode !== undefined
+        ? Boolean(options.whistleCounterMode)
+        : isWhistleCounterActive();
+    const showPill = whistleCounterMode;
+    const isListening = isAutoListenActive();
+    const showError = autoListenState === "error" && Boolean(autoListenErrorCode);
+    const showStrip = whistleCounterMode && (isListening || showError);
+
+    if (el.cookingModeOverlay && el.cookingModeOverlay.dataset) {
+      if (showStrip) {
+        el.cookingModeOverlay.dataset.autoListen = "true";
+      } else {
+        delete el.cookingModeOverlay.dataset.autoListen;
+      }
+    }
+
+    if (el.cmAutoListenBtn) {
+      el.cmAutoListenBtn.hidden = !showPill;
+      el.cmAutoListenBtn.setAttribute("aria-pressed", String(isListening));
+    }
+    if (el.cmAutoListenLabel) {
+      el.cmAutoListenLabel.textContent = isListening
+        ? tOpt("cm.autoListenOn", "Listening")
+        : tOpt("cm.autoListen", "Auto-listen");
+    }
+
+    if (el.cmAutoListenStrip) {
+      el.cmAutoListenStrip.hidden = !showStrip;
+      if (el.cmAutoListenStrip.dataset) {
+        el.cmAutoListenStrip.dataset.state = showStrip ? autoListenState : "idle";
+      }
+    }
+    if (el.cmAutoListenStatusText && showStrip) {
+      el.cmAutoListenStatusText.textContent = getAutoListenStatusText();
+    }
+    if (el.cmAutoListenBarFill) {
+      const pct = Math.max(0, Math.min(100, Math.round(autoListenLevel * 100)));
+      el.cmAutoListenBarFill.style.width = `${pct}%`;
+    }
+    if (el.cmAutoListenHoldFill) {
+      const holdPct =
+        autoListenState === "detecting" || autoListenState === "calibrating"
+          ? Math.max(0, Math.min(100, Math.round(autoListenProgress * 100)))
+          : 0;
+      el.cmAutoListenHoldFill.style.width = `${holdPct}%`;
+    }
+    if (el.cmAutoListenDotMeter && el.cmAutoListenDotMeter.children) {
+      const segs = Array.from(el.cmAutoListenDotMeter.children);
+      const litCount = Math.max(0, Math.min(segs.length, Math.round(autoListenLevel * segs.length)));
+      segs.forEach((seg, idx) => {
+        if (!seg || !seg.dataset) return;
+        if (idx < litCount) {
+          seg.dataset.lit =
+            autoListenState === "detecting" || idx >= segs.length - 3 ? "hot" : "true";
+        } else {
+          delete seg.dataset.lit;
+        }
+      });
+    }
+    if (el.cmAutoListenSensGroup && typeof el.cmAutoListenSensGroup.querySelectorAll === "function") {
+      const btns = el.cmAutoListenSensGroup.querySelectorAll("[data-sensitivity]");
+      btns.forEach((btn) => {
+        if (!btn || !btn.dataset) return;
+        btn.setAttribute("aria-pressed", String(btn.dataset.sensitivity === autoListenSensitivity));
+      });
+    }
+  }
+
+  function stopAutoListen({ clearError = true, skipWakeLockSync = false } = {}) {
+    const hadActivity = Boolean(autoListenController || autoListenActive || autoListenStarting);
+    autoListenActive = false;
+    autoListenStarting = false;
+    autoListenLevel = 0;
+    autoListenProgress = 0;
+    if (autoListenController) {
+      const ctrl = autoListenController;
+      autoListenController = null;
+      ctrl.stop();
+    }
+    if (clearError) {
+      autoListenState = "idle";
+      autoListenErrorCode = "";
+    }
+    renderAutoListenUI();
+    if (hadActivity && !skipWakeLockSync) {
+      syncWakeLock();
+    }
+  }
+
+  function ensureAutoListenController() {
+    if (autoListenController) return autoListenController;
+    const api = typeof window !== "undefined" ? window.GrainCueWhistleDetector : null;
+    if (!api || typeof api.createWhistleMicController !== "function") {
+      return null;
+    }
+    autoListenController = api.createWhistleMicController({
+      sensitivity: autoListenSensitivity,
+      onFrame: (frame) => {
+        if (!autoListenActive) return;
+        autoListenState = frame.state || "listening";
+        autoListenLevel = Number.isFinite(frame.level) ? frame.level : 0;
+        autoListenProgress = Number.isFinite(frame.progress) ? frame.progress : 0;
+        renderAutoListenUI({ whistleCounterMode: isWhistleCounterActive() });
+      },
+      onWhistle: () => {
+        if (!autoListenActive) return;
+        // Invoke exact same increment handler as manual +1 Whistle
+        handleWhistleIncrement();
+      },
+      onError: (info) => {
+        autoListenActive = false;
+        autoListenStarting = false;
+        autoListenLevel = 0;
+        autoListenProgress = 0;
+        autoListenState = "error";
+        autoListenErrorCode = (info && info.code) || "error";
+        if (autoListenController) {
+          const ctrl = autoListenController;
+          autoListenController = null;
+          ctrl.stop();
+        }
+        renderAutoListenUI();
+        syncWakeLock();
+      }
+    });
+    return autoListenController;
+  }
+
+  async function startAutoListen() {
+    if (isAutoListenActive()) return;
+    if (!isWhistleCounterActive() || !isCookingModeOpen()) return;
+
+    autoListenSensitivity = loadWhistleSensitivity();
+    autoListenErrorCode = "";
+    autoListenState = "calibrating";
+    autoListenLevel = 0;
+    autoListenProgress = 0;
+    autoListenStarting = true;
+
+    // Wake Lock Synergy: turn Screen on automatically when Auto-listen turns ON
+    if (!state.keepAwake) {
+      state.keepAwake = true;
+      saveState();
+    }
+    renderAutoListenUI({ whistleCounterMode: true });
+    syncWakeLock();
+
+    const ctrl = ensureAutoListenController();
+    if (!ctrl) {
+      autoListenStarting = false;
+      autoListenActive = false;
+      autoListenState = "error";
+      autoListenErrorCode = "unsupported";
+      renderAutoListenUI({ whistleCounterMode: true });
+      syncWakeLock();
+      return;
+    }
+
+    ctrl.setSensitivity(autoListenSensitivity);
+    autoListenActive = true;
+    const res = await ctrl.start();
+    if (!res || !res.ok) {
+      if (res && res.code === "cancelled") {
+        return;
+      }
+      autoListenStarting = false;
+      autoListenActive = false;
+      if (autoListenState !== "error") {
+        autoListenState = "error";
+        autoListenErrorCode = (res && res.code) || "error";
+      }
+      renderAutoListenUI();
+      syncWakeLock();
+      return;
+    }
+
+    autoListenStarting = false;
+    if (!isWhistleCounterActive() || !isCookingModeOpen()) {
+      stopAutoListen();
+      return;
+    }
+    renderAutoListenUI({ whistleCounterMode: true });
+    syncWakeLock();
+  }
+
+  function setAutoListenSensitivity(next) {
+    if (next !== "low" && next !== "medium" && next !== "high") return;
+    triggerHaptic("light");
+    autoListenSensitivity = next;
+    saveWhistleSensitivity(next);
+    if (autoListenController && typeof autoListenController.setSensitivity === "function") {
+      autoListenController.setSensitivity(next);
+    }
+    renderAutoListenUI();
+  }
+
+  function openWhistlePrivacyModal(triggerEl = null) {
+    if (!el.whistlePrivacyModal) return;
+    lastWhistlePrivacyTrigger = triggerEl || el.cmAutoListenBtn || document.activeElement;
+    triggerHaptic("light");
+    el.whistlePrivacyModal.hidden = false;
+    pushDialogLayer("whistlePrivacyModal");
+    if (el.whistlePrivacyAllowBtn && typeof el.whistlePrivacyAllowBtn.focus === "function") {
+      el.whistlePrivacyAllowBtn.focus();
+    }
+  }
+
+  function closeWhistlePrivacyModal({ fromPopstate = false, restoreFocus = true } = {}) {
+    if (!el.whistlePrivacyModal || el.whistlePrivacyModal.hidden) return;
+    el.whistlePrivacyModal.hidden = true;
+    popDialogLayer("whistlePrivacyModal", { fromPopstate });
+    if (restoreFocus) {
+      restoreTriggerFocus(lastWhistlePrivacyTrigger, el.cmAutoListenBtn);
+      lastWhistlePrivacyTrigger = null;
+    }
+  }
+
+  function handleAutoListenToggle() {
+    if (!isWhistleCounterActive()) return;
+    triggerHaptic("light");
+    if (isAutoListenActive()) {
+      stopAutoListen();
+      return;
+    }
+    if (!hasSeenWhistleExplainer()) {
+      openWhistlePrivacyModal(el.cmAutoListenBtn);
+      return;
+    }
+    startAutoListen();
+  }
+
   function updateWhistleElapsedDisplay() {
     if (!el.cmWhistleElapsed) return;
     const t = state.timer;
@@ -3484,6 +3816,7 @@
       stopLiveTimerNotification();
     } else if (mode === "timer") {
       stopWhistleElapsedLoop();
+      stopAutoListen({ skipWakeLockSync: true });
     }
     t.cookMode = mode;
     saveState();
@@ -3510,7 +3843,8 @@
     t.whistleCount = nextCount;
 
     if (nextCount >= target) {
-      // Stage complete: play chime + haptic and auto-advance cleanly to Pressure Release
+      // Stage complete: shut off mic immediately, play chime + haptic, auto-advance to Pressure Release
+      stopAutoListen({ skipWakeLockSync: true });
       stopWhistleElapsedLoop();
       stopTimerLoop();
       cancelTimerNotification();
@@ -3588,6 +3922,7 @@
     const vesselId = t.vessel || state.vessel;
     if (!isWhistleCounterActive(t, grain, vesselId)) return;
     triggerHaptic("light");
+    stopAutoListen();
     t.whistleCount = 0;
     t.whistleStartedAtMs = null;
     stopWhistleElapsedLoop();
@@ -3938,6 +4273,7 @@
 
     stopTimerLoop();
     stopWhistleElapsedLoop();
+    stopAutoListen({ skipWakeLockSync: true });
     stopAlarmLoop();
     clearSkipConfirmation({ restoreFocus: false });
     cancelTimerNotification();
@@ -3982,6 +4318,7 @@
 
   function executeResetTimer() {
     clearSkipConfirmation({ restoreFocus: false });
+    stopAutoListen();
     triggerHaptic("light");
     syncTimerToSelection(true);
     renderTimer();
@@ -4091,7 +4428,8 @@
     "notesSheetModal",
     "infoModal",
     "setupsModal",
-    "langModal"
+    "langModal",
+    "whistlePrivacyModal"
   ];
 
   function getModalElement(id) {
@@ -4126,7 +4464,8 @@
         isModalOpen("infoModal") ||
         isModalOpen("notesSheetModal") ||
         isModalOpen("setupsModal") ||
-        isModalOpen("langModal");
+        isModalOpen("langModal") ||
+        isModalOpen("whistlePrivacyModal");
       if (anyDrawerOpen) {
         document.body.classList.add("drawer-open");
       } else {
@@ -4300,6 +4639,8 @@
       closeSetupsModal({ fromPopstate: true });
     } else if (topId === "langModal") {
       closeLangModal({ fromPopstate: true });
+    } else if (topId === "whistlePrivacyModal") {
+      closeWhistlePrivacyModal({ fromPopstate: true });
     } else if (topId === "cookingModeOverlay") {
       if (pendingConfirmAction) {
         clearSkipConfirmation({ restoreFocus: false });
@@ -5493,6 +5834,10 @@
 
   function closeCookingMode({ fromPopstate = false, restoreFocus = true } = {}) {
     if (!el.cookingModeOverlay || !isCookingModeOpen()) return;
+    if (isModalOpen("whistlePrivacyModal")) {
+      closeWhistlePrivacyModal({ fromPopstate: true, restoreFocus: false });
+    }
+    stopAutoListen({ skipWakeLockSync: true });
     if (pendingConfirmAction) {
       clearSkipConfirmation({ restoreFocus: false });
     }
@@ -7151,6 +7496,11 @@
     } else if (!whistleCounterMode) {
       stopWhistleElapsedLoop();
     }
+    if ((!whistleCounterMode || !isCookingModeOpen()) && (isAutoListenActive() || autoListenState === "error")) {
+      stopAutoListen({ skipWakeLockSync: true });
+    } else {
+      renderAutoListenUI({ whistleCounterMode });
+    }
 
     // Primary button, skip button, whistle controls & hint message
     const actionStageLabel =
@@ -7910,6 +8260,8 @@
         }
       } else if (topId === "infoModal") {
         closeInfoModal();
+      } else if (topId === "whistlePrivacyModal") {
+        closeWhistlePrivacyModal();
       } else if (topId === "notesSheetModal") {
         closeNotesSheet();
       } else if (topId === "grainPickerModal") {
@@ -7971,6 +8323,7 @@
       });
     }
 
+    autoListenSensitivity = loadWhistleSensitivity();
     if (el.cmModeWhistlesBtn) {
       el.cmModeWhistlesBtn.addEventListener("click", () => setCookMode("whistle"));
     }
@@ -7979,6 +8332,35 @@
     }
     if (el.cmWhistleMinusBtn) {
       el.cmWhistleMinusBtn.addEventListener("click", handleWhistleDecrement);
+    }
+    if (el.cmAutoListenBtn) {
+      el.cmAutoListenBtn.addEventListener("click", handleAutoListenToggle);
+    }
+    if (el.cmAutoListenSensGroup) {
+      el.cmAutoListenSensGroup.addEventListener("click", (e) => {
+        const btn =
+          e.target && typeof e.target.closest === "function"
+            ? e.target.closest("[data-sensitivity]")
+            : null;
+        if (!btn || !btn.dataset) return;
+        setAutoListenSensitivity(btn.dataset.sensitivity);
+      });
+    }
+    if (el.whistlePrivacyBackdrop) {
+      el.whistlePrivacyBackdrop.addEventListener("click", () => closeWhistlePrivacyModal());
+    }
+    if (el.closeWhistlePrivacyBtn) {
+      el.closeWhistlePrivacyBtn.addEventListener("click", () => closeWhistlePrivacyModal());
+    }
+    if (el.whistlePrivacyCancelBtn) {
+      el.whistlePrivacyCancelBtn.addEventListener("click", () => closeWhistlePrivacyModal());
+    }
+    if (el.whistlePrivacyAllowBtn) {
+      el.whistlePrivacyAllowBtn.addEventListener("click", () => {
+        markWhistleExplainerSeen();
+        closeWhistlePrivacyModal({ restoreFocus: false });
+        startAutoListen();
+      });
     }
 
     if (el.tweakWaterMinusBtn) {

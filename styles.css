@@ -5268,3 +5268,310 @@ body.a11y-layout .stepper-header {
   flex-wrap: wrap;
 }
 
+/* v1.1.0 Hands-Free Whistle Detection (Opt-In, Stovetop Whistles Mode) */
+.cm-cook-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.cm-auto-listen-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0.34rem 0.72rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--cm-border, var(--border-strong));
+  background: var(--cm-surface, var(--surface-inset));
+  color: var(--cm-muted, var(--text-muted));
+  font-family: inherit;
+  font-size: 0.73rem;
+  font-weight: 650;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.cm-auto-listen-pill:hover {
+  color: var(--cm-text, var(--text));
+  border-color: var(--cm-accent, var(--accent));
+}
+
+.cm-auto-listen-pill[aria-pressed="true"] {
+  background: var(--cm-accent, var(--accent));
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+
+.cm-auto-listen-pill[aria-pressed="true"] .cm-al-mic-icon {
+  animation: cm-al-mic-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes cm-al-mic-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.cm-auto-listen-strip {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--cm-surface, var(--surface-inset));
+  border: 1px solid var(--cm-border, var(--border));
+  color: var(--cm-text, var(--text));
+}
+
+.cm-auto-listen-strip[data-state="error"] {
+  border-color: color-mix(in srgb, var(--danger, #c62828) 55%, var(--cm-border, var(--border)));
+}
+
+.cm-auto-listen-strip[data-state="error"] .cm-al-top-row {
+  display: none;
+}
+
+.cm-auto-listen-strip[data-state="error"] .cm-al-status-text {
+  color: var(--danger, #c62828);
+}
+
+.cm-al-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cm-al-meter-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Smooth bar meter in Light & Dark themes */
+.cm-al-meter-bar {
+  position: relative;
+  height: 7px;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+  overflow: hidden;
+}
+
+.cm-al-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: var(--cm-accent, var(--accent));
+  transition: width 70ms linear, background-color 140ms ease;
+}
+
+.cm-auto-listen-strip[data-state="detecting"] .cm-al-bar-fill {
+  background: #e09f1f;
+}
+
+.cm-auto-listen-strip[data-state="cooldown"] .cm-al-bar-fill {
+  opacity: 0.45;
+}
+
+/* Dot-matrix 12-segment meter (shown strictly in AMOLED Dot / matrix theme) */
+.cm-al-dot-meter {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  height: 8px;
+}
+
+.cm-al-seg {
+  flex: 1 1 0;
+  height: 6px;
+  border-radius: 999px;
+  background: #232323;
+  transition: background-color 65ms linear;
+}
+
+.cm-al-seg[data-lit="true"] {
+  background: #f2f2f2;
+}
+
+.cm-al-seg[data-lit="hot"] {
+  background: #d71921;
+}
+
+/* Hold progress track underneath signal meter */
+.cm-al-hold-track {
+  height: 2px;
+  width: 100%;
+  border-radius: 999px;
+  background: transparent;
+  overflow: hidden;
+}
+
+.cm-al-hold-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: var(--cm-accent, var(--accent));
+  transition: width 65ms linear;
+}
+
+.cm-al-sens-group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--cm-border, var(--border));
+  background: var(--surface, rgba(128, 128, 128, 0.08));
+  gap: 2px;
+}
+
+.cm-al-sens-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cm-muted, var(--text-muted));
+  font-family: inherit;
+  font-size: 0.66rem;
+  font-weight: 650;
+  line-height: 1.1;
+  padding: 0.22rem 0.44rem;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cm-al-sens-btn[aria-pressed="true"] {
+  background: var(--cm-accent, var(--accent));
+  color: var(--accent-ink);
+}
+
+.cm-al-status-text {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 620;
+  line-height: 1.25;
+  color: var(--cm-text, var(--text));
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.cm-al-privacy-note {
+  margin: 0;
+  font-size: 0.64rem;
+  line-height: 1.2;
+  color: var(--cm-muted, var(--text-soft));
+  text-align: center;
+}
+
+/* Keep 360x800 zero-overflow when Auto-listen strip is open */
+.cooking-mode-overlay[data-auto-listen="true"]:not(.cm-a11y-mode) .cm-timer-center {
+  gap: clamp(0.35rem, 1svh, 0.7rem);
+  padding: clamp(0.2rem, 0.6svh, 0.5rem) 0;
+}
+
+.cooking-mode-overlay[data-auto-listen="true"]:not(.cm-a11y-mode) .cm-ring-wrap {
+  width: clamp(11.2rem, min(58vw, 25svh), 16rem);
+  height: clamp(11.2rem, min(58vw, 25svh), 16rem);
+}
+
+.cooking-mode-overlay[data-auto-listen="true"] .cm-stage-hint {
+  display: none;
+}
+
+.cooking-mode-overlay[data-auto-listen="true"] .cm-bottom-controls {
+  gap: 0.45rem;
+}
+
+/* Pre-permission privacy explainer sheet (must layer above Cooking Mode z-index: 150) */
+.whistle-privacy-modal {
+  z-index: 180;
+}
+
+.whistle-privacy-sheet {
+  max-width: 420px;
+}
+
+.whistle-privacy-body {
+  gap: 14px;
+}
+
+.whistle-privacy-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.whistle-privacy-allow-btn,
+.whistle-privacy-cancel-btn {
+  width: 100%;
+}
+
+/* AMOLED Dot (matrix) theme consistency for Auto-listen */
+:root[data-theme="matrix"] .cm-auto-listen-pill,
+:root[data-theme="matrix"] .cm-auto-listen-strip,
+:root[data-theme="matrix"] .cm-al-sens-group {
+  border-style: dotted;
+}
+
+:root[data-theme="matrix"] .cm-auto-listen-pill[aria-pressed="true"] {
+  background: #d71921;
+  border-color: #d71921;
+  border-style: solid;
+  color: #ffffff;
+}
+
+:root[data-theme="matrix"] .cm-auto-listen-strip {
+  background: #0a0a0a;
+}
+
+:root[data-theme="matrix"] .cm-al-meter-bar {
+  display: none;
+}
+
+:root[data-theme="matrix"] .cm-al-dot-meter {
+  display: flex;
+}
+
+:root[data-theme="matrix"] .cm-al-hold-fill {
+  background: #d71921;
+}
+
+:root[data-theme="matrix"] .cm-al-sens-group {
+  background: #050505;
+}
+
+:root[data-theme="matrix"] .cm-al-sens-btn[aria-pressed="true"] {
+  background: #d71921;
+  color: #ffffff;
+}
+
+:root[data-theme="matrix"] .cm-al-status-text,
+:root[data-theme="matrix"] .cm-al-privacy-note {
+  font-family: var(--font-mono);
+}
+
+:root[data-theme="matrix"] .cm-auto-listen-strip[data-state="error"] {
+  border-color: #d71921;
+}
+
+:root[data-theme="matrix"] .cm-auto-listen-strip[data-state="error"] .cm-al-status-text {
+  color: #ff6b6b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-auto-listen-pill[aria-pressed="true"] .cm-al-mic-icon {
+    animation: none;
+  }
+}
+
+
