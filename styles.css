@@ -283,10 +283,6 @@ code {
   flex-direction: column;
 }
 
-body.mini-bar-visible .app-shell {
-  padding-bottom: 0;
-}
-
 .app-main {
   flex: 0 0 auto;
   display: flex;
@@ -849,9 +845,10 @@ body.mini-bar-visible .app-shell {
 
 .cup-dial-wrap {
   --dial-pill-w: 2.65rem;
-  --dial-gap: 0.25rem;
-  --dial-pad-x: 0.25rem;
-  --dial-fade-w: 1.75rem;
+  --dial-gap: 0.28rem;
+  --dial-chevron-slot: 1.35rem;
+  --dial-pad-x: 0.45rem;
+  --dial-fade-w: 1.85rem;
   position: relative;
   display: flex;
   flex: 1;
@@ -891,8 +888,8 @@ body.mini-bar-visible .app-shell {
     linear-gradient(
       to right,
       var(--surface-inset) 0%,
-      var(--surface-inset) 62%,
-      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
+      var(--surface-inset) 74%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 86%,
       transparent 100%
     );
 }
@@ -904,8 +901,8 @@ body.mini-bar-visible .app-shell {
     linear-gradient(
       to left,
       var(--surface-inset) 0%,
-      var(--surface-inset) 62%,
-      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
+      var(--surface-inset) 74%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 86%,
       transparent 100%
     );
 }
@@ -918,6 +915,7 @@ body.mini-bar-visible .app-shell {
   align-items: center;
   gap: var(--dial-gap);
   height: auto;
+  margin-inline: var(--dial-chevron-slot);
   padding: 3px var(--dial-pad-x);
   overflow-x: auto;
   overflow-y: hidden;
@@ -1122,9 +1120,9 @@ body.mini-bar-visible .app-shell {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 0.18rem;
+  gap: 0.24rem;
   min-width: 0;
-  padding: 0.4rem 0.58rem 0.36rem;
+  padding: 0.64rem 0.66rem 0.58rem;
 }
 
 .readout-half-water {
@@ -1277,73 +1275,56 @@ body.mini-bar-visible .app-shell {
   transition: opacity 250ms ease;
 }
 
-/* Neutral non-interactive servings & quick nutrition snapshot bar (single compact inline row) */
-.nutrition-snapshot {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.18rem 0.25rem;
-  margin-top: 0;
-}
-
-.nutrition-pills {
-  width: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.2rem;
-  flex-wrap: wrap;
-}
-
-.nutrition-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  max-width: 100%;
-  padding: 0.12rem 0.34rem;
-  border-radius: var(--radius-pill);
-  background: var(--surface-inset);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 0.62rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
-  white-space: nowrap;
-  text-align: center;
-  user-select: text;
-}
-
-.nutrition-caption {
-  margin: 0;
-  text-align: center;
-  font-size: 0.58rem;
-  font-weight: 500;
-  color: var(--text-soft);
-  line-height: 1.15;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-
-/* Flat inline stage durations metadata */
+/* Clean 3-column mini stage strip */
 .timing-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.08rem 0.35rem;
-  margin: 0;
-  padding: 0 0.2rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0;
+  margin: 0.1rem 0 0;
+  padding: 0.52rem 0.15rem 0.1rem;
+  border-top: 1px solid var(--border);
   font-size: 0.72rem;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
+.timing-stage-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.16rem;
+  min-width: 0;
+  padding: 0 0.3rem;
+  text-align: center;
+}
+
+.timing-stage-col + .timing-stage-col {
+  border-left: 1px solid var(--border);
+}
+
+.timing-stage-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22rem;
+  font-size: 0.65rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  line-height: 1.15;
+}
+
+.timing-stage-value,
 .timing-meta strong {
   color: var(--text);
-  font-weight: 700;
+  font-size: 0.8rem;
+  font-weight: 720;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .meta-sep {
@@ -1351,37 +1332,127 @@ body.mini-bar-visible .app-shell {
   user-select: none;
 }
 
+/* Flexible contextual middle zone on Setup screen */
+.setup-middle-zone {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.45rem 0.25rem;
+}
+
+.setup-quote-banner {
+  margin: 0 auto;
+  padding: 0.25rem 0.6rem;
+  max-width: 34ch;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.42;
+  font-style: italic;
+}
+
+.setup-quote-banner[hidden] {
+  display: none;
+}
+
+/* Bottom-anchored CTA + live session status bar */
+.setup-cta-anchor {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+}
+
+.setup-session-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.48rem;
+  padding: 0.42rem 0.72rem;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  font-weight: 640;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.setup-session-status[hidden] {
+  display: none;
+}
+
+.setup-session-dot {
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--accent);
+}
+
+.setup-session-status[data-state="paused"] .setup-session-dot {
+  background: var(--text-muted);
+}
+
+.setup-session-status[data-state="ready"] .setup-session-dot {
+  background: #d97706;
+}
+
+:root[data-theme="matrix"] .setup-session-dot {
+  background: #d71921;
+}
+
+:root[data-theme="matrix"] .setup-session-status[data-state="paused"] .setup-session-dot {
+  background: #808080;
+}
+
+:root[data-theme="matrix"] .setup-session-status[data-state="ready"] .setup-session-dot {
+  background: #ffffff;
+}
+
+.setup-session-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .start-cooking-cta {
   width: 100%;
-  min-height: 2.55rem;
+  min-height: 2.75rem;
   gap: 0.45rem;
-  padding: 0.48rem 0.85rem;
+  padding: 0.55rem 0.85rem;
   font-size: 0.94rem;
   font-weight: 750;
   border-radius: 12px;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-/* Subtle mindful cooking & hunger awareness quote banner */
-.mindful-quote-banner {
-  margin: 0;
-  padding: 0 0.5rem;
+/* Rehomed mindful food-waste quote inside Cooking Mode Done screen */
+.cm-quote-banner {
+  margin: 0.35rem auto 0;
+  padding: 0.45rem 0.75rem;
   text-align: center;
-  font-size: 0.66rem;
-  line-height: 1.25;
-  color: color-mix(in srgb, var(--sage) 56%, var(--text-soft));
-  max-width: 48ch;
-  align-self: center;
+  font-size: 0.78rem;
+  line-height: 1.38;
+  color: color-mix(in srgb, var(--sage) 70%, var(--cm-muted, var(--text-soft)));
+  max-width: 38ch;
   text-wrap: balance;
 }
 
-:root[data-theme="dark"] .mindful-quote-banner {
-  color: color-mix(in srgb, var(--sage) 50%, var(--text-muted));
+:root[data-theme="dark"] .cm-quote-banner {
+  color: color-mix(in srgb, var(--sage) 60%, var(--text-muted));
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="matrix"]) .mindful-quote-banner {
-    color: color-mix(in srgb, var(--sage) 50%, var(--text-muted));
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) .cm-quote-banner {
+    color: color-mix(in srgb, var(--sage) 60%, var(--text-muted));
   }
 }
 
@@ -1391,9 +1462,58 @@ body.mini-bar-visible .app-shell {
 
 .mindful-quote-author {
   font-style: normal;
-  font-size: 0.64rem;
-  opacity: 0.88;
+  font-size: 0.72rem;
+  opacity: 0.85;
   white-space: nowrap;
+}
+
+/* Batch & nutrition estimate grid inside info modal */
+.batch-nutrition-box {
+  margin-top: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.batch-nutrition-heading {
+  margin: 0 0 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 720;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.batch-nutrition-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.batch-nutrition-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0.5rem 0.62rem;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 78%, var(--surface-inset));
+  border: none;
+}
+
+.batch-nutrition-value {
+  font-size: 0.96rem;
+  font-weight: 750;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.batch-nutrition-label {
+  font-size: 0.68rem;
+  font-weight: 560;
+  color: var(--text-muted);
+  line-height: 1.2;
 }
 
 /* Bottom-docked pull-up tab & footer container (in normal flow to prevent overlapping content when scrolling) */
@@ -1412,8 +1532,8 @@ body.mini-bar-visible .app-shell {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 0.2rem;
-  padding: 0.28rem 0.75rem 0.34rem;
+  gap: 0.22rem;
+  padding: 0.34rem 0.8rem calc(0.48rem + env(safe-area-inset-bottom));
   border: 1px solid var(--border);
   border-bottom: none;
   border-radius: 16px 16px 0 0;
@@ -1460,9 +1580,9 @@ body.mini-bar-visible .app-shell {
 .notes-dock-left {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
   min-width: 0;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
 }
 
 .notes-dock-icon {
@@ -1471,7 +1591,7 @@ body.mini-bar-visible .app-shell {
 }
 
 .notes-dock-title {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 720;
   letter-spacing: -0.01em;
   line-height: 1.2;
@@ -1483,36 +1603,7 @@ body.mini-bar-visible .app-shell {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  flex-wrap: nowrap;
-  gap: 0.25rem;
-  min-width: 0;
-  flex: 1 1 auto;
-  max-width: 100%;
-  overflow: hidden;
-}
-
-.notes-cue-pill {
-  max-width: 100%;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: left;
-  padding: 0.12rem 0.45rem;
-  border-radius: var(--radius-pill);
-  background: var(--surface-inset);
-  border: 1px solid var(--border);
-  font-size: 0.64rem;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--text-muted);
-}
-
-.notes-saved-pill {
-  background: var(--active-soft-bg);
-  border-color: var(--active-soft-border);
-  color: var(--active-soft-text);
-  font-weight: 650;
+  flex: 0 0 auto;
 }
 
 .notes-dock-chevron {
@@ -1572,6 +1663,16 @@ body.mini-bar-visible .app-shell {
   outline: none;
   border-color: var(--accent);
   background: var(--surface);
+}
+
+.notes-offline-note {
+  margin: 0.25rem 0 0;
+  padding-top: 0.55rem;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 80%, transparent);
+  text-align: center;
+  font-size: 0.68rem;
+  line-height: 1.3;
+  color: var(--text-soft);
 }
 
 /* Cooking Mode Timer Controls & Notices */
@@ -2277,7 +2378,7 @@ body.mini-bar-visible .app-shell {
   --cm-ink: var(--text);
   --cm-ink-muted: var(--text-muted);
   --cm-ink-soft: var(--text-soft);
-  --cm-dot-off: color-mix(in srgb, var(--text) 14%, transparent);
+  --cm-dot-off: color-mix(in srgb, var(--text) 24%, transparent);
   --cm-dot-active: var(--accent);
   --cm-accent-red: var(--accent);
   --cm-accent-off: var(--border-strong);
@@ -2307,7 +2408,7 @@ body.mini-bar-visible .app-shell {
   --cm-ink: #ffffff;
   --cm-ink-muted: #b0b0b0;
   --cm-ink-soft: #949494;
-  --cm-dot-off: rgba(255, 255, 255, 0.14);
+  --cm-dot-off: rgba(255, 255, 255, 0.24);
   --cm-dot-active: #ffffff;
   --cm-accent-red: #d71921;
   --cm-accent-off: #333333;
@@ -2547,9 +2648,9 @@ body.mini-bar-visible .app-shell {
 }
 
 .cooking-mode-overlay .whistle-btn {
-  background: var(--cm-surface-elevated);
-  border: 1.5px solid var(--cm-dot-active);
-  color: var(--cm-ink);
+  background: transparent;
+  border: 1px solid var(--cm-border-strong);
+  color: var(--cm-ink-muted);
   border-radius: var(--radius-pill);
 }
 
@@ -3249,23 +3350,6 @@ body.mini-bar-visible .app-shell {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Footer (tucked cleanly beneath the bottom-dock tab / mini-bar) */
-.app-footer {
-  padding: 0.24rem 0.55rem calc(0.28rem + env(safe-area-inset-bottom));
-  text-align: center;
-  font-size: 0.65rem;
-  line-height: 1.2;
-  color: var(--text-soft);
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  border-top: 1px dashed color-mix(in srgb, var(--border) 75%, transparent);
-}
-
-.app-footer p {
-  margin: 0;
-}
-
 /* Utility */
 [hidden] {
   display: none !important;
@@ -3287,10 +3371,6 @@ body.mini-bar-visible .app-shell {
 @media (min-width: 600px) {
   .app-shell {
     padding: 22px 24px 0;
-  }
-
-  body.mini-bar-visible .app-shell {
-    padding-bottom: 0;
   }
 
   .app-main {
@@ -3424,19 +3504,6 @@ body.mini-bar-visible .app-shell {
   .ratio-bowl-svg {
     width: 29px;
     height: 34px;
-  }
-
-  .nutrition-pills {
-    gap: 0.18rem;
-  }
-
-  .nutrition-pill {
-    font-size: 0.59rem;
-    padding: 0.1rem 0.28rem;
-  }
-
-  .nutrition-caption {
-    font-size: 0.55rem;
   }
 
   .timing-meta {
@@ -3633,17 +3700,11 @@ body.a11y-layout .notes-dock-row {
 }
 
 body.a11y-layout .notes-dock-title,
-body.a11y-layout .notes-cue-pill,
 body.a11y-layout .active-grain-meta {
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
   overflow-wrap: break-word;
-}
-
-body.a11y-layout .nutrition-snapshot,
-body.a11y-layout .nutrition-pills {
-  flex-wrap: wrap;
 }
 
 body.a11y-layout .notes-dock-right {
@@ -3833,10 +3894,6 @@ body:not(.a11y-layout) .bottom-dock {
   margin-top: 0;
 }
 
-body:not(.a11y-layout) .mindful-quote-banner {
-  margin: auto 0 0;
-}
-
 .cooking-mode-overlay:not(.cm-a11y-mode) .cm-timer-center {
   flex: 1 0 auto;
   justify-content: center;
@@ -3860,119 +3917,6 @@ body:not(.a11y-layout) .mindful-quote-banner {
 .alarm-banner-dismiss-btn {
   max-width: 100%;
   overflow-wrap: break-word;
-}
-
-/* Height-gated Quick Cook Steps preview (tall screens only) */
-.quick-cook-preview {
-  display: none;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.24rem;
-  width: 100%;
-  padding: 0.44rem 0.65rem;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-  text-align: left;
-  box-shadow: var(--shadow-card);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast);
-}
-
-.quick-cook-preview:hover {
-  background: var(--surface-inset);
-  border-color: var(--border-strong);
-}
-
-.quick-cook-preview-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.quick-cook-preview-title {
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  line-height: 1.15;
-  color: var(--text-muted);
-}
-
-.quick-cook-preview-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.12rem;
-  font-size: 0.64rem;
-  font-weight: 600;
-  color: var(--text-soft);
-  white-space: nowrap;
-}
-
-.quick-cook-steps-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.16rem;
-  min-width: 0;
-}
-
-.quick-cook-step-line {
-  display: flex;
-  align-items: baseline;
-  gap: 0.45rem;
-  min-width: 0;
-  font-size: 0.7rem;
-  line-height: 1.28;
-}
-
-.quick-cook-step-tag {
-  flex: 0 0 3.7rem;
-  font-size: 0.64rem;
-  font-weight: 700;
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.quick-cook-step-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-body.a11y-layout .quick-cook-step-line {
-  flex-wrap: wrap;
-  gap: 0.1rem 0.45rem;
-}
-
-body.a11y-layout .quick-cook-step-tag {
-  flex: 0 0 auto;
-}
-
-body.a11y-layout .quick-cook-step-text {
-  white-space: normal;
-  overflow: visible;
-  overflow-wrap: break-word;
-}
-
-@media (min-height: 840px) {
-  .quick-cook-preview {
-    display: flex;
-  }
-
-  /* Split remaining tall-screen slack evenly (~50% breathing room above the
-     lower thumb-zone stack and ~50% anchoring quote cleanly above the dock)
-     so future v1.2 scripts can expand without immediately forcing scroll. */
-  body:not(.a11y-layout) .pre-cook-safety-card {
-    margin-top: auto;
-  }
-
-  body:not(.a11y-layout) .mindful-quote-banner {
-    margin-top: auto;
-  }
 }
 
 @media (min-height: 880px) {
@@ -4048,10 +3992,42 @@ body.a11y-layout .quick-cook-step-text {
   line-height: 1.1;
 }
 
+.pre-cook-safety-card[data-severity="info"] {
+  width: 100%;
+  background: color-mix(in srgb, #d97706 7%, var(--surface));
+  border-color: color-mix(in srgb, #d97706 38%, var(--border-strong));
+  color: var(--text);
+  padding: 0.55rem 0.72rem;
+  gap: 0.3rem;
+}
+
+.pre-cook-safety-card[data-severity="info"] .pre-cook-safety-icon[data-icon="caution"] {
+  display: block;
+}
+
 .pre-cook-safety-card[data-severity="info"] .pre-cook-safety-header {
-  background: var(--surface);
-  border-color: var(--border-strong);
-  color: var(--text-muted);
+  background: color-mix(in srgb, #d97706 14%, var(--surface));
+  border-color: color-mix(in srgb, #d97706 46%, var(--border-strong));
+  color: #b45309;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) .pre-cook-safety-card[data-severity="info"] .pre-cook-safety-header {
+    color: #f59e0b;
+  }
+}
+
+:root[data-theme="dark"] .pre-cook-safety-card[data-severity="info"] .pre-cook-safety-header,
+:root[data-theme="matrix"] .pre-cook-safety-card[data-severity="info"] .pre-cook-safety-header {
+  color: #fbbf24;
+  background: color-mix(in srgb, #f59e0b 16%, #121212);
+  border-color: color-mix(in srgb, #f59e0b 50%, #3a3a3a);
+}
+
+:root[data-theme="matrix"] .pre-cook-safety-card[data-severity="info"] {
+  background: #141008;
+  border-color: color-mix(in srgb, #f59e0b 45%, #2c2c2c);
+  color: #f5f5f5;
 }
 
 .pre-cook-safety-card[data-severity="critical"] {
@@ -4518,8 +4494,8 @@ body.a11y-layout .setups-form-actions .btn {
 :root[data-theme="matrix"] .readout-panel,
 :root[data-theme="matrix"] .pre-cook-safety-card,
 :root[data-theme="matrix"] .pre-cook-safety-header,
-:root[data-theme="matrix"] .quick-cook-preview,
-:root[data-theme="matrix"] .nutrition-pill,
+:root[data-theme="matrix"] .batch-nutrition-box,
+:root[data-theme="matrix"] .batch-nutrition-cell,
 :root[data-theme="matrix"] .icon-btn,
 :root[data-theme="matrix"] .btn-change,
 :root[data-theme="matrix"] .icon-pill-btn,
@@ -4549,10 +4525,9 @@ body.a11y-layout .setups-form-actions .btn {
   border-style: dotted;
 }
 
-/* Preserve border-bottom: none on docked sheets/footer so switching themes causes 0px shift */
+/* Preserve border-bottom: none on docked sheets so switching themes causes 0px shift */
 :root[data-theme="matrix"] .notes-dock-tab,
 :root[data-theme="matrix"] .timer-mini-bar,
-:root[data-theme="matrix"] .app-footer,
 :root[data-theme="matrix"] .picker-sheet {
   border-top-style: dotted;
   border-right-style: dotted;
@@ -4603,12 +4578,17 @@ body.a11y-layout .setups-form-actions .btn {
   color: #ffffff;
 }
 
-:root[data-theme="matrix"] .quick-cook-preview-title,
+:root[data-theme="matrix"] .batch-nutrition-heading,
 :root[data-theme="matrix"] .pre-cook-safety-badge {
   font-family: var(--font-mono);
 }
 
-:root[data-theme="matrix"] .mindful-quote-banner {
+:root[data-theme="matrix"] .batch-nutrition-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme="matrix"] .cm-quote-banner {
   color: var(--text-soft);
 }
 
@@ -4616,8 +4596,7 @@ body.a11y-layout .setups-form-actions .btn {
 :root[data-theme="matrix"] #waterCupsValue,
 :root[data-theme="matrix"] #grainCupsValue,
 :root[data-theme="matrix"] #waterMlValue,
-:root[data-theme="matrix"] #grainGramsValue,
-:root[data-theme="matrix"] .cups-header-readout {
+:root[data-theme="matrix"] #grainGramsValue {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -4629,8 +4608,8 @@ body.a11y-layout .setups-form-actions .btn {
     linear-gradient(
       to right,
       var(--surface-inset) 0%,
-      var(--surface-inset) 62%,
-      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
+      var(--surface-inset) 74%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 86%,
       transparent 100%
     );
 }
@@ -4641,8 +4620,8 @@ body.a11y-layout .setups-form-actions .btn {
     linear-gradient(
       to left,
       var(--surface-inset) 0%,
-      var(--surface-inset) 62%,
-      color-mix(in srgb, var(--surface-inset) 85%, transparent) 80%,
+      var(--surface-inset) 74%,
+      color-mix(in srgb, var(--surface-inset) 88%, transparent) 86%,
       transparent 100%
     );
 }
@@ -4783,7 +4762,6 @@ body.a11y-layout .lang-header-btn {
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .result-label,
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .pre-cook-safety-badge,
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .pre-cook-safety-text,
-:root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .nutrition-pill,
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .notes-dock-title,
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .cm-grain-name,
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .cm-method-meta,
@@ -4862,27 +4840,7 @@ body.a11y-layout .lang-header-btn {
   font-size: 0.78rem;
 }
 
-:root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .quick-cook-step-tag {
-  flex: 0 0 auto;
-}
-
-:root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .quick-cook-step-text {
-  white-space: normal;
-  overflow: visible;
-  overflow-wrap: break-word;
-}
-
 :root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .notes-dock-title {
-  white-space: normal;
-}
-
-:root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .notes-cue-pill {
-  max-width: 11rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-:root:is([lang="ta"], [lang="ml"], [lang="hi"], [lang="kn"], [lang="te"]) .nutrition-caption {
   white-space: normal;
 }
 
@@ -4981,3 +4939,332 @@ body.a11y-layout .lang-header-btn {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   v1.0.6 — Reverse Scaling Toggle, Whistle Counter, & Functional Tweaks
+   ========================================================================== */
+
+/* Compact 3-way Cups | g | People toggle on the quantity header row */
+.stepper-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: nowrap;
+}
+
+.stepper-header .field-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.input-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.mode-toggle-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.15;
+  padding: 0.24rem 0.5rem;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.mode-toggle-btn:hover:not([aria-pressed="true"]) {
+  color: var(--text);
+}
+
+.mode-toggle-btn[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--accent-ink, var(--text));
+  border-color: var(--border-strong);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+:root[data-theme="dark"] .mode-toggle-btn[aria-pressed="true"] {
+  background: var(--active-soft-bg);
+  color: var(--active-soft-text);
+  border-color: var(--active-soft-border);
+  box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="matrix"]) .mode-toggle-btn[aria-pressed="true"] {
+    background: var(--active-soft-bg);
+    color: var(--active-soft-text);
+    border-color: var(--active-soft-border);
+    box-shadow: none;
+  }
+}
+
+:root[lang="ta"] .mode-toggle-btn,
+:root[lang="ml"] .mode-toggle-btn,
+:root[lang="hi"] .mode-toggle-btn,
+:root[lang="kn"] .mode-toggle-btn,
+:root[lang="te"] .mode-toggle-btn,
+:root[lang="ja"] .mode-toggle-btn {
+  font-size: 0.64rem;
+  padding: 0.24rem 0.4rem;
+  line-height: 1.2;
+}
+
+/* Subtle tappable Tweaked indicator pill next to Scaled recipe (i) */
+.tweaked-pill-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.48rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--active-soft-border);
+  background: var(--active-soft-bg);
+  color: var(--active-soft-text);
+  font-family: inherit;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity var(--transition-fast), border-color var(--transition-fast);
+}
+
+.tweaked-pill-btn:hover {
+  border-color: var(--accent);
+}
+
+/* Cooking Mode: compact Whistles | Timer toggle & quiet elapsed stopwatch */
+.cm-cook-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--cm-surface, var(--surface-inset));
+  border: 1px solid var(--cm-border, var(--border));
+  gap: 3px;
+}
+
+.cm-mode-toggle-btn {
+  font-size: 0.74rem;
+  padding: 0.3rem 0.78rem;
+  color: var(--cm-muted, var(--text-muted));
+}
+
+.cm-mode-toggle-btn[aria-pressed="true"] {
+  background: var(--cm-accent, var(--accent));
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.cm-whistle-elapsed {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cm-muted, var(--text-soft));
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+/* Whistle mode large count digits in Light/Dark */
+.cooking-mode-overlay[data-whistle-mode="true"] .cm-digits {
+  letter-spacing: 0.02em;
+}
+
+/* Functional My Cooking Tweak steppers inside How to cook & notes */
+.tweak-controls-block {
+  padding-top: 10px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tweak-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tweak-reset-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 650;
+  padding: 0.18rem 0.55rem;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.tweak-reset-btn:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.tweak-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tweak-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.tweak-row-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tweak-row-label {
+  font-size: 0.8rem;
+  font-weight: 680;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.tweak-row-summary {
+  font-size: 0.68rem;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.tweak-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tweak-step-btn {
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), opacity var(--transition-fast);
+}
+
+.tweak-step-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.tweak-step-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.tweak-step-value {
+  min-width: 3.4rem;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* AMOLED Dot (matrix) consistency for all v1.0.6 components */
+:root[data-theme="matrix"] .input-mode-toggle,
+:root[data-theme="matrix"] .cm-cook-mode-toggle,
+:root[data-theme="matrix"] .tweak-row,
+:root[data-theme="matrix"] .tweak-step-btn,
+:root[data-theme="matrix"] .tweak-reset-btn,
+:root[data-theme="matrix"] .tweaked-pill-btn {
+  border-style: dotted;
+}
+
+:root[data-theme="matrix"] .mode-toggle-btn[aria-pressed="true"],
+:root[data-theme="matrix"] .tweaked-pill-btn {
+  background: #170809;
+  border-color: #d71921;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+:root[data-theme="matrix"] .cm-mode-toggle-btn[aria-pressed="true"] {
+  background: #d71921;
+  border-color: #d71921;
+  color: #ffffff;
+}
+
+:root[data-theme="matrix"] .tweak-step-value,
+:root[data-theme="matrix"] .tweak-row-summary,
+:root[data-theme="matrix"] .cm-whistle-elapsed {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep cup dial horizontal pills readable in g/people mode without clipping under arrows */
+.cup-dial-pill[data-mode="g"] {
+  min-width: 3.45rem;
+  padding-inline: 0.58rem;
+}
+
+.cup-dial-pill[data-mode="people"] {
+  min-width: 2.55rem;
+  padding-inline: 0.45rem;
+}
+
+:root[data-theme="matrix"] .batch-nutrition-cell {
+  border: none;
+  background: #141414;
+}
+
+.cm-secondary-actions:has(#cmSkipBtn[hidden]) {
+  display: none;
+}
+
+.cm-wet-hand-actions.cm-wet-hand-actions-single {
+  grid-template-columns: 1fr;
+}
+
+.cm-wet-hand-actions.cm-wet-hand-actions-single #cmResetBtn {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+/* Ensure long non-Latin mode labels never push header/toggle past 360px */
+body.a11y-layout .stepper-header {
+  flex-wrap: wrap;
+}
+

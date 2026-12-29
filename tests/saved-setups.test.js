@@ -476,7 +476,7 @@ test("Save, restore, rename, delete, duplicate names, and preservation of favori
   const savedItem = rawStored.setups[0];
   assert.deepEqual(
     Object.keys(savedItem).sort(),
-    ["createdAt", "cupStandardId", "cups", "grainId", "id", "name", "updatedAt", "vesselId"]
+    ["createdAt", "cupStandardId", "cups", "grainId", "grams", "id", "inputMode", "name", "people", "updatedAt", "vesselId"]
   );
 
   // Duplicate name allowed with non-blocking hint
@@ -729,9 +729,9 @@ test("Rajma unvalidated preset shows safety warning, restores without auto-switc
   card.querySelector('button[data-setup-action="restore"]').click();
   assert.equal(app.getEl("setupsModal").hidden, true);
   assert.equal(app.getEl("selectedGrainName").textContent, "Rajma (Kidney Beans)");
-  assert.equal(app.getEl("openCookingModeBtn").disabled, true, "Start Cooking must stay disabled");
+  assert.equal(app.getEl("openCookingModeBtn").dataset.action, "use-open-pot", "CTA must switch to Open Pot guidance");
   assert.equal(app.getEl("preCookSafetyCard").hidden, false);
-  assert.equal(app.doc.activeElement, app.getEl("switchToOpenPotBtn"));
+  assert.equal(app.doc.activeElement, app.getEl("openCookingModeBtn"));
 });
 
 test("User-entered setup names with HTML are rendered safely via textContent, with distinct accessible labels and Back/Forward support", async () => {
@@ -903,9 +903,9 @@ test("All done + dismissed offers Finish Session & Unlock Setups, confirms with 
 
   // Restoring Rajma preset after Finish Session still enforces PR #30 safety restrictions
   restores[1].click();
-  assert.equal(app.getEl("openCookingModeBtn").disabled, true);
+  assert.equal(app.getEl("openCookingModeBtn").dataset.action, "use-open-pot");
   assert.equal(app.getEl("preCookSafetyCard").hidden, false);
-  assert.equal(app.doc.activeElement, app.getEl("switchToOpenPotBtn"));
+  assert.equal(app.doc.activeElement, app.getEl("openCookingModeBtn"));
 });
 
 test("Native cleanup failure keeps Restore blocked and preserves completed session and saved setups", async () => {

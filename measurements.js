@@ -38,9 +38,11 @@
     return String(whole);
   }
 
-  function formatCupUnit(cupsValue) {
-    if (!Number.isFinite(cupsValue) || cupsValue <= 0) return "cups";
-    return cupsValue <= 1 + 1e-6 ? "cup" : "cups";
+  function formatCupUnit(cupsValue, units) {
+    const singular = (units && units.cup) || "cup";
+    const plural = (units && units.cups) || "cups";
+    if (!Number.isFinite(cupsValue) || cupsValue <= 0) return plural;
+    return cupsValue <= 1 + 1e-6 ? singular : plural;
   }
 
   /**
@@ -79,14 +81,14 @@
     return null;
   }
 
-  function formatQuarterCupLabel(totalQuarters) {
+  function formatQuarterCupLabel(totalQuarters, units) {
     const whole = Math.floor(totalQuarters / 4);
     const rem = totalQuarters % 4;
     const step = QUARTER_STEPS[rem];
     const value = totalQuarters / 4;
     const qty = formatCupQuantity(whole, step.symbol);
     // Singular "cup" for <= 1 cup (e.g., "¼ cup", "½ cup", "¾ cup", "1 cup"); plural above 1.
-    const unit = value <= 1 + 1e-6 ? "cup" : "cups";
+    const unit = formatCupUnit(value, units);
     return `${qty} ${unit}`;
   }
 
@@ -100,11 +102,12 @@
    * - Never emits a tbsp remainder whose rounded volume reaches or exceeds
    *   the next clean quarter-cup step (promotes cleanly instead).
    */
-  function formatPracticalBreakdown(waterMl, cupMl) {
+  function formatPracticalBreakdown(waterMl, cupMl, units) {
     if (!Number.isFinite(waterMl) || waterMl <= 0 || !Number.isFinite(cupMl) || cupMl <= 0) {
       return "";
     }
 
+    const tbspUnit = (units && units.tbsp) || "tbsp";
     const quarterMl = cupMl / 4;
     let baseQuarters = Math.floor((waterMl + 1e-6) / quarterMl);
     const baseMl = baseQuarters * quarterMl;
@@ -124,17 +127,17 @@
 
     if (baseQuarters === 0) {
       if (tbsp <= 0) {
-        return "< 1 tbsp";
+        return `< 1 ${tbspUnit}`;
       }
-      return `${tbsp} tbsp`;
+      return `${tbsp} ${tbspUnit}`;
     }
 
-    const cupPart = formatQuarterCupLabel(baseQuarters);
+    const cupPart = formatQuarterCupLabel(baseQuarters, units);
     if (tbsp <= 0) {
       return cupPart;
     }
 
-    return `${cupPart} + ${tbsp} tbsp`;
+    return `${cupPart} + ${tbsp} ${tbspUnit}`;
   }
 
   /**
@@ -142,26 +145,26 @@
    * - Clean kitchen fraction (within 0.005 cups): hero Unicode fraction + ml below.
    * - Non-clean value: hero ml + practical normalized "cup + tbsp" breakdown below.
    */
-  function formatWaterMeasurement(waterCups, cupMl) {
+  function formatWaterMeasurement(waterCups, cupMl, units) {
     const safeCups = Number.isFinite(waterCups) && waterCups >= 0 ? waterCups : 0;
     const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
     const waterMl = Math.round(safeCups * safeCupMl);
     const clean = matchCleanFraction(safeCups);
 
     if (clean) {
-      const unit = clean.value === 0 || clean.value > 1 + 1e-6 ? "cups" : "cup";
+      const unit = clean.value === 0 ? formatCupUnit(0, units) : formatCupUnit(clean.value, units);
       return {
         mode: "fraction",
         isCleanFraction: true,
         waterMl,
         heroValue: clean.display,
-        heroUnit: clean.value === 0 ? "cups" : unit,
+        heroUnit: unit,
         secondaryText: `${waterMl.toLocaleString("en-US")} ml`,
-        copyText: `${clean.display} ${clean.value === 0 ? "cups" : unit} (${waterMl.toLocaleString("en-US")} ml)`
+        copyText: `${clean.display} ${unit} (${waterMl.toLocaleString("en-US")} ml)`
       };
     }
 
-    const breakdown = formatPracticalBreakdown(waterMl, safeCupMl);
+    const breakdown = formatPracticalBreakdown(waterMl, safeCupMl, units);
     const mlText = waterMl.toLocaleString("en-US");
     return {
       mode: "ml",
@@ -177,11 +180,11 @@
   /**
    * Formats a dry-grain cup count with Unicode kitchen fractions (e.g., 0.5 -> "½ cup", 1.5 -> "1½ cups").
    */
-  function formatDryGrainCups(cups) {
+  function formatDryGrainCups(cups, units) {
     const safeCups = Number.isFinite(cups) && cups >= 0 ? cups : 0;
     const clean = matchCleanFraction(safeCups);
     if (clean) {
-      const unit = formatCupUnit(clean.value);
+      const unit = formatCupUnit(clean.value, units);
       return {
         value: clean.display,
         unit,
@@ -189,7 +192,7 @@
       };
     }
     const rounded = String(Math.round((safeCups + Number.EPSILON) * 100) / 100);
-    const unit = formatCupUnit(safeCups);
+    const unit = formatCupUnit(safeCups, units);
     return {
       value: rounded,
       unit,
@@ -198,24 +201,41 @@
   }
 
   /**
+   * Formats a dry-grain cup count using kitchen-friendly quarter-cup fractions
+   * plus whole tablespoons (never raw decimal cups like "1.07 cups").
+   */
+  function formatDryGrainPractical(cups, cupMl, units) {
+    const safeCups = Number.isFinite(cups) && cups >= 0 ? cups : 0;
+    const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
+    const clean = matchCleanFraction(safeCups);
+    if (clean) {
+      const unit = formatCupUnit(clean.value, units);
+      return `${clean.display} ${unit}`;
+    }
+    const mlEquiv = safeCups * safeCupMl;
+    return formatPracticalBreakdown(mlEquiv, safeCupMl, units);
+  }
+
+  /**
    * Formats the standard tablespoon (15 ml) equivalent of a cup volume.
    * Examples: 240 -> "16 tbsp", 200 -> "≈ 13⅓ tbsp", 180 -> "12 tbsp".
    */
-  function formatCupTbspEquivalent(cupMl) {
+  function formatCupTbspEquivalent(cupMl, units) {
     if (!Number.isFinite(cupMl) || cupMl <= 0) return "";
+    const tbspUnit = (units && units.tbsp) || "tbsp";
     const exactTbsp = cupMl / TBSP_ML;
     const roundedInt = Math.round(exactTbsp);
     if (Math.abs(exactTbsp - roundedInt) < 1e-6) {
-      return `${roundedInt} tbsp`;
+      return `${roundedInt} ${tbspUnit}`;
     }
     const whole = Math.floor(exactTbsp);
     const frac = exactTbsp - whole;
     for (const candidate of CLEAN_FRACTIONS) {
       if (Math.abs(frac - candidate.value) <= 0.01) {
-        return `≈ ${formatCupQuantity(whole, candidate.symbol)} tbsp`;
+        return `≈ ${formatCupQuantity(whole, candidate.symbol)} ${tbspUnit}`;
       }
     }
-    return `≈ ${Math.round(exactTbsp * 10) / 10} tbsp`;
+    return `≈ ${Math.round(exactTbsp * 10) / 10} ${tbspUnit}`;
   }
 
   /**
@@ -307,17 +327,216 @@
     };
   }
 
+  const MIN_CUPS = 0.5;
+  const MAX_CUPS = 8;
+  const CUP_STEP = 0.5;
+  const MIN_GRAMS = 25;
+  const MAX_GRAMS = 1000;
+  const GRAMS_STEP = 25;
+  const MIN_PEOPLE = 1;
+  const MAX_PEOPLE = 12;
+  const PEOPLE_STEP = 1;
+  const MIN_WATER_PCT = -15;
+  const MAX_WATER_PCT = 15;
+  const WATER_PCT_STEP = 5;
+  const MIN_COOK_MIN_DELTA = -5;
+  const MAX_COOK_MIN_DELTA = 10;
+  const MIN_COOK_WHISTLE_DELTA = -2;
+  const MAX_COOK_WHISTLE_DELTA = 3;
+
+  function clampAndSnap(value, min, max, step) {
+    if (!Number.isFinite(value)) return min;
+    const snapped = Math.round(value / step) * step;
+    return Math.max(min, Math.min(max, Math.round(snapped * 1000) / 1000));
+  }
+
+  function roundToNearest5Ml(ml) {
+    if (!Number.isFinite(ml) || ml <= 0) return 0;
+    return Math.round(ml / 5) * 5;
+  }
+
+  function clampWaterPct(pct) {
+    if (!Number.isFinite(pct)) return 0;
+    return clampAndSnap(pct, MIN_WATER_PCT, MAX_WATER_PCT, WATER_PCT_STEP);
+  }
+
+  function clampCookDelta(delta, baseValue, { isWhistle = false } = {}) {
+    const safeBase = Number.isFinite(baseValue) && baseValue >= 1 ? Math.round(baseValue) : 1;
+    const minDelta = isWhistle ? MIN_COOK_WHISTLE_DELTA : MIN_COOK_MIN_DELTA;
+    const maxDelta = isWhistle ? MAX_COOK_WHISTLE_DELTA : MAX_COOK_MIN_DELTA;
+    const raw = Number.isFinite(delta) ? Math.round(delta) : 0;
+    const bounded = Math.max(minDelta, Math.min(maxDelta, raw));
+    const effectiveMin = 1 - safeBase;
+    return Math.max(effectiveMin, bounded);
+  }
+
+  /**
+   * Parses a numeric whistle target from strings like "2–3 whistles (medium)",
+   * "1 whistle (low-medium)", or "5–6 whistles". For consecutive ranges (e.g., 2–3),
+   * returns the upper value (3) so cooking completes safely. Returns null for
+   * non-numeric strings (e.g., "High Pressure") or empty/null values.
+   */
+  function parseWhistleTarget(whistlesStr) {
+    if (typeof whistlesStr !== "string") return null;
+    const trimmed = whistlesStr.trim();
+    if (!trimmed || !/whistle/i.test(trimmed)) return null;
+    const rangeMatch = trimmed.match(/(\d+)\s*[–—-]\s*(\d+)\s*whistle/i);
+    if (rangeMatch) {
+      const high = Number(rangeMatch[2]);
+      return Number.isFinite(high) && high >= 1 ? high : null;
+    }
+    const singleMatch = trimmed.match(/(\d+)\s*whistle/i);
+    if (singleMatch) {
+      const num = Number(singleMatch[1]);
+      return Number.isFinite(num) && num >= 1 ? num : null;
+    }
+    return null;
+  }
+
+  function computeGramsPerCup(gramsPer240mlCup, cupMl) {
+    const safeG240 = Number.isFinite(gramsPer240mlCup) && gramsPer240mlCup > 0 ? gramsPer240mlCup : 190;
+    const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
+    return (safeCupMl / 240) * safeG240;
+  }
+
+  /**
+   * Computes scaled dry grain, water volume, and rounded ml across all three
+   * input modes ("cups", "g", "people") with optional waterPct tweak (-15..+15%).
+   * In "cups" mode with 0% tweak, keeps exact Math.round(waterCups * cupMl) for
+   * full backward compatibility; in "g", "people", or tweaked water modes, rounds
+   * waterMl cleanly to the nearest 5 ml.
+   */
+  function computeScaledBatch({
+    inputMode = "cups",
+    cups = 1,
+    grams = 200,
+    people = 2,
+    gramsPer240mlCup = 190,
+    cupMl = 240,
+    waterRatio = 2,
+    servingGramsDry = 60,
+    waterPct = 0
+  } = {}) {
+    const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
+    const safeRatio = Number.isFinite(waterRatio) && waterRatio >= 0 ? waterRatio : 2;
+    const safeServingG = Number.isFinite(servingGramsDry) && servingGramsDry > 0 ? servingGramsDry : 60;
+    const gramsPerCup = computeGramsPerCup(gramsPer240mlCup, safeCupMl);
+    const safeWaterPct = clampWaterPct(waterPct);
+    const mode = inputMode === "g" || inputMode === "people" ? inputMode : "cups";
+
+    let dryCups;
+    let grainGrams;
+    let activeInputValue;
+
+    if (mode === "g") {
+      const snappedG = clampAndSnap(grams, MIN_GRAMS, MAX_GRAMS, GRAMS_STEP);
+      grainGrams = snappedG;
+      dryCups = snappedG / gramsPerCup;
+      activeInputValue = snappedG;
+    } else if (mode === "people") {
+      const snappedP = clampAndSnap(people, MIN_PEOPLE, MAX_PEOPLE, PEOPLE_STEP);
+      grainGrams = Math.round(snappedP * safeServingG);
+      dryCups = grainGrams / gramsPerCup;
+      activeInputValue = snappedP;
+    } else {
+      const snappedC = clampAndSnap(cups, MIN_CUPS, MAX_CUPS, CUP_STEP);
+      dryCups = snappedC;
+      grainGrams = Math.round(snappedC * gramsPerCup);
+      activeInputValue = snappedC;
+    }
+
+    const baseWaterCups = dryCups * safeRatio;
+    const baseWaterMl = baseWaterCups * safeCupMl;
+    const multiplier = 1 + safeWaterPct / 100;
+    const shouldRound5 = mode !== "cups" || safeWaterPct !== 0;
+    const waterMl = shouldRound5
+      ? roundToNearest5Ml(baseWaterMl * multiplier)
+      : Math.round(baseWaterMl);
+    const waterCups = shouldRound5 ? waterMl / safeCupMl : baseWaterCups;
+
+    return {
+      inputMode: mode,
+      activeInputValue,
+      dryCups,
+      grainGrams,
+      waterCups,
+      waterMl,
+      waterPct: safeWaterPct,
+      gramsPerCup
+    };
+  }
+
+  /**
+   * Converts the current batch size smoothly when switching between input modes
+   * ("cups", "g", "people"), snapping to the closest valid step in the target mode.
+   */
+  function convertInputModeValue({
+    fromMode = "cups",
+    toMode = "cups",
+    cups = 1,
+    grams = 200,
+    people = 2,
+    gramsPer240mlCup = 190,
+    cupMl = 240,
+    servingGramsDry = 60
+  } = {}) {
+    const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
+    const safeServingG = Number.isFinite(servingGramsDry) && servingGramsDry > 0 ? servingGramsDry : 60;
+    const gramsPerCup = computeGramsPerCup(gramsPer240mlCup, safeCupMl);
+
+    let currentGrams;
+    if (fromMode === "g") {
+      currentGrams = clampAndSnap(grams, MIN_GRAMS, MAX_GRAMS, GRAMS_STEP);
+    } else if (fromMode === "people") {
+      currentGrams = clampAndSnap(people, MIN_PEOPLE, MAX_PEOPLE, PEOPLE_STEP) * safeServingG;
+    } else {
+      currentGrams = clampAndSnap(cups, MIN_CUPS, MAX_CUPS, CUP_STEP) * gramsPerCup;
+    }
+
+    if (toMode === "g") {
+      return clampAndSnap(currentGrams, MIN_GRAMS, MAX_GRAMS, GRAMS_STEP);
+    }
+    if (toMode === "people") {
+      return clampAndSnap(currentGrams / safeServingG, MIN_PEOPLE, MAX_PEOPLE, PEOPLE_STEP);
+    }
+    return clampAndSnap(currentGrams / gramsPerCup, MIN_CUPS, MAX_CUPS, CUP_STEP);
+  }
+
   return {
     CLEAN_FRACTION_TOLERANCE,
     TBSP_ML,
+    MIN_CUPS,
+    MAX_CUPS,
+    CUP_STEP,
+    MIN_GRAMS,
+    MAX_GRAMS,
+    GRAMS_STEP,
+    MIN_PEOPLE,
+    MAX_PEOPLE,
+    PEOPLE_STEP,
+    MIN_WATER_PCT,
+    MAX_WATER_PCT,
+    WATER_PCT_STEP,
+    MIN_COOK_MIN_DELTA,
+    MAX_COOK_MIN_DELTA,
+    MIN_COOK_WHISTLE_DELTA,
+    MAX_COOK_WHISTLE_DELTA,
     matchCleanFraction,
     formatPracticalBreakdown,
     formatWaterMeasurement,
     formatCupUnit,
     formatDryGrainCups,
+    formatDryGrainPractical,
     formatCupTbspEquivalent,
     computeDryGrainFillRatio,
     computeWaterJarFillRatio,
-    calculateBatchNutrition
+    calculateBatchNutrition,
+    roundToNearest5Ml,
+    clampWaterPct,
+    clampCookDelta,
+    parseWhistleTarget,
+    computeGramsPerCup,
+    computeScaledBatch,
+    convertInputModeValue
   };
 });
