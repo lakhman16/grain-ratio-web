@@ -326,7 +326,20 @@ test("whistle-audio native Capacitor plugin declares RECORD_AUDIO with zero INTE
     "utf8"
   );
   assert.match(pluginManifest, /android\.permission\.RECORD_AUDIO/);
+  assert.match(pluginManifest, /android\.permission\.MODIFY_AUDIO_SETTINGS/);
   assert.doesNotMatch(pluginManifest, /android\.permission\.INTERNET/);
+
+  const { patchAndroidManifest } = require("../scripts/configure-android-release.js");
+  const mergedWithModify = patchAndroidManifest(`<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+</manifest>`);
+  assert.match(mergedWithModify, /android\.permission\.MODIFY_AUDIO_SETTINGS/);
+  assert.match(mergedWithModify, /android\.permission\.RECORD_AUDIO/);
+  assert.match(
+    mergedWithModify,
+    /<uses-permission android:name="android\.permission\.INTERNET" tools:node="remove" \/>/
+  );
 
   const pluginJava = fs.readFileSync(
     path.join(

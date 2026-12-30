@@ -737,5 +737,46 @@ test("createAutoWhistleController routes web/iOS to WebView and falls back to An
   assert.match(bothErrors[0].diagnostic.summary, /NotReadableError · web\+native:AudioRecord/);
 });
 
+test("app.js wires createAutoWhistleController and tears down Auto-listen on all exits", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const appSource = fs.readFileSync(path.resolve(__dirname, "..", "app.js"), "utf8");
+
+  // ensureAutoListenController must prefer createAutoWhistleController with safe fallback guard
+  const fnMatch = appSource.match(/function ensureAutoListenController\(\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(fnMatch, "expected ensureAutoListenController() in app.js");
+  const fnBody = fnMatch[0];
+  assert.match(fnBody, /api\.createAutoWhistleController/);
+  assert.match(fnBody, /typeof api\.createAutoWhistleController === "function"/);
+  assert.match(fnBody, /preferNative:\s*shouldPreferNativeWhistleAudio\(\)/);
+  assert.match(fnBody, /autoListenController\s*=\s*null;\s*ctrl\.stop\(\);/);
+
+  // startAutoListen clears controller handle on non-cancelled start failure
+  const startMatch = appSource.match(/async function startAutoListen\(\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(startMatch, "expected startAutoListen() in app.js");
+  assert.match(
+    startMatch[0],
+    /if\s*\(\s*autoListenController\s*===\s*ctrl\s*\)\s*\{\s*autoListenController\s*=\s*null;\s*ctrl\.stop\(\);\s*\}/
+  );
+
+  // Verify teardown hooks across all required lifecycle paths
+  for (const name of [
+    "syncTimerToSelection",
+    "setCookMode",
+    "handleWhistleIncrement",
+    "handleWhistleReset",
+    "handleStageComplete",
+    "jumpToStage",
+    "executeResetTimer",
+    "closeCookingMode",
+  ]) {
+    const idx = appSource.indexOf(`function ${name}(`);
+    assert.ok(idx !== -1, `expected function ${name} in app.js`);
+    const snippet = appSource.slice(idx, idx + 1500);
+    assert.match(snippet, /stopAutoListen\(/, `expected ${name}() to call stopAutoListen()`);
+  }
+});
+
+
 
 

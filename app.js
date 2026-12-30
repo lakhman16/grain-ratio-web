@@ -3427,6 +3427,7 @@
       stopLiveTimerNotification();
     }
     stopWhistleElapsedLoop();
+    stopAutoListen({ skipWakeLockSync: true });
     const durations = getStageDurationsMs(grain, state.vessel);
     state.timer = {
       grainId: grain.id,
@@ -3669,14 +3670,29 @@
     }
   }
 
+  function shouldPreferNativeWhistleAudio() {
+    try {
+      return localStorage.getItem(WHISTLE_PREFER_NATIVE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+
   function ensureAutoListenController() {
     if (autoListenController) return autoListenController;
     const api = typeof window !== "undefined" ? window.GrainCueWhistleDetector : null;
-    if (!api || typeof api.createWhistleMicController !== "function") {
+    const factory =
+      api && typeof api.createAutoWhistleController === "function"
+        ? api.createAutoWhistleController
+        : api && typeof api.createWhistleMicController === "function"
+          ? api.createWhistleMicController
+          : null;
+    if (!factory) {
       return null;
     }
-    autoListenController = api.createWhistleMicController({
+    autoListenController = factory({
       sensitivity: autoListenSensitivity,
+      preferNative: shouldPreferNativeWhistleAudio(),
       onFrame: (frame) => {
         if (!autoListenActive) return;
         autoListenState = frame.state || "listening";
@@ -3755,6 +3771,10 @@
     if (!res || !res.ok) {
       if (res && res.code === "cancelled") {
         return;
+      }
+      if (autoListenController === ctrl) {
+        autoListenController = null;
+        ctrl.stop();
       }
       autoListenStarting = false;
       autoListenActive = false;
