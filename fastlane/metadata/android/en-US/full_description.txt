@@ -1,14 +1,16 @@
 GrainCue — Measure. Cook. Rest.
 
-GrainCue is a fast, offline-first kitchen reference for rice, split dal, and whole legumes. Pick a variety, choose your cooking vessel and cup standard, scale water ratios accurately, and follow a guided 3-stage Cooking Mode timer with zero accounts, ads, or trackers.
+Offline-first water-ratio scaler, cooking safety guide, and 3-stage timer for rice, dal, and legumes.
 
 Key features:
-• 16 grain, dal, and legume varieties across Indian, Japanese, and global staples (Sona Masoori / Ponni, Aged Basmati, 1121 Sella, Kerala Matta, Seeraga Samba, Idli Rice, Short-Grain Japonica, Genmai, Jasmine, Toor Dal, Yellow Moong Dal, Chana Dal, Red Masoor Dal, Whole Green Moong, Whole Black Urad, and Rajma).
-• 4 cooking vessel profiles: Stovetop Pressure Cooker, Electric Rice Cooker, Instant Pot, and Open Pot.
-• 3 cup standards: Standard Cup (240 ml), Indian / Tea Cup (200 ml), and Japanese Gō (180 ml), with automatic cups, tablespoons, milliliters, and gram conversions.
-• Swipeable, keyboard-accessible 0.5–8 cup dial (0.5-cup steps) with visual grain and water readouts plus quick per-batch servings, calories, and protein estimates.
-• My Cooking Setups: save, name, restore, rename, and delete up to 20 cooking configurations with active-timer protection.
-• Pre-cook safety guidance: unified Information, Caution, and Critical cards across all four vessels, including Rajma (kidney bean) soaking and boiling safeguards.
-• Guided 3-stage Cooking Mode timer (Soak, Cook/Pressure Cook, Release/Steam & Rest) with a Stovetop Cooker "First whistle heard" cue, cross-grain timer protection, and Finish Cooking / Start Over session cleanup.
-• Native Android live-countdown status notifications and full-screen lock-screen alarms so you stay on time even when your screen is locked.
-• Adaptive accessibility layout supporting Android font and display scaling, TalkBack navigation, favorites, per-grain personal notes, light/dark themes, and local-only offline storage.
+• 16 grain, dal, and legume varieties across 4 vessels (Stovetop Cooker, Rice Cooker, Instant Pot, Open Pot).
+• 0.5–8 cup dial with US (240 ml), Tea (200 ml), and Gō (180 ml) cup standards plus ml and gram readouts.
+• 3-stage Cooking Mode timer (Soak → Cook → Release/Rest) with lock-screen alarms.
+• Auto-listen (Beta): Optional on-device pressure-cooker whistle detection with manual +1 Whistle always ready.
+• Save up to 20 custom setups, personal notes, light/dark themes, and TalkBack support.
+• 100% Offline & Private: Zero internet permission, no accounts, no tracking—all audio and data stay on your device.
+
+Install on Android:
+• Komi Store: Search for GrainCue to install and receive updates.
+• Obtainium: Add https://github.com/lakhman16/grain-ratio-web as a GitHub Releases app source.
+• Direct APK: Download GrainCue-v1.0.7.apk (and optional .sha256 checksum) from GitHub Releases.
