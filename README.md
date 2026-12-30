@@ -1,12 +1,12 @@
 # GrainCue
 
-**Measure. Cook. Rest.** — An offline-first Android & web water-ratio scaler, cooking-safety reference, and 3-stage cooking timer for rice, split dal, and whole legumes (v1.0.6).
+**Measure. Cook. Rest.** — An offline-first Android & web water-ratio scaler, cooking-safety reference, and 3-stage cooking timer for rice, split dal, and whole legumes (v1.0.7).
 
 ## Install on Android (Auto-Updates)
 
 - **Obtainium** (recommended for automatic updates): Add `https://github.com/lakhman16/grain-ratio-web` as a GitHub Releases app source.
 - **Komi Store**: Search for `GrainCue` to install and receive release updates.
-- **Direct APK**: Download `GrainCue-v1.0.6.apk` (and optional `.sha256` checksum) directly from [GitHub Releases](https://github.com/lakhman16/grain-ratio-web/releases).
+- **Direct APK**: Download `GrainCue-v1.0.7.apk` (and optional `.sha256` checksum) directly from [GitHub Releases](https://github.com/lakhman16/grain-ratio-web/releases).
 
 ## Features
 
@@ -24,7 +24,7 @@
 - `styles.css` — Light/dark design tokens, adaptive two-mode accessibility layout, and responsive Cooking Mode styling
 - `app.js` — Grain filtering, `0.5`–`8` cup dial, My Cooking Setups (`Capacitor Preferences` / `localStorage`), unified vessel guidance, 3-stage timer, and native `LiveTimer` integration
 - `measurements.js` — Shared cup/ml/gram measurement formatting and scaling helpers
-- `sw.js` — Service worker for offline web caching (`grain-ratio-v29`)
+- `sw.js` — Service worker for offline web caching (`grain-ratio-v30`)
 - `plugins/live-timer/` — Local Capacitor Android plugin for foreground live timer notifications and lock-screen alarms
 - `tests/` — Automated Node.js test suite covering measurements, cooking safety, whistle flow, accessibility, saved setups, and release configuration
 - `package.json` / `capacitor.config.json` / `scripts/build-www.js` — Capacitor configuration (`com.lakhman16.grainratio`) that packages root web assets into `www/`

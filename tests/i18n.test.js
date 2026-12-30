@@ -276,7 +276,7 @@ test("All 7 locale JSONs have valid syntax, zero duplicate keys, 100% key/placeh
     assert.match(swSource, new RegExp(`"\\./data/i18n/${code}\\.json"`));
   }
 
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v29";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v30";/);
 });
 
 test("Language picker lists all 7 languages, persists choice, uses requested short labels, and falls back to en", async () => {
