@@ -1,0 +1,5 @@
+GrainCue v1.0.7:
+
+• Added optional on-device Auto-listen whistle detection for Stovetop Cooker mode.
+• Added native Android audio fallback for reliable mic capture with zero internet access.
+• Manual +1 Whistle counter remains available anytime.
