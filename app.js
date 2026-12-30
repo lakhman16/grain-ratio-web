@@ -134,6 +134,7 @@
   let autoListenState = "idle"; // "idle" | "calibrating" | "listening" | "detecting" | "cooldown" | "error"
   let autoListenErrorCode = "";
   let autoListenErrorName = "";
+  let autoListenDiagSummary = "";
   let autoListenLevel = 0;
   let autoListenProgress = 0;
   let autoListenSensitivity = "medium";
@@ -3598,15 +3599,16 @@
     if (el.cmAutoListenStatusText && showStrip) {
       const statusText = getAutoListenStatusText();
       el.cmAutoListenStatusText.textContent = statusText;
+      const diagDetail = autoListenDiagSummary || autoListenErrorName;
       if (
         autoListenState === "error" &&
-        autoListenErrorName &&
+        diagDetail &&
         typeof document.createElement === "function" &&
         typeof el.cmAutoListenStatusText.appendChild === "function"
       ) {
         const tag = document.createElement("span");
         tag.className = "cm-al-error-tag";
-        tag.textContent = ` (${autoListenErrorName})`;
+        tag.textContent = ` (${diagDetail})`;
         el.cmAutoListenStatusText.appendChild(tag);
       }
     }
@@ -3658,6 +3660,7 @@
       autoListenState = "idle";
       autoListenErrorCode = "";
       autoListenErrorName = "";
+      autoListenDiagSummary = "";
     }
     renderAutoListenUI();
     if (hadActivity && !skipWakeLockSync) {
@@ -3695,6 +3698,10 @@
         autoListenErrorName =
           (info && typeof info.errorName === "string" && info.errorName) ||
           (info && info.error && typeof info.error.name === "string" ? info.error.name : "");
+        autoListenDiagSummary =
+          info && info.diagnostic && typeof info.diagnostic.summary === "string"
+            ? info.diagnostic.summary
+            : "";
         if (autoListenController) {
           const ctrl = autoListenController;
           autoListenController = null;
@@ -3714,6 +3721,7 @@
     autoListenSensitivity = loadWhistleSensitivity();
     autoListenErrorCode = "";
     autoListenErrorName = "";
+    autoListenDiagSummary = "";
     autoListenState = "calibrating";
     autoListenLevel = 0;
     autoListenProgress = 0;
@@ -3734,6 +3742,7 @@
       autoListenState = "error";
       autoListenErrorCode = "unsupported";
       autoListenErrorName = "";
+      autoListenDiagSummary = "diag:no-detector";
       renderAutoListenUI({ whistleCounterMode: true });
       syncWakeLock();
       return;
@@ -3752,6 +3761,10 @@
         autoListenState = "error";
         autoListenErrorCode = (res && res.code) || "error";
         autoListenErrorName = (res && typeof res.errorName === "string") ? res.errorName : "";
+        autoListenDiagSummary =
+          res && res.diagnostic && typeof res.diagnostic.summary === "string"
+            ? res.diagnostic.summary
+            : "";
       }
       renderAutoListenUI();
       syncWakeLock();

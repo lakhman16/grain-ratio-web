@@ -227,6 +227,8 @@ public class MainActivity extends BridgeActivity {}
   assert.match(patchedActivity, /private static final int REQUEST_RECORD_AUDIO_PERMISSION = (\d+);/);
   assert.match(patchedActivity, /ActivityCompat\.requestPermissions\([\s\S]*?REQUEST_RECORD_AUDIO_PERMISSION/);
   assert.match(patchedActivity, /onRequestPermissionsResult[\s\S]*?requestCode != REQUEST_RECORD_AUDIO_PERMISSION/);
+  assert.match(patchedActivity, /public void onStart\(\)/);
+  assert.match(patchedActivity, /installAudioPermissionBridge\(\)/);
   assert.match(patchedActivity, /PermissionRequest\.RESOURCE_AUDIO_CAPTURE/);
   assert.match(patchedActivity, /Manifest\.permission\.RECORD_AUDIO/);
   assert.match(patchedActivity, /onPermissionRequestCanceled/);
@@ -234,6 +236,22 @@ public class MainActivity extends BridgeActivity {}
   assert.equal(patchMainActivityJava(patchedActivity), patchedActivity);
 
   // Full directory configureAndroidRelease patches gradle + manifest + MainActivity idempotently
+  const {
+    findAllMainActivities,
+    extractJavaPackage,
+    verifyPatchedAudioFiles,
+  } = require("../scripts/configure-android-release.js");
+  assert.equal(extractJavaPackage(patchedActivity), "com.lakhman16.grainratio");
+  assert.throws(
+    () =>
+      verifyPatchedAudioFiles({
+        manifestXml: patchedManifest,
+        activityJava: "class MainActivity extends BridgeActivity {}",
+        activityPath: "MainActivity.java",
+      }),
+    /RESOURCE_AUDIO_CAPTURE/
+  );
+
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "graincue-android-mic-"));
   try {
     const appDir = path.join(tmp, "app");
@@ -250,21 +268,47 @@ public class MainActivity extends BridgeActivity {}
     fs.writeFileSync(path.join(appDir, "src/main/AndroidManifest.xml"), templateManifest, "utf8");
     fs.writeFileSync(path.join(javaDir, "MainActivity.java"), templateActivity, "utf8");
 
-    configureAndroidRelease(tmp);
+    assert.equal(findAllMainActivities(appDir).length, 1);
+    const firstResult = configureAndroidRelease(tmp, { requireAudioBridge: true });
+    assert.equal(firstResult.patchedAudioFiles, 2);
+    assert.equal(firstResult.verifiedAudioFiles, 2);
     const m1 = fs.readFileSync(path.join(appDir, "src/main/AndroidManifest.xml"), "utf8");
     const a1 = fs.readFileSync(path.join(javaDir, "MainActivity.java"), "utf8");
-    configureAndroidRelease(tmp);
+    const secondResult = configureAndroidRelease(tmp, { requireAudioBridge: true });
+    assert.equal(secondResult.patchedAudioFiles, 0);
+    assert.equal(secondResult.verifiedAudioFiles, 2);
     assert.equal(fs.readFileSync(path.join(appDir, "src/main/AndroidManifest.xml"), "utf8"), m1);
     assert.equal(fs.readFileSync(path.join(javaDir, "MainActivity.java"), "utf8"), a1);
+
+    // Fails loudly when requireAudioBridge is true and MainActivity is missing
+    fs.rmSync(path.join(javaDir, "MainActivity.java"));
+    assert.throws(
+      () => configureAndroidRelease(tmp, { requireAudioBridge: true }),
+      /Required MainActivity\.java not found/
+    );
+    // Rejects Kotlin MainActivity instead of silently skipping
+    fs.writeFileSync(path.join(javaDir, "MainActivity.kt"), "package com.lakhman16.grainratio\n", "utf8");
+    assert.throws(
+      () => configureAndroidRelease(tmp, { requireAudioBridge: true }),
+      /Unsupported MainActivity language/
+    );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 
-  // Debug APK workflow also runs configure-android-release.js
+  // Both Debug and Release workflows run configure-android-release.js and assert RESOURCE_AUDIO_CAPTURE + manifest removal
+  for (const wfName of ["build-android.yml", "release-android.yml"]) {
+    const wf = fs.readFileSync(path.join(rootDir, ".github/workflows", wfName), "utf8");
+    assert.match(wf, /node scripts\/configure-android-release\.js/);
+    assert.match(wf, /grep -q "RESOURCE_AUDIO_CAPTURE"/);
+    assert.match(wf, /android\.permission\.RECORD_AUDIO/);
+    assert.match(wf, /tools:node="remove"/);
+  }
   const debugWorkflow = fs.readFileSync(
     path.join(rootDir, ".github/workflows/build-android.yml"),
     "utf8"
   );
-  assert.match(debugWorkflow, /node scripts\/configure-android-release\.js/);
+  assert.match(debugWorkflow, /merged_manifests/);
 });
+
 

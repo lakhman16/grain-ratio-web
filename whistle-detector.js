@@ -326,6 +326,159 @@
     return { code: "error", errorName: name, error: err };
   }
 
+  async function diagnoseAudioCapture(options) {
+    const opts = options || {};
+    const mediaDevices =
+      opts.mediaDevices !== undefined
+        ? opts.mediaDevices
+        : typeof navigator !== "undefined"
+          ? navigator.mediaDevices
+          : null;
+    const permissions =
+      opts.permissions !== undefined
+        ? opts.permissions
+        : typeof navigator !== "undefined"
+          ? navigator.permissions
+          : null;
+    const AudioCtx =
+      opts.AudioContextCtor !== undefined
+        ? opts.AudioContextCtor
+        : typeof window !== "undefined"
+          ? window.AudioContext || window.webkitAudioContext || null
+          : typeof globalThis !== "undefined"
+            ? globalThis.AudioContext || globalThis.webkitAudioContext || null
+            : null;
+    const error = opts.error || null;
+    const errorName =
+      (typeof opts.errorName === "string" && opts.errorName) ||
+      (error && typeof error.name === "string" ? error.name : "");
+    const errorMessage =
+      (typeof opts.errorMessage === "string" && opts.errorMessage) ||
+      (error && typeof error.message === "string" ? error.message : "");
+    const attempt = typeof opts.attempt === "string" ? opts.attempt : "";
+
+    // 1. mediaDevices & enumerateDevices audio-input count (never throws if restricted)
+    const hasMediaDevices = Boolean(
+      mediaDevices && typeof mediaDevices.getUserMedia === "function"
+    );
+    let audioInputCount = null;
+    let enumerateStatus = "unavailable";
+    if (mediaDevices && typeof mediaDevices.enumerateDevices === "function") {
+      try {
+        const devices = await mediaDevices.enumerateDevices();
+        if (Array.isArray(devices)) {
+          audioInputCount = devices.filter((d) => d && d.kind === "audioinput").length;
+          enumerateStatus = "ok";
+        } else {
+          enumerateStatus = "empty";
+        }
+      } catch (enumErr) {
+        const enumName = enumErr && typeof enumErr.name === "string" ? enumErr.name : "error";
+        enumerateStatus = `error:${enumName}`;
+      }
+    }
+
+    // 2. Permissions API state for microphone (if supported)
+    let permissionState = "unavailable";
+    if (permissions && typeof permissions.query === "function") {
+      try {
+        const status = await permissions.query({ name: "microphone" });
+        if (status && typeof status.state === "string") {
+          permissionState = status.state;
+        }
+      } catch {
+        permissionState = "unsupported";
+      }
+    }
+
+    // 3. Standalone AudioContext construction/resume probe (always closed immediately)
+    let audioContextStatus = "missing";
+    if (typeof AudioCtx === "function") {
+      let probeCtx = null;
+      try {
+        probeCtx = new AudioCtx();
+        if (probeCtx.state === "suspended" && typeof probeCtx.resume === "function") {
+          await probeCtx.resume().catch(() => {});
+        }
+        audioContextStatus = probeCtx.state === "suspended" ? "suspended" : "ok";
+      } catch (ctxErr) {
+        const ctxName = ctxErr && typeof ctxErr.name === "string" ? ctxErr.name : "error";
+        audioContextStatus = `error:${ctxName}`;
+      } finally {
+        if (probeCtx && typeof probeCtx.close === "function") {
+          try {
+            const closed = probeCtx.close();
+            if (closed && typeof closed.catch === "function") {
+              closed.catch(() => {});
+            }
+          } catch {
+            // Ignore close errors in diagnostic probe
+          }
+        }
+      }
+    }
+
+    // 4. Compact classification code & human-scannable summary
+    let diagCode = "diag:unknown";
+    if (!hasMediaDevices) {
+      diagCode = "diag:no-media-devices";
+    } else if (
+      permissionState === "denied" ||
+      errorName === "NotAllowedError" ||
+      errorName === "PermissionDeniedError" ||
+      errorName === "SecurityError"
+    ) {
+      diagCode = "diag:perm-denied";
+    } else if (audioInputCount === 0) {
+      diagCode = "diag:no-input";
+    } else if (audioContextStatus !== "ok") {
+      diagCode = "diag:audio-ctx";
+    } else if (errorName === "OverconstrainedError") {
+      diagCode = "diag:constraints";
+    } else if (
+      errorName === "NotReadableError" ||
+      errorName === "AbortError" ||
+      errorName === "TrackStartError"
+    ) {
+      diagCode = "diag:audio-hal";
+    }
+
+    const parts = [];
+    if (errorName) parts.push(errorName);
+    if (attempt) parts.push(attempt);
+    if (audioInputCount !== null) {
+      parts.push(`${audioInputCount} ${audioInputCount === 1 ? "input" : "inputs"}`);
+    } else if (enumerateStatus !== "unavailable") {
+      parts.push("enum:err");
+    }
+    if (
+      permissionState === "granted" ||
+      permissionState === "denied" ||
+      permissionState === "prompt"
+    ) {
+      parts.push(`perm:${permissionState}`);
+    }
+    if (audioContextStatus !== "ok") {
+      parts.push(`ctx:${audioContextStatus}`);
+    }
+    if (parts.length === 0) {
+      parts.push(diagCode);
+    }
+
+    return {
+      hasMediaDevices,
+      audioInputCount,
+      enumerateStatus,
+      permissionState,
+      audioContextStatus,
+      attempt,
+      errorName,
+      errorMessage,
+      diagCode,
+      summary: parts.join(" · ")
+    };
+  }
+
   function createWhistleMicController(options) {
     const opts = options || {};
     const detector = opts.detector || createWhistleDetector({ sensitivity: opts.sensitivity });
@@ -343,6 +496,14 @@
       if (opts.mediaDevices) return opts.mediaDevices;
       if (typeof navigator !== "undefined" && navigator.mediaDevices) {
         return navigator.mediaDevices;
+      }
+      return null;
+    };
+
+    const getPermissions = () => {
+      if (opts.permissions !== undefined) return opts.permissions;
+      if (typeof navigator !== "undefined" && navigator.permissions) {
+        return navigator.permissions;
       }
       return null;
     };
@@ -505,8 +666,35 @@
 
       if (!opened.ok) {
         const mapped = mapMicError(opened.error);
-        onError(mapped);
-        return { ok: false, code: mapped.code, errorName: mapped.errorName };
+        const failedAttempt = usedFallback ? "raw+fallback" : "raw";
+        let diagnostic = null;
+        try {
+          diagnostic = await diagnoseAudioCapture({
+            mediaDevices,
+            permissions: getPermissions(),
+            AudioContextCtor: AudioCtx,
+            error: opened.error,
+            errorName: mapped.errorName,
+            attempt: failedAttempt
+          });
+        } catch {
+          diagnostic = null;
+        }
+        const errorInfo = {
+          code: mapped.code,
+          errorName: mapped.errorName,
+          attempt: failedAttempt,
+          diagnostic,
+          error: mapped.error
+        };
+        onError(errorInfo);
+        return {
+          ok: false,
+          code: mapped.code,
+          errorName: mapped.errorName,
+          attempt: failedAttempt,
+          diagnostic
+        };
       }
 
       stream = opened.stream;
@@ -580,6 +768,7 @@
     computeBandEnergy,
     createWhistleDetector,
     createWhistleMicController,
+    diagnoseAudioCapture,
     mapMicError
   };
 });

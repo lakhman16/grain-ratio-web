@@ -50,7 +50,22 @@ jobs:
         run: npx cap sync android
 
       - name: Configure Android permissions and WebView bridge
-        run: node scripts/configure-android-release.js
+        shell: bash
+        run: |
+          node scripts/configure-android-release.js
+          echo "--- Discovered AndroidManifest.xml & MainActivity files ---"
+          find android -maxdepth 8 \( -name "AndroidManifest.xml" -o -name "MainActivity.java" -o -name "MainActivity.kt" \) | sort
+          target_ma="$(find android/app/src -type f \( -name "MainActivity.java" -o -name "MainActivity.kt" \) | sort | head -n 1)"
+          if [ -z "$target_ma" ]; then
+            echo "::error::No MainActivity file found under android/app/src."
+            exit 1
+          fi
+          echo "Inspecting target MainActivity: ${target_ma}"
+          grep -nE "^package |RESOURCE_AUDIO_CAPTURE|BridgeWebChromeClient|onRequestPermissionsResult|RECORD_AUDIO" "$target_ma"
+          grep -q "RESOURCE_AUDIO_CAPTURE" "$target_ma"
+          grep -nE "RECORD_AUDIO|INTERNET" android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.RECORD_AUDIO' android/app/src/main/AndroidManifest.xml
+          grep -q 'tools:node="remove"' android/app/src/main/AndroidManifest.xml
 
       # android/ is generated during CI rather than checked in, so configure
       # Gradle caching after `cap sync android` creates the wrapper and project files.
@@ -103,6 +118,20 @@ jobs:
               exit "$rc"
             fi
           done
+
+      - name: Audit merged APK manifest and compiled MainActivity
+        shell: bash
+        run: |
+          echo "--- Merged manifest permissions ---"
+          merged="$(find android/app/build/intermediates/merged_manifests -name "AndroidManifest.xml" 2>/dev/null | sort | head -n 1 || true)"
+          if [ -n "$merged" ]; then
+            echo "Merged manifest: ${merged}"
+            grep -n "uses-permission" "$merged" || true
+          else
+            echo "No merged_manifests AndroidManifest.xml found."
+          fi
+          echo "--- Compiled MainActivity class ---"
+          find android/app/build/intermediates -name "MainActivity.class" 2>/dev/null | sort || true
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v7

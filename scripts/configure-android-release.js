@@ -296,32 +296,45 @@ public class MainActivity extends BridgeActivity {
     // ${MAIN_ACTIVITY_MARKER}
     private static final int REQUEST_RECORD_AUDIO_PERMISSION = 4101;
     private PermissionRequest pendingAudioPermissionRequest = null;
+    private boolean audioBridgeInstalled = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
-                @Override
-                public void onPermissionRequest(final PermissionRequest request) {
-                    runOnUiThread(() -> {
-                        if (!handleAudioPermissionRequest(request)) {
-                            super.onPermissionRequest(request);
-                        }
-                    });
-                }
+        installAudioPermissionBridge();
+    }
 
-                @Override
-                public void onPermissionRequestCanceled(final PermissionRequest request) {
-                    runOnUiThread(() -> {
-                        if (pendingAudioPermissionRequest == request) {
-                            pendingAudioPermissionRequest = null;
-                        }
-                        super.onPermissionRequestCanceled(request);
-                    });
-                }
-            });
+    @Override
+    public void onStart() {
+        super.onStart();
+        installAudioPermissionBridge();
+    }
+
+    private void installAudioPermissionBridge() {
+        if (audioBridgeInstalled || getBridge() == null || getBridge().getWebView() == null) {
+            return;
         }
+        audioBridgeInstalled = true;
+        getBridge().getWebView().setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    if (!handleAudioPermissionRequest(request)) {
+                        super.onPermissionRequest(request);
+                    }
+                });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    if (pendingAudioPermissionRequest == request) {
+                        pendingAudioPermissionRequest = null;
+                    }
+                    super.onPermissionRequestCanceled(request);
+                });
+            }
+        });
     }
 
     private boolean handleAudioPermissionRequest(final PermissionRequest request) {
@@ -393,25 +406,68 @@ public class MainActivity extends BridgeActivity {
 `;
 }
 
-function findMainActivityPath(appDir) {
-  const javaRoot = path.join(appDir, "src/main/java");
-  if (!fs.existsSync(javaRoot)) return null;
-  const preferred = path.join(javaRoot, "com/lakhman16/grainratio/MainActivity.java");
-  if (fs.existsSync(preferred)) return preferred;
-
-  const stack = [javaRoot];
+function findAllMainActivities(appDir) {
+  const srcRoot = path.join(appDir, "src");
+  if (!fs.existsSync(srcRoot)) return [];
+  const results = [];
+  const stack = [srcRoot];
   while (stack.length > 0) {
     const dir = stack.pop();
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         stack.push(full);
-      } else if (entry.isFile() && entry.name === "MainActivity.java") {
-        return full;
+      } else if (
+        entry.isFile() &&
+        (entry.name === "MainActivity.java" || entry.name === "MainActivity.kt")
+      ) {
+        results.push(full);
       }
     }
   }
-  return null;
+  return results.sort();
+}
+
+function findMainActivityPath(appDir) {
+  const all = findAllMainActivities(appDir);
+  if (all.length === 0) return null;
+  const preferred = path.join(appDir, "src/main/java/com/lakhman16/grainratio/MainActivity.java");
+  if (all.includes(preferred)) return preferred;
+  const mainJava = all.find(
+    (p) => p.includes(`${path.sep}src${path.sep}main${path.sep}`) && p.endsWith(".java")
+  );
+  if (mainJava) return mainJava;
+  return all[0];
+}
+
+function extractJavaPackage(source) {
+  const m = source.match(/^\s*package\s+([a-zA-Z0-9_.]+)\s*;/m);
+  return m ? m[1] : "(unknown)";
+}
+
+function verifyPatchedAudioFiles({ manifestXml, activityJava, activityPath }) {
+  if (!/<uses-permission\b[^>]*android:name\s*=\s*["']android\.permission\.RECORD_AUDIO["'][^>]*\/>/.test(manifestXml)) {
+    throw new Error("Verification failed: AndroidManifest.xml is missing RECORD_AUDIO permission.");
+  }
+  if (
+    !/<uses-permission\b[^>]*android:name\s*=\s*["']android\.permission\.INTERNET["'][^>]*tools:node\s*=\s*["']remove["'][^>]*\/>/.test(
+      manifestXml
+    ) &&
+    !/<uses-permission\b[^>]*tools:node\s*=\s*["']remove["'][^>]*android:name\s*=\s*["']android\.permission\.INTERNET["'][^>]*\/>/.test(
+      manifestXml
+    )
+  ) {
+    throw new Error('Verification failed: AndroidManifest.xml is missing INTERNET tools:node="remove".');
+  }
+  if (!activityJava.includes("RESOURCE_AUDIO_CAPTURE")) {
+    throw new Error(`Verification failed: ${activityPath} is missing RESOURCE_AUDIO_CAPTURE handler.`);
+  }
+  if (!activityJava.includes("BridgeWebChromeClient")) {
+    throw new Error(`Verification failed: ${activityPath} is missing BridgeWebChromeClient override.`);
+  }
+  if (!activityJava.includes("onRequestPermissionsResult")) {
+    throw new Error(`Verification failed: ${activityPath} is missing onRequestPermissionsResult handler.`);
+  }
 }
 
 function configureAndroidRelease(androidDir = defaultAndroidDir, options = {}) {
@@ -419,8 +475,10 @@ function configureAndroidRelease(androidDir = defaultAndroidDir, options = {}) {
   const gradlePath = path.join(appDir, "build.gradle");
   const stringsPath = path.join(appDir, "src/main/res/values/strings.xml");
   const manifestPath = path.join(appDir, "src/main/AndroidManifest.xml");
+  const allActivities = findAllMainActivities(appDir);
   const mainActivityPath = findMainActivityPath(appDir);
   const googleServicesPath = path.join(appDir, "google-services.json");
+  const requireAudioBridge = Boolean(options.requireAudioBridge);
 
   if (!fs.existsSync(gradlePath)) {
     throw new Error(
@@ -448,33 +506,88 @@ function configureAndroidRelease(androidDir = defaultAndroidDir, options = {}) {
     console.log("android/app/build.gradle is already configured for release signing.");
   }
 
+  let patchedAudioFiles = 0;
+  let verifiedAudioFiles = 0;
+  let finalManifest = null;
+  let finalActivity = null;
+
+  console.log(`Resolved AndroidManifest.xml path: ${path.relative(androidDir, manifestPath)} (exists=${fs.existsSync(manifestPath)})`);
+  console.log(
+    `Discovered MainActivity files (${allActivities.length}): ${
+      allActivities.length > 0
+        ? allActivities.map((p) => path.relative(androidDir, p)).join(", ")
+        : "(none)"
+    }`
+  );
+  if (allActivities.length > 1) {
+    console.warn(`::warning::Multiple MainActivity files detected: ${allActivities.map((p) => path.relative(androidDir, p)).join(", ")}`);
+  }
+
   if (fs.existsSync(manifestPath)) {
     const currentManifest = fs.readFileSync(manifestPath, "utf8");
     const updatedManifest = patchAndroidManifest(currentManifest);
+    finalManifest = updatedManifest;
+    verifiedAudioFiles += 1;
     if (updatedManifest !== currentManifest) {
       fs.writeFileSync(manifestPath, updatedManifest, "utf8");
-      console.log("Patched AndroidManifest.xml (added RECORD_AUDIO, stripped INTERNET with tools:node=\"remove\").");
+      patchedAudioFiles += 1;
+      console.log(`Patched ${path.relative(androidDir, manifestPath)} (added RECORD_AUDIO, stripped INTERNET with tools:node="remove").`);
     } else {
-      console.log("AndroidManifest.xml is already configured for offline audio detection.");
+      console.log(`${path.relative(androidDir, manifestPath)} is already configured for offline audio detection.`);
     }
+  } else if (requireAudioBridge) {
+    throw new Error(`Required AndroidManifest.xml not found at ${manifestPath}.`);
   }
 
   if (mainActivityPath && fs.existsSync(mainActivityPath)) {
+    if (!mainActivityPath.endsWith(".java")) {
+      throw new Error(
+        `Unsupported MainActivity language (${path.relative(androidDir, mainActivityPath)}); expected Java for BridgeWebChromeClient patch.`
+      );
+    }
     const currentActivity = fs.readFileSync(mainActivityPath, "utf8");
+    const pkg = extractJavaPackage(currentActivity);
+    console.log(`Target MainActivity: ${path.relative(androidDir, mainActivityPath)} (package=${pkg})`);
     const updatedActivity = patchMainActivityJava(currentActivity);
+    finalActivity = updatedActivity;
+    verifiedAudioFiles += 1;
     if (updatedActivity !== currentActivity) {
       fs.writeFileSync(mainActivityPath, updatedActivity, "utf8");
+      patchedAudioFiles += 1;
       console.log(`Patched ${path.relative(androidDir, mainActivityPath)} with WebView audio capture permission bridge.`);
     } else {
-      console.log("MainActivity.java already includes WebView audio capture permission bridge.");
+      console.log(`${path.relative(androidDir, mainActivityPath)} already includes WebView audio capture permission bridge.`);
     }
+  } else if (requireAudioBridge) {
+    throw new Error(`Required MainActivity.java not found under ${path.join(appDir, "src")}.`);
   }
+
+  if (finalManifest !== null && finalActivity !== null) {
+    verifyPatchedAudioFiles({
+      manifestXml: finalManifest,
+      activityJava: finalActivity,
+      activityPath: path.relative(androidDir, mainActivityPath),
+    });
+  }
+  if (requireAudioBridge && verifiedAudioFiles < 2) {
+    throw new Error(`Expected both AndroidManifest.xml and MainActivity.java to be verified/patched, got ${verifiedAudioFiles}.`);
+  }
+
+  console.log(`Audio bridge summary: patched=${patchedAudioFiles}, verified=${verifiedAudioFiles}`);
+  return {
+    manifestPath: fs.existsSync(manifestPath) ? manifestPath : null,
+    mainActivityPath,
+    allActivities,
+    patchedAudioFiles,
+    verifiedAudioFiles,
+  };
 }
 
 if (require.main === module) {
   configureAndroidRelease(defaultAndroidDir, {
     versionName: process.env.APP_VERSION_NAME,
     versionCode: process.env.APP_VERSION_CODE,
+    requireAudioBridge: true,
   });
 }
 
@@ -483,7 +596,10 @@ module.exports = {
   patchAppBuildGradle,
   patchAndroidManifest,
   patchMainActivityJava,
+  findAllMainActivities,
   findMainActivityPath,
+  extractJavaPackage,
+  verifyPatchedAudioFiles,
   verifyAppStringsXml,
   configureAndroidRelease,
 };

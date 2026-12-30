@@ -422,5 +422,108 @@ test("mic controller retries once with { audio: true } after 250ms on NotReadabl
   assert.equal(deniedCalls, 1);
   assert.equal(noRetryRes.code, "permission-denied");
   assert.equal(noRetryRes.errorName, "NotAllowedError");
+  assert.equal(noRetryRes.attempt, "raw");
+  assert.ok(noRetryRes.diagnostic);
+  assert.equal(noRetryRes.diagnostic.diagCode, "diag:perm-denied");
 });
+
+test("diagnoseAudioCapture reports audio-input count, permissions state, AudioContext probe, and never throws when APIs are restricted", async () => {
+  const { diagnoseAudioCapture } = require("../whistle-detector.js");
+
+  // Case 1: 0 audio inputs after raw+fallback NotReadableError
+  let probeClosed = 0;
+  class ProbeAudioCtx {
+    constructor() {
+      this.state = "suspended";
+    }
+    async resume() {
+      this.state = "running";
+    }
+    async close() {
+      probeClosed += 1;
+    }
+  }
+  const d0 = await diagnoseAudioCapture({
+    mediaDevices: {
+      getUserMedia: async () => {},
+      enumerateDevices: async () => [{ kind: "audiooutput" }],
+    },
+    permissions: {
+      query: async () => ({ state: "granted" }),
+    },
+    AudioContextCtor: ProbeAudioCtx,
+    attempt: "raw+fallback",
+    error: Object.assign(new Error("Could not start audio source"), { name: "NotReadableError" }),
+  });
+  assert.equal(d0.hasMediaDevices, true);
+  assert.equal(d0.audioInputCount, 0);
+  assert.equal(d0.permissionState, "granted");
+  assert.equal(d0.audioContextStatus, "ok");
+  assert.equal(probeClosed, 1);
+  assert.equal(d0.attempt, "raw+fallback");
+  assert.equal(d0.errorName, "NotReadableError");
+  assert.equal(d0.errorMessage, "Could not start audio source");
+  assert.equal(d0.diagCode, "diag:no-input");
+  assert.match(d0.summary, /NotReadableError · raw\+fallback · 0 inputs · perm:granted/);
+
+  // Case 2: 1 input + healthy AudioContext + NotReadableError -> diag:audio-hal
+  const dHal = await diagnoseAudioCapture({
+    mediaDevices: {
+      getUserMedia: async () => {},
+      enumerateDevices: async () => [{ kind: "audioinput" }],
+    },
+    permissions: {
+      query: async () => ({ state: "granted" }),
+    },
+    AudioContextCtor: ProbeAudioCtx,
+    attempt: "raw+fallback",
+    error: Object.assign(new Error("HAL busy"), { name: "NotReadableError" }),
+  });
+  assert.equal(dHal.audioInputCount, 1);
+  assert.equal(dHal.diagCode, "diag:audio-hal");
+  assert.match(dHal.summary, /NotReadableError · raw\+fallback · 1 input · perm:granted/);
+
+  // Case 3: enumerateDevices and permissions.query throw, AudioContext missing -> never throws
+  const dRestricted = await diagnoseAudioCapture({
+    mediaDevices: {
+      getUserMedia: async () => {},
+      enumerateDevices: async () => {
+        throw Object.assign(new Error("blocked"), { name: "SecurityError" });
+      },
+    },
+    permissions: {
+      query: async () => {
+        throw new TypeError("unsupported");
+      },
+    },
+    AudioContextCtor: null,
+    attempt: "raw",
+    error: Object.assign(new Error("boom"), { name: "AbortError" }),
+  });
+  assert.equal(dRestricted.audioInputCount, null);
+  assert.match(dRestricted.enumerateStatus, /^error:SecurityError/);
+  assert.equal(dRestricted.permissionState, "unsupported");
+  assert.equal(dRestricted.audioContextStatus, "missing");
+  assert.equal(dRestricted.diagCode, "diag:audio-ctx");
+  assert.match(dRestricted.summary, /AbortError · raw · enum:err · ctx:missing/);
+
+  // Case 4: mic controller surfaces raw+fallback diagnostic when both attempts fail
+  const failCtrl = createWhistleMicController({
+    mediaDevices: {
+      getUserMedia: async () => {
+        throw Object.assign(new Error("locked"), { name: "NotReadableError" });
+      },
+      enumerateDevices: async () => [],
+    },
+    permissions: { query: async () => ({ state: "granted" }) },
+    AudioContextCtor: ProbeAudioCtx,
+    sleepFn: async () => {},
+  });
+  const res = await failCtrl.start();
+  assert.equal(res.ok, false);
+  assert.equal(res.attempt, "raw+fallback");
+  assert.equal(res.diagnostic.diagCode, "diag:no-input");
+  assert.match(res.diagnostic.summary, /NotReadableError · raw\+fallback · 0 inputs/);
+});
+
 
