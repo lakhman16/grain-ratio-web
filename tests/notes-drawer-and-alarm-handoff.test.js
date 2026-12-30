@@ -77,6 +77,7 @@ class FakeElement {
       id === "notesSheetModal" ||
       id === "setupsModal" ||
       id === "langModal" ||
+      id === "whistlePrivacyModal" ||
       id === "fullScreenIntentNotice" ||
       id === "exactAlarmNotice";
     this.disabled = false;

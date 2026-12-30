@@ -178,3 +178,181 @@ test("IzzyOnDroid metadata, license, and release workflow files are valid", () =
   assert.match(workflow, /sha256sum/);
   assert.match(workflow, /softprops\/action-gh-release@v2/);
 });
+
+test("configure-android-release patches AndroidManifest (RECORD_AUDIO, strip INTERNET) and MainActivity idempotently", () => {
+  const {
+    patchAndroidManifest,
+    patchMainActivityJava,
+  } = require("../scripts/configure-android-release.js");
+
+  const templateManifest = `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="@string/app_name">
+    </application>
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>
+`;
+
+  const patchedManifest = patchAndroidManifest(templateManifest);
+  assert.match(patchedManifest, /xmlns:tools="http:\/\/schemas\.android\.com\/tools"/);
+  assert.match(
+    patchedManifest,
+    /<uses-permission android:name="android\.permission\.RECORD_AUDIO" \/>/
+  );
+  assert.match(
+    patchedManifest,
+    /<uses-permission android:name="android\.permission\.INTERNET" tools:node="remove" \/>/
+  );
+  // Ensure no unremoved INTERNET declaration remains
+  const internetLines = patchedManifest
+    .split(/\r?\n/)
+    .filter((l) => l.includes("android.permission.INTERNET"));
+  assert.equal(internetLines.length, 1);
+  assert.match(internetLines[0], /tools:node="remove"/);
+  // Idempotent on second run
+  assert.equal(patchAndroidManifest(patchedManifest), patchedManifest);
+
+  const templateActivity = `package com.lakhman16.grainratio;
+
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {}
+`;
+
+  const patchedActivity = patchMainActivityJava(templateActivity);
+  assert.match(patchedActivity, /package com\.lakhman16\.grainratio;/);
+  assert.match(patchedActivity, /extends BridgeActivity/);
+  assert.match(patchedActivity, /new BridgeWebChromeClient\(getBridge\(\)\)/);
+  assert.match(patchedActivity, /onPermissionRequest[\s\S]*?runOnUiThread\(/);
+  assert.match(patchedActivity, /private static final int REQUEST_RECORD_AUDIO_PERMISSION = (\d+);/);
+  assert.match(patchedActivity, /ActivityCompat\.requestPermissions\([\s\S]*?REQUEST_RECORD_AUDIO_PERMISSION/);
+  assert.match(patchedActivity, /onRequestPermissionsResult[\s\S]*?requestCode != REQUEST_RECORD_AUDIO_PERMISSION/);
+  assert.match(patchedActivity, /public void onStart\(\)/);
+  assert.match(patchedActivity, /installAudioPermissionBridge\(\)/);
+  assert.match(patchedActivity, /PermissionRequest\.RESOURCE_AUDIO_CAPTURE/);
+  assert.match(patchedActivity, /Manifest\.permission\.RECORD_AUDIO/);
+  assert.match(patchedActivity, /onPermissionRequestCanceled/);
+  // Idempotent on second run
+  assert.equal(patchMainActivityJava(patchedActivity), patchedActivity);
+
+  // Full directory configureAndroidRelease patches gradle + manifest + MainActivity idempotently
+  const {
+    findAllMainActivities,
+    extractJavaPackage,
+    verifyPatchedAudioFiles,
+  } = require("../scripts/configure-android-release.js");
+  assert.equal(extractJavaPackage(patchedActivity), "com.lakhman16.grainratio");
+  assert.throws(
+    () =>
+      verifyPatchedAudioFiles({
+        manifestXml: patchedManifest,
+        activityJava: "class MainActivity extends BridgeActivity {}",
+        activityPath: "MainActivity.java",
+      }),
+    /RESOURCE_AUDIO_CAPTURE/
+  );
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "graincue-android-mic-"));
+  try {
+    const appDir = path.join(tmp, "app");
+    const javaDir = path.join(appDir, "src/main/java/com/lakhman16/grainratio");
+    const valuesDir = path.join(appDir, "src/main/res/values");
+    fs.mkdirSync(javaDir, { recursive: true });
+    fs.mkdirSync(valuesDir, { recursive: true });
+    fs.writeFileSync(path.join(appDir, "build.gradle"), CAPACITOR_TEMPLATE_GRADLE, "utf8");
+    fs.writeFileSync(
+      path.join(valuesDir, "strings.xml"),
+      `<resources><string name="app_name">GrainCue</string><string name="title_activity_main">GrainCue</string></resources>`,
+      "utf8"
+    );
+    fs.writeFileSync(path.join(appDir, "src/main/AndroidManifest.xml"), templateManifest, "utf8");
+    fs.writeFileSync(path.join(javaDir, "MainActivity.java"), templateActivity, "utf8");
+
+    assert.equal(findAllMainActivities(appDir).length, 1);
+    const firstResult = configureAndroidRelease(tmp, { requireAudioBridge: true });
+    assert.equal(firstResult.patchedAudioFiles, 2);
+    assert.equal(firstResult.verifiedAudioFiles, 2);
+    const m1 = fs.readFileSync(path.join(appDir, "src/main/AndroidManifest.xml"), "utf8");
+    const a1 = fs.readFileSync(path.join(javaDir, "MainActivity.java"), "utf8");
+    const secondResult = configureAndroidRelease(tmp, { requireAudioBridge: true });
+    assert.equal(secondResult.patchedAudioFiles, 0);
+    assert.equal(secondResult.verifiedAudioFiles, 2);
+    assert.equal(fs.readFileSync(path.join(appDir, "src/main/AndroidManifest.xml"), "utf8"), m1);
+    assert.equal(fs.readFileSync(path.join(javaDir, "MainActivity.java"), "utf8"), a1);
+
+    // Fails loudly when requireAudioBridge is true and MainActivity is missing
+    fs.rmSync(path.join(javaDir, "MainActivity.java"));
+    assert.throws(
+      () => configureAndroidRelease(tmp, { requireAudioBridge: true }),
+      /Required MainActivity\.java not found/
+    );
+    // Rejects Kotlin MainActivity instead of silently skipping
+    fs.writeFileSync(path.join(javaDir, "MainActivity.kt"), "package com.lakhman16.grainratio\n", "utf8");
+    assert.throws(
+      () => configureAndroidRelease(tmp, { requireAudioBridge: true }),
+      /Unsupported MainActivity language/
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+
+  // Both Debug and Release workflows run configure-android-release.js and assert RESOURCE_AUDIO_CAPTURE + manifest removal
+  for (const wfName of ["build-android.yml", "release-android.yml"]) {
+    const wf = fs.readFileSync(path.join(rootDir, ".github/workflows", wfName), "utf8");
+    assert.match(wf, /node scripts\/configure-android-release\.js/);
+    assert.match(wf, /grep -q "RESOURCE_AUDIO_CAPTURE"/);
+    assert.match(wf, /android\.permission\.RECORD_AUDIO/);
+    assert.match(wf, /tools:node="remove"/);
+  }
+  const debugWorkflow = fs.readFileSync(
+    path.join(rootDir, ".github/workflows/build-android.yml"),
+    "utf8"
+  );
+  assert.match(debugWorkflow, /merged_manifests/);
+});
+
+test("whistle-audio native Capacitor plugin declares RECORD_AUDIO with zero INTERNET permission", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8"));
+  assert.equal(pkg.dependencies["graincue-whistle-audio"], "file:./plugins/whistle-audio");
+
+  const pluginPkg = JSON.parse(
+    fs.readFileSync(path.join(rootDir, "plugins/whistle-audio/package.json"), "utf8")
+  );
+  assert.equal(pluginPkg.name, "graincue-whistle-audio");
+  assert.equal(pluginPkg.capacitor.android.src, "android");
+
+  const pluginManifest = fs.readFileSync(
+    path.join(rootDir, "plugins/whistle-audio/android/src/main/AndroidManifest.xml"),
+    "utf8"
+  );
+  assert.match(pluginManifest, /android\.permission\.RECORD_AUDIO/);
+  assert.match(pluginManifest, /android\.permission\.MODIFY_AUDIO_SETTINGS/);
+  assert.doesNotMatch(pluginManifest, /android\.permission\.INTERNET/);
+
+  const { patchAndroidManifest } = require("../scripts/configure-android-release.js");
+  const mergedWithModify = patchAndroidManifest(`<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+</manifest>`);
+  assert.match(mergedWithModify, /android\.permission\.MODIFY_AUDIO_SETTINGS/);
+  assert.match(mergedWithModify, /android\.permission\.RECORD_AUDIO/);
+  assert.match(
+    mergedWithModify,
+    /<uses-permission android:name="android\.permission\.INTERNET" tools:node="remove" \/>/
+  );
+
+  const pluginJava = fs.readFileSync(
+    path.join(
+      rootDir,
+      "plugins/whistle-audio/android/src/main/java/com/lakhman16/grainratio/whistleaudio/WhistleAudioPlugin.java"
+    ),
+    "utf8"
+  );
+  assert.match(pluginJava, /@CapacitorPlugin\([\s\S]*?name\s*=\s*"WhistleAudio"/);
+  assert.match(pluginJava, /new AudioRecord\(/);
+  assert.match(pluginJava, /handleOnDestroy\(\)/);
+  assert.doesNotMatch(pluginJava, /java\.net\.|HttpURLConnection|OkHttp|Socket/);
+});
+
+
+

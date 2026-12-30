@@ -1,0 +1,14 @@
+{
+  "name": "graincue-whistle-audio",
+  "version": "1.0.0",
+  "description": "Local Capacitor plugin for offline on-device Android AudioRecord pressure cooker whistle detection.",
+  "main": "index.js",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=8.0.0"
+  }
+}

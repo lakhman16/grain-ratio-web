@@ -1,0 +1,1 @@
+-keep class com.lakhman16.grainratio.whistleaudio.** { *; }

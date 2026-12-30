@@ -79,6 +79,19 @@ jobs:
           fi
           echo "Using APP_VERSION_NAME=${APP_VERSION_NAME}, APP_VERSION_CODE=${APP_VERSION_CODE}"
           APP_VERSION_CODE="$APP_VERSION_CODE" node scripts/configure-android-release.js
+          echo "--- Discovered AndroidManifest.xml & MainActivity files ---"
+          find android -maxdepth 8 \( -name "AndroidManifest.xml" -o -name "MainActivity.java" -o -name "MainActivity.kt" \) | sort
+          target_ma="$(find android/app/src -type f \( -name "MainActivity.java" -o -name "MainActivity.kt" \) | sort | head -n 1)"
+          if [ -z "$target_ma" ]; then
+            echo "::error::No MainActivity file found under android/app/src."
+            exit 1
+          fi
+          echo "Inspecting target MainActivity: ${target_ma}"
+          grep -nE "^package |RESOURCE_AUDIO_CAPTURE|BridgeWebChromeClient|onRequestPermissionsResult|RECORD_AUDIO" "$target_ma"
+          grep -q "RESOURCE_AUDIO_CAPTURE" "$target_ma"
+          grep -nE "RECORD_AUDIO|INTERNET" android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.RECORD_AUDIO' android/app/src/main/AndroidManifest.xml
+          grep -q 'tools:node="remove"' android/app/src/main/AndroidManifest.xml
 
       # android/ is generated during CI rather than checked in, so configure
       # Gradle caching after `cap sync android` creates the wrapper and project files.

@@ -1,9 +1,10 @@
-const CACHE_NAME = "grain-ratio-v29";
+const CACHE_NAME = "grain-ratio-v30";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./measurements.js",
+  "./whistle-detector.js",
   "./app.js",
   "./data/grains.json",
   "./data/i18n/en.json",

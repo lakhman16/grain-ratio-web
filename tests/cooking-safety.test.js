@@ -424,7 +424,7 @@ test("Rest/Release labels, unified 4-vessel guidance severities, Open Pot Stage 
 
 test("Offline packaging includes data/grains.json and sw.js v28 upgrades cleanly from v27 without clearing state or reloading", async () => {
   assert.match(buildWwwSource, /"data"/);
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v29";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v30";/);
   assert.match(swSource, /"\.\/data\/grains\.json"/);
 
   const cachesStore = new Map([["grain-ratio-v27", new Map([["./index.html", "old-html"]])]]);
@@ -474,10 +474,10 @@ test("Offline packaging includes data/grains.json and sw.js v28 upgrades cleanly
   listeners.get("install")({ waitUntil: (p) => { installPromise = p; } });
   await installPromise;
   assert.equal(skipped, true);
-  assert.ok(cachesStore.has("grain-ratio-v29"));
-  assert.equal(cachesStore.get("grain-ratio-v29").get("./data/grains.json"), "fresh:./data/grains.json");
-  assert.equal(cachesStore.get("grain-ratio-v29").get("./app.js"), "fresh:./app.js");
-  assert.equal(cachesStore.get("grain-ratio-v29").get("./index.html"), "fresh:./index.html");
+  assert.ok(cachesStore.has("grain-ratio-v30"));
+  assert.equal(cachesStore.get("grain-ratio-v30").get("./data/grains.json"), "fresh:./data/grains.json");
+  assert.equal(cachesStore.get("grain-ratio-v30").get("./app.js"), "fresh:./app.js");
+  assert.equal(cachesStore.get("grain-ratio-v30").get("./index.html"), "fresh:./index.html");
 
   // Activate v28 -> deletes v27 without touching localStorage or reloading
   let activatePromise;
@@ -485,7 +485,7 @@ test("Offline packaging includes data/grains.json and sw.js v28 upgrades cleanly
   await activatePromise;
   assert.equal(claimed, true);
   assert.equal(cachesStore.has("grain-ratio-v27"), false);
-  assert.equal(cachesStore.has("grain-ratio-v29"), true);
+  assert.equal(cachesStore.has("grain-ratio-v30"), true);
 
   // Offline fetch serves updated v28 asset
   let fetchPromise;

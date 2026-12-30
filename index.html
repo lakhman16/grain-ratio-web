@@ -406,9 +406,20 @@
       </div>
 
       <div class="cm-timer-center">
-        <div id="cmCookModeToggle" class="cm-cook-mode-toggle" role="group" aria-label="Cook tracking mode" data-i18n-aria-label="cm.cookModeAria" hidden>
-          <button id="cmModeWhistlesBtn" type="button" class="mode-toggle-btn cm-mode-toggle-btn" data-cook-mode="whistle" aria-pressed="true" data-i18n="cm.cookModeWhistles">Whistles</button>
-          <button id="cmModeTimerBtn" type="button" class="mode-toggle-btn cm-mode-toggle-btn" data-cook-mode="timer" aria-pressed="false" data-i18n="cm.cookModeTimer">Timer</button>
+        <div class="cm-cook-mode-row">
+          <div id="cmCookModeToggle" class="cm-cook-mode-toggle" role="group" aria-label="Cook tracking mode" data-i18n-aria-label="cm.cookModeAria" hidden>
+            <button id="cmModeWhistlesBtn" type="button" class="mode-toggle-btn cm-mode-toggle-btn" data-cook-mode="whistle" aria-pressed="true" data-i18n="cm.cookModeWhistles">Whistles</button>
+            <button id="cmModeTimerBtn" type="button" class="mode-toggle-btn cm-mode-toggle-btn" data-cook-mode="timer" aria-pressed="false" data-i18n="cm.cookModeTimer">Timer</button>
+          </div>
+          <button id="cmAutoListenBtn" class="cm-auto-listen-pill" type="button" aria-pressed="false" aria-label="Toggle hands-free whistle detection" data-i18n-aria-label="cm.autoListenAria" hidden>
+            <svg class="cm-al-mic-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="2.5" width="6" height="11" rx="3"/>
+              <path d="M5 10.5a7 7 0 0 0 14 0"/>
+              <line x1="12" y1="17.5" x2="12" y2="21.5"/>
+              <line x1="9" y1="21.5" x2="15" y2="21.5"/>
+            </svg>
+            <span id="cmAutoListenLabel" data-i18n="cm.autoListen">Auto-listen</span>
+          </button>
         </div>
 
         <div class="progress-ring-wrap cm-ring-wrap">
@@ -451,6 +462,29 @@
             <button id="cmConfirmCancelBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="setups.cancel">Cancel</button>
             <button id="cmConfirmProceedBtn" class="btn btn-danger btn-sm" type="button" data-i18n="cm.confirmBtn">Confirm</button>
           </div>
+        </div>
+
+        <div id="cmAutoListenStrip" class="cm-auto-listen-strip" role="status" aria-live="polite" data-state="idle" hidden>
+          <div class="cm-al-top-row">
+            <div class="cm-al-meter-wrap" aria-hidden="true">
+              <div class="cm-al-meter-bar">
+                <div id="cmAutoListenBarFill" class="cm-al-bar-fill"></div>
+              </div>
+              <div id="cmAutoListenDotMeter" class="cm-al-dot-meter">
+                <span class="cm-al-seg"></span><span class="cm-al-seg"></span><span class="cm-al-seg"></span><span class="cm-al-seg"></span><span class="cm-al-seg"></span><span class="cm-al-seg"></span><span class="cm-al-seg"></span><span class="cm-al-seg"></span><span class="cm-al-seg"></span><span class="cm-al-seg"></span><span class="cm-al-seg"></span><span class="cm-al-seg"></span>
+              </div>
+              <div class="cm-al-hold-track">
+                <div id="cmAutoListenHoldFill" class="cm-al-hold-fill"></div>
+              </div>
+            </div>
+            <div id="cmAutoListenSensGroup" class="cm-al-sens-group" role="group" aria-label="Detection sensitivity" data-i18n-aria-label="cm.alSensAria">
+              <button type="button" class="cm-al-sens-btn" data-sensitivity="low" aria-pressed="false" data-i18n="cm.alSensLow">Low</button>
+              <button type="button" class="cm-al-sens-btn" data-sensitivity="medium" aria-pressed="true" data-i18n="cm.alSensMed">Med</button>
+              <button type="button" class="cm-al-sens-btn" data-sensitivity="high" aria-pressed="false" data-i18n="cm.alSensHigh">High</button>
+            </div>
+          </div>
+          <p id="cmAutoListenStatusText" class="cm-al-status-text">Calibrating room noise…</p>
+          <p class="cm-al-privacy-note" data-i18n="cm.alPrivacyNote">100% on-device · nothing is recorded</p>
         </div>
 
         <button id="cmPrimaryBtn" class="btn btn-primary cm-primary-btn" type="button">Start Soak</button>
@@ -707,11 +741,40 @@
     </div>
   </div>
 
+  <!-- Pre-permission Whistle Detection Privacy Explainer Bottom Sheet -->
+  <div id="whistlePrivacyModal" class="picker-modal info-modal whistle-privacy-modal" role="dialog" aria-modal="true" aria-labelledby="whistlePrivacyTitle" hidden>
+    <div id="whistlePrivacyBackdrop" class="picker-backdrop"></div>
+    <div class="picker-sheet info-sheet whistle-privacy-sheet">
+      <div class="picker-handle" aria-hidden="true"></div>
+      <div class="picker-header info-header">
+        <h2 id="whistlePrivacyTitle" class="picker-title info-title" data-i18n="cm.alPrivacyTitle">Hands-free whistle detection</h2>
+        <button id="closeWhistlePrivacyBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close microphone privacy info" data-i18n-aria-label="cm.alPrivacyCloseAria">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="info-modal-body whistle-privacy-body">
+        <ul class="info-list">
+          <li><strong data-i18n="cm.alPrivacyBullet1Lead">Listens only in memory:</strong><span data-i18n="cm.alPrivacyBullet1Body"> Detects high-pitched cooker steam — never records or saves audio.</span></li>
+          <li><strong data-i18n="cm.alPrivacyBullet2Lead">100% offline with zero internet permission:</strong><span data-i18n="cm.alPrivacyBullet2Body"> Nothing can ever leave your phone.</span></li>
+          <li data-i18n="cm.alPrivacyBullet3">Microphone shuts off automatically the moment you stop listening or reach the final whistle.</li>
+        </ul>
+        <div class="whistle-privacy-actions">
+          <button id="whistlePrivacyAllowBtn" class="btn btn-primary whistle-privacy-allow-btn" type="button" data-i18n="cm.alPrivacyAllow">Allow microphone</button>
+          <button id="whistlePrivacyCancelBtn" class="btn btn-secondary whistle-privacy-cancel-btn" type="button" data-i18n="cm.alPrivacyCancel">Keep manual</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Active-layer screen-reader announcers (never marked inert or aria-hidden) -->
   <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <div id="srAssertiveAnnouncer" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
 
   <script src="./measurements.js" defer></script>
+  <script src="./whistle-detector.js" defer></script>
   <script src="./app.js" defer></script>
   <script>
     (function () {

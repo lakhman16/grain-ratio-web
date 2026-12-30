@@ -8,6 +8,7 @@ const assets = [
   "index.html",
   "styles.css",
   "measurements.js",
+  "whistle-detector.js",
   "app.js",
   "manifest.json",
   "sw.js",
