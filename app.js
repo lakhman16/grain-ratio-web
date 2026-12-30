@@ -125,6 +125,7 @@
 
   const WHISTLE_EXPLAINER_KEY = "graincue_whistle_explainer_seen_v1";
   const WHISTLE_SENS_KEY = "graincue_whistle_sensitivity_v1";
+  const WHISTLE_PREFER_NATIVE_KEY = "graincue_whistle_prefer_native_v1";
 
   let timerIntervalId = null;
   let whistleElapsedIntervalId = null;
@@ -4153,6 +4154,7 @@
 
   function handleStageComplete(withAlarm = false) {
     stopTimerLoop();
+    stopAutoListen({ skipWakeLockSync: true });
     clearSkipConfirmation({ restoreFocus: false });
     cancelTimerNotification();
     // Only clear notification 1002 on explicit skip (withAlarm === false); natural completion keeps 1002 intact.

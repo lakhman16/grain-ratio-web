@@ -311,4 +311,35 @@ public class MainActivity extends BridgeActivity {}
   assert.match(debugWorkflow, /merged_manifests/);
 });
 
+test("whistle-audio native Capacitor plugin declares RECORD_AUDIO with zero INTERNET permission", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8"));
+  assert.equal(pkg.dependencies["graincue-whistle-audio"], "file:./plugins/whistle-audio");
+
+  const pluginPkg = JSON.parse(
+    fs.readFileSync(path.join(rootDir, "plugins/whistle-audio/package.json"), "utf8")
+  );
+  assert.equal(pluginPkg.name, "graincue-whistle-audio");
+  assert.equal(pluginPkg.capacitor.android.src, "android");
+
+  const pluginManifest = fs.readFileSync(
+    path.join(rootDir, "plugins/whistle-audio/android/src/main/AndroidManifest.xml"),
+    "utf8"
+  );
+  assert.match(pluginManifest, /android\.permission\.RECORD_AUDIO/);
+  assert.doesNotMatch(pluginManifest, /android\.permission\.INTERNET/);
+
+  const pluginJava = fs.readFileSync(
+    path.join(
+      rootDir,
+      "plugins/whistle-audio/android/src/main/java/com/lakhman16/grainratio/whistleaudio/WhistleAudioPlugin.java"
+    ),
+    "utf8"
+  );
+  assert.match(pluginJava, /@CapacitorPlugin\([\s\S]*?name\s*=\s*"WhistleAudio"/);
+  assert.match(pluginJava, /new AudioRecord\(/);
+  assert.match(pluginJava, /handleOnDestroy\(\)/);
+  assert.doesNotMatch(pluginJava, /java\.net\.|HttpURLConnection|OkHttp|Socket/);
+});
+
+
 

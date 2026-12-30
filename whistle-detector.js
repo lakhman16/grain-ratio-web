@@ -750,6 +750,453 @@
     };
   }
 
+  function getNativeWhistleAudioPlugin(rootObj) {
+    const scope =
+      rootObj ||
+      (typeof window !== "undefined"
+        ? window
+        : typeof globalThis !== "undefined"
+          ? globalThis
+          : null);
+    const cap = scope && scope.Capacitor;
+    if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) {
+      return null;
+    }
+    if (typeof cap.getPlatform === "function" && cap.getPlatform() !== "android") {
+      return null;
+    }
+    const plugin = cap.Plugins && cap.Plugins.WhistleAudio;
+    if (
+      !plugin ||
+      typeof plugin.start !== "function" ||
+      typeof plugin.stop !== "function"
+    ) {
+      return null;
+    }
+    return plugin;
+  }
+
+  function mapNativePluginError(err) {
+    const rawCode = err && typeof err.code === "string" ? err.code : "";
+    const dataErrName =
+      err && err.data && typeof err.data.errorName === "string" ? err.data.errorName : "";
+    const rawName = dataErrName || (err && typeof err.name === "string" ? err.name : "");
+    const message = err && typeof err.message === "string" ? err.message : "";
+    if (rawCode === "permission-denied" || rawName === "NotAllowedError") {
+      return { code: "permission-denied", errorName: rawName || "NotAllowedError", message, error: err };
+    }
+    if (rawCode === "unsupported") {
+      return { code: "unsupported", errorName: rawName, message, error: err };
+    }
+    if (rawCode === "mic-busy" || rawName === "NotReadableError") {
+      return { code: "mic-busy", errorName: rawName || "NotReadableError", message, error: err };
+    }
+    return { code: rawCode || "error", errorName: rawName, message, error: err };
+  }
+
+  function removeListenerHandle(handle) {
+    if (!handle || typeof handle.remove !== "function") return;
+    try {
+      const res = handle.remove();
+      if (res && typeof res.catch === "function") {
+        res.catch(() => {});
+      }
+    } catch {
+      // Ignore listener removal errors on teardown
+    }
+  }
+
+  function createNativeWhistleMicController(options) {
+    const opts = options || {};
+    const plugin = opts.plugin || getNativeWhistleAudioPlugin(opts.root);
+    const onFrame = typeof opts.onFrame === "function" ? opts.onFrame : () => {};
+    const onWhistle = typeof opts.onWhistle === "function" ? opts.onWhistle : () => {};
+    const onError = typeof opts.onError === "function" ? opts.onError : () => {};
+    const usedFallback = Boolean(opts.usedFallback);
+    let sensitivity = normalizeSensitivity(opts.sensitivity);
+    let active = false;
+    let sessionToken = 0;
+    let listenerHandles = [];
+
+    function cleanupListeners() {
+      const handles = listenerHandles;
+      listenerHandles = [];
+      for (const h of handles) {
+        removeListenerHandle(h);
+      }
+    }
+
+    function stop() {
+      sessionToken += 1;
+      active = false;
+      cleanupListeners();
+      if (plugin && typeof plugin.stop === "function") {
+        try {
+          const stopped = plugin.stop();
+          if (stopped && typeof stopped.catch === "function") {
+            stopped.catch(() => {});
+          }
+        } catch {
+          // Ignore native stop errors during teardown
+        }
+      }
+    }
+
+    async function start() {
+      if (active) {
+        return { ok: true, alreadyActive: true, backend: "native", usedFallback };
+      }
+      if (!plugin || typeof plugin.start !== "function") {
+        const diagnostic = {
+          hasMediaDevices: false,
+          audioInputCount: null,
+          enumerateStatus: "unavailable",
+          permissionState: "unavailable",
+          audioContextStatus: "missing",
+          attempt: usedFallback ? "web+native" : "native",
+          errorName: "NotSupportedError",
+          errorMessage: "WhistleAudio native plugin unavailable",
+          diagCode: "diag:no-native-plugin",
+          summary: "NotSupportedError · native unavailable"
+        };
+        const errorInfo = {
+          code: "unsupported",
+          errorName: "NotSupportedError",
+          attempt: diagnostic.attempt,
+          diagnostic,
+          error: null
+        };
+        onError(errorInfo);
+        return {
+          ok: false,
+          code: "unsupported",
+          errorName: "NotSupportedError",
+          attempt: diagnostic.attempt,
+          diagnostic,
+          backend: "native"
+        };
+      }
+
+      const token = ++sessionToken;
+      cleanupListeners();
+
+      const attemptLabel = usedFallback ? "web+native" : "native";
+
+      try {
+        if (typeof plugin.addListener === "function") {
+          const frameHandle = await plugin.addListener("whistleFrame", (frame) => {
+            if (!active || token !== sessionToken || !frame) return;
+            onFrame(frame);
+            if (frame.triggered) {
+              onWhistle(frame);
+            }
+          });
+          if (token !== sessionToken) {
+            removeListenerHandle(frameHandle);
+            return { ok: false, code: "cancelled", errorName: "", backend: "native" };
+          }
+          listenerHandles.push(frameHandle);
+
+          const errorHandle = await plugin.addListener("whistleError", (errPayload) => {
+            if (!active || token !== sessionToken) return;
+            const mapped = mapNativePluginError(errPayload || {});
+            active = false;
+            cleanupListeners();
+            const diagCode =
+              mapped.code === "permission-denied" ? "diag:perm-denied" : "diag:audio-hal";
+            const summaryParts = [];
+            if (mapped.errorName) summaryParts.push(mapped.errorName);
+            summaryParts.push(`${attemptLabel}:AudioRecord`);
+            const diagnostic = {
+              hasMediaDevices: true,
+              audioInputCount: null,
+              enumerateStatus: "native",
+              permissionState: mapped.code === "permission-denied" ? "denied" : "granted",
+              audioContextStatus: "native",
+              attempt: attemptLabel,
+              errorName: mapped.errorName,
+              errorMessage: mapped.message,
+              diagCode,
+              summary: summaryParts.join(" · ")
+            };
+            onError({
+              code: mapped.code,
+              errorName: mapped.errorName,
+              attempt: attemptLabel,
+              diagnostic,
+              error: mapped.error
+            });
+          });
+          if (token !== sessionToken) {
+            removeListenerHandle(errorHandle);
+            cleanupListeners();
+            return { ok: false, code: "cancelled", errorName: "", backend: "native" };
+          }
+          listenerHandles.push(errorHandle);
+        }
+
+        const res = await plugin.start({ sensitivity });
+        if (token !== sessionToken) {
+          cleanupListeners();
+          try {
+            const stopped = plugin.stop();
+            if (stopped && typeof stopped.catch === "function") stopped.catch(() => {});
+          } catch {
+            // Ignore late stop errors
+          }
+          return { ok: false, code: "cancelled", errorName: "", backend: "native" };
+        }
+
+        active = true;
+        return {
+          ok: true,
+          backend: "native",
+          usedFallback,
+          source: (res && res.source) || "",
+          sampleRate: (res && res.sampleRate) || 0
+        };
+      } catch (err) {
+        cleanupListeners();
+        if (token !== sessionToken) {
+          return { ok: false, code: "cancelled", errorName: "", backend: "native" };
+        }
+        const mapped = mapNativePluginError(err);
+        const diagCode =
+          mapped.code === "permission-denied" ? "diag:perm-denied" : "diag:audio-hal";
+        const summaryParts = [];
+        if (mapped.errorName) summaryParts.push(mapped.errorName);
+        summaryParts.push(`${attemptLabel}:AudioRecord`);
+        const diagnostic = {
+          hasMediaDevices: true,
+          audioInputCount: null,
+          enumerateStatus: "native",
+          permissionState: mapped.code === "permission-denied" ? "denied" : "unavailable",
+          audioContextStatus: "native",
+          attempt: attemptLabel,
+          errorName: mapped.errorName,
+          errorMessage: mapped.message,
+          diagCode,
+          summary: summaryParts.join(" · ")
+        };
+        const errorInfo = {
+          code: mapped.code,
+          errorName: mapped.errorName,
+          attempt: attemptLabel,
+          diagnostic,
+          error: mapped.error
+        };
+        onError(errorInfo);
+        return {
+          ok: false,
+          code: mapped.code,
+          errorName: mapped.errorName,
+          attempt: attemptLabel,
+          diagnostic,
+          backend: "native"
+        };
+      }
+    }
+
+    function setSensitivity(level) {
+      sensitivity = normalizeSensitivity(level);
+      if (plugin && typeof plugin.setSensitivity === "function") {
+        try {
+          const res = plugin.setSensitivity({ sensitivity });
+          if (res && typeof res.catch === "function") res.catch(() => {});
+        } catch {
+          // Ignore native sensitivity update errors
+        }
+      }
+    }
+
+    function isActive() {
+      return active;
+    }
+
+    return {
+      start,
+      stop,
+      setSensitivity,
+      isActive
+    };
+  }
+
+  function createAutoWhistleController(options) {
+    const opts = options || {};
+    const onFrame = typeof opts.onFrame === "function" ? opts.onFrame : () => {};
+    const onWhistle = typeof opts.onWhistle === "function" ? opts.onWhistle : () => {};
+    const onError = typeof opts.onError === "function" ? opts.onError : () => {};
+    const onBackendChange =
+      typeof opts.onBackendChange === "function" ? opts.onBackendChange : () => {};
+    const preferNative = Boolean(opts.preferNative);
+    const nativePlugin =
+      opts.nativePlugin !== undefined
+        ? opts.nativePlugin
+        : getNativeWhistleAudioPlugin(opts.root);
+    const makeWeb =
+      typeof opts.createWebController === "function"
+        ? opts.createWebController
+        : createWhistleMicController;
+    const makeNative =
+      typeof opts.createNativeController === "function"
+        ? opts.createNativeController
+        : createNativeWhistleMicController;
+
+    let sensitivity = normalizeSensitivity(opts.sensitivity);
+    let sessionToken = 0;
+    let activeBackend = null; // "web" | "native" | null
+    let webCtrl = null;
+    let nativeCtrl = null;
+
+    function stop() {
+      sessionToken += 1;
+      activeBackend = null;
+      if (webCtrl) {
+        const ctrl = webCtrl;
+        webCtrl = null;
+        ctrl.stop();
+      }
+      if (nativeCtrl) {
+        const ctrl = nativeCtrl;
+        nativeCtrl = null;
+        ctrl.stop();
+      }
+    }
+
+    async function startNative(token, usedFallback) {
+      nativeCtrl = makeNative({
+        plugin: nativePlugin,
+        root: opts.root,
+        sensitivity,
+        usedFallback,
+        onFrame: (frame) => {
+          if (token !== sessionToken || activeBackend !== "native") return;
+          onFrame(frame);
+        },
+        onWhistle: (frame) => {
+          if (token !== sessionToken || activeBackend !== "native") return;
+          onWhistle(frame);
+        },
+        onError: (info) => {
+          if (token !== sessionToken) return;
+          activeBackend = null;
+          onError(info);
+        }
+      });
+      activeBackend = "native";
+      const res = await nativeCtrl.start();
+      if (token !== sessionToken) {
+        stop();
+        return { ok: false, code: "cancelled", errorName: "", backend: "native" };
+      }
+      if (!res || !res.ok) {
+        activeBackend = null;
+        return { ...(res || { ok: false, code: "error", errorName: "" }), backend: "native" };
+      }
+      onBackendChange({ backend: "native", reason: usedFallback ? "NotReadableError" : "preferred" });
+      return { ...res, backend: "native", usedFallback };
+    }
+
+    async function start() {
+      if (isActive()) {
+        return { ok: true, alreadyActive: true, backend: activeBackend };
+      }
+      const token = ++sessionToken;
+
+      if (nativePlugin && preferNative) {
+        return startNative(token, false);
+      }
+
+      let capturedWebError = null;
+      webCtrl = makeWeb({
+        ...opts,
+        sensitivity,
+        onFrame: (frame) => {
+          if (token !== sessionToken || activeBackend !== "web") return;
+          onFrame(frame);
+        },
+        onWhistle: (frame) => {
+          if (token !== sessionToken || activeBackend !== "web") return;
+          onWhistle(frame);
+        },
+        onError: (info) => {
+          if (token !== sessionToken) return;
+          capturedWebError = info;
+          // Suppress intermediate error when we will fall back to Android native AudioRecord
+          const willFallback = Boolean(
+            nativePlugin && info && info.errorName === "NotReadableError"
+          );
+          if (!willFallback) {
+            activeBackend = null;
+            onError(info);
+          }
+        }
+      });
+
+      activeBackend = "web";
+      const webRes = await webCtrl.start();
+      if (token !== sessionToken) {
+        stop();
+        return { ok: false, code: "cancelled", errorName: "", backend: "web" };
+      }
+
+      if (webRes && webRes.ok) {
+        onBackendChange({ backend: "web", reason: "default" });
+        return { ...webRes, backend: "web" };
+      }
+
+      const webErrorName =
+        (webRes && webRes.errorName) ||
+        (capturedWebError && capturedWebError.errorName) ||
+        "";
+
+      if (webCtrl) {
+        const ctrl = webCtrl;
+        webCtrl = null;
+        ctrl.stop();
+      }
+      activeBackend = null;
+
+      if (webRes && webRes.code === "cancelled") {
+        return { ...webRes, backend: "web" };
+      }
+
+      if (nativePlugin && webErrorName === "NotReadableError") {
+        return startNative(token, true);
+      }
+
+      // If WebView returned failure without firing onError (e.g. mocked controller), surface it
+      if (!capturedWebError && webRes) {
+        onError(webRes);
+      }
+      return { ...(webRes || { ok: false, code: "error", errorName: "" }), backend: "web" };
+    }
+
+    function setSensitivity(level) {
+      sensitivity = normalizeSensitivity(level);
+      if (webCtrl && typeof webCtrl.setSensitivity === "function") {
+        webCtrl.setSensitivity(sensitivity);
+      }
+      if (nativeCtrl && typeof nativeCtrl.setSensitivity === "function") {
+        nativeCtrl.setSensitivity(sensitivity);
+      }
+    }
+
+    function isActive() {
+      if (activeBackend === "web" && webCtrl) return webCtrl.isActive();
+      if (activeBackend === "native" && nativeCtrl) return nativeCtrl.isActive();
+      return false;
+    }
+
+    return {
+      start,
+      stop,
+      setSensitivity,
+      isActive,
+      getActiveBackend: () => activeBackend
+    };
+  }
+
   return {
     LOW_BAND_MIN_HZ,
     LOW_BAND_MAX_HZ,
@@ -768,6 +1215,9 @@
     computeBandEnergy,
     createWhistleDetector,
     createWhistleMicController,
+    createNativeWhistleMicController,
+    createAutoWhistleController,
+    getNativeWhistleAudioPlugin,
     diagnoseAudioCapture,
     mapMicError
   };

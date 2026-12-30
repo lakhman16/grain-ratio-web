@@ -526,4 +526,216 @@ test("diagnoseAudioCapture reports audio-input count, permissions state, AudioCo
   assert.match(res.diagnostic.summary, /NotReadableError · raw\+fallback · 0 inputs/);
 });
 
+test("getNativeWhistleAudioPlugin strictly gates Android native builds with WhistleAudio plugin", () => {
+  const { getNativeWhistleAudioPlugin } = require("../whistle-detector.js");
+  const fakePlugin = { start: async () => {}, stop: async () => {} };
+
+  assert.equal(getNativeWhistleAudioPlugin({}), null);
+  assert.equal(
+    getNativeWhistleAudioPlugin({
+      Capacitor: { isNativePlatform: () => false, getPlatform: () => "android", Plugins: { WhistleAudio: fakePlugin } },
+    }),
+    null
+  );
+  assert.equal(
+    getNativeWhistleAudioPlugin({
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { WhistleAudio: fakePlugin } },
+    }),
+    null
+  );
+  assert.equal(
+    getNativeWhistleAudioPlugin({
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "android", Plugins: {} },
+    }),
+    null
+  );
+  assert.equal(
+    getNativeWhistleAudioPlugin({
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "android", Plugins: { WhistleAudio: fakePlugin } },
+    }),
+    fakePlugin
+  );
+});
+
+test("createAutoWhistleController routes web/iOS to WebView and falls back to Android AudioRecord on NotReadableError", async () => {
+  const { createAutoWhistleController } = require("../whistle-detector.js");
+
+  function makeFakeNativePlugin({ rejectStart = null } = {}) {
+    const listeners = new Map();
+    const calls = { start: [], stop: 0, setSensitivity: [], removed: [] };
+    return {
+      calls,
+      listeners,
+      async addListener(event, cb) {
+        listeners.set(event, cb);
+        return {
+          async remove() {
+            calls.removed.push(event);
+            listeners.delete(event);
+          },
+        };
+      },
+      async start(opts) {
+        calls.start.push(opts);
+        if (rejectStart) throw rejectStart;
+        return { started: true, backend: "native", source: "UNPROCESSED", sampleRate: 48000 };
+      },
+      async stop() {
+        calls.stop += 1;
+      },
+      async setSensitivity(opts) {
+        calls.setSensitivity.push(opts);
+      },
+    };
+  }
+
+  function makeFakeWebFactory({ result, fireError = null }) {
+    let active = false;
+    const calls = { start: 0, stop: 0, setSensitivity: [] };
+    return {
+      calls,
+      factory(opts) {
+        return {
+          async start() {
+            calls.start += 1;
+            if (result.ok) {
+              active = true;
+            } else if (fireError) {
+              opts.onError(fireError);
+            }
+            return result;
+          },
+          stop() {
+            active = false;
+            calls.stop += 1;
+          },
+          setSensitivity(level) {
+            calls.setSensitivity.push(level);
+          },
+          isActive: () => active,
+        };
+      },
+    };
+  }
+
+  // 1. Non-Android web build (nativePlugin = null): uses WebView only
+  const webOnly = makeFakeWebFactory({ result: { ok: true } });
+  const webAuto = createAutoWhistleController({
+    nativePlugin: null,
+    createWebController: webOnly.factory,
+  });
+  const webRes = await webAuto.start();
+  assert.equal(webRes.ok, true);
+  assert.equal(webRes.backend, "web");
+  assert.equal(webAuto.getActiveBackend(), "web");
+  assert.equal(webOnly.calls.start, 1);
+  webAuto.stop();
+  assert.equal(webOnly.calls.stop, 1);
+
+  // 2. Android native build + WebView NotReadableError -> automatic fallback to native AudioRecord
+  const plugin = makeFakeNativePlugin();
+  const webBusy = makeFakeWebFactory({
+    result: { ok: false, code: "mic-busy", errorName: "NotReadableError" },
+    fireError: { code: "mic-busy", errorName: "NotReadableError" },
+  });
+  const frames = [];
+  const whistles = [];
+  const errors = [];
+  const backendChanges = [];
+
+  const fallbackAuto = createAutoWhistleController({
+    nativePlugin: plugin,
+    sensitivity: "high",
+    createWebController: webBusy.factory,
+    onFrame: (f) => frames.push(f),
+    onWhistle: (w) => whistles.push(w),
+    onError: (e) => errors.push(e),
+    onBackendChange: (b) => backendChanges.push(b),
+  });
+
+  const fbRes = await fallbackAuto.start();
+  assert.equal(fbRes.ok, true);
+  assert.equal(fbRes.backend, "native");
+  assert.equal(fbRes.usedFallback, true);
+  assert.equal(fallbackAuto.getActiveBackend(), "native");
+  assert.equal(errors.length, 0, "intermediate WebView NotReadableError must be suppressed on fallback");
+  assert.equal(webBusy.calls.stop, 1);
+  assert.deepEqual(plugin.calls.start, [{ sensitivity: "high" }]);
+  assert.deepEqual(backendChanges, [{ backend: "native", reason: "NotReadableError" }]);
+
+  // Live frames and whistle triggers flow through from native plugin
+  plugin.listeners.get("whistleFrame")({ state: "detecting", level: 0.9, progress: 0.6, triggered: false });
+  plugin.listeners.get("whistleFrame")({ state: "cooldown", level: 0.95, progress: 1, triggered: true });
+  assert.equal(frames.length, 2);
+  assert.equal(whistles.length, 1);
+
+  // Sensitivity updates forward to active native backend
+  fallbackAuto.setSensitivity("low");
+  assert.deepEqual(plugin.calls.setSensitivity, [{ sensitivity: "low" }]);
+
+  // Teardown stops native plugin and removes listeners
+  fallbackAuto.stop();
+  assert.equal(fallbackAuto.getActiveBackend(), null);
+  assert.equal(plugin.calls.stop, 1);
+  assert.deepEqual(plugin.calls.removed.sort(), ["whistleError", "whistleFrame"]);
+
+  // 3. preferNative: true on Android skips WebView completely
+  const prefPlugin = makeFakeNativePlugin();
+  const unusedWeb = makeFakeWebFactory({ result: { ok: true } });
+  const prefAuto = createAutoWhistleController({
+    nativePlugin: prefPlugin,
+    preferNative: true,
+    createWebController: unusedWeb.factory,
+  });
+  const prefRes = await prefAuto.start();
+  assert.equal(prefRes.ok, true);
+  assert.equal(prefRes.backend, "native");
+  assert.equal(prefRes.usedFallback, false);
+  assert.equal(unusedWeb.calls.start, 0);
+  prefAuto.stop();
+  assert.equal(prefPlugin.calls.stop, 1);
+
+  // 4. NotAllowedError must NOT fall back to native
+  const deniedPlugin = makeFakeNativePlugin();
+  const webDenied = makeFakeWebFactory({
+    result: { ok: false, code: "permission-denied", errorName: "NotAllowedError" },
+    fireError: { code: "permission-denied", errorName: "NotAllowedError" },
+  });
+  const deniedErrors = [];
+  const deniedAuto = createAutoWhistleController({
+    nativePlugin: deniedPlugin,
+    createWebController: webDenied.factory,
+    onError: (e) => deniedErrors.push(e),
+  });
+  const deniedRes = await deniedAuto.start();
+  assert.equal(deniedRes.ok, false);
+  assert.equal(deniedRes.code, "permission-denied");
+  assert.equal(deniedPlugin.calls.start.length, 0);
+  assert.equal(deniedErrors.length, 1);
+
+  // 5. If native fallback also rejects, surfaces diagnostic error cleanly
+  const failingPlugin = makeFakeNativePlugin({
+    rejectStart: Object.assign(new Error("AudioRecord busy"), {
+      code: "mic-busy",
+      data: { errorName: "NotReadableError" },
+    }),
+  });
+  const webBusy2 = makeFakeWebFactory({
+    result: { ok: false, code: "mic-busy", errorName: "NotReadableError" },
+    fireError: { code: "mic-busy", errorName: "NotReadableError" },
+  });
+  const bothErrors = [];
+  const bothAuto = createAutoWhistleController({
+    nativePlugin: failingPlugin,
+    createWebController: webBusy2.factory,
+    onError: (e) => bothErrors.push(e),
+  });
+  const bothRes = await bothAuto.start();
+  assert.equal(bothRes.ok, false);
+  assert.equal(bothRes.code, "mic-busy");
+  assert.equal(bothErrors.length, 1);
+  assert.match(bothErrors[0].diagnostic.summary, /NotReadableError · web\+native:AudioRecord/);
+});
+
+
 
