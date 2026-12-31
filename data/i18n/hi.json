@@ -78,7 +78,7 @@
   "setups.cancel": "रद्द करें",
   "setups.save": "सेव करें",
   "setups.savedHeading": "सेव किए सेटअप",
-  "setups.empty": "अभी कोई सेटअप सेव नहीं है। जल्दी इस्तेमाल के लिए अनाज, बर्तन और कप मात्रा सेव करें।",
+  "setups.empty": "अभी कोई सेटअप सेव नहीं है। जल्दी इस्तेमाल के लिए वर्तमान अनाज या बैटर, कप साइज़ और मात्रा सेव करें।",
   "setups.viewTimer": "चलता टाइमर देखें",
   "setups.finishUnlock": "सत्र पूरा कर सेटअप खोलें",
   "setups.finishConfirmText": "क्या इस पूरे हो चुके सत्र को खत्म कर टाइमर रीसेट करें? सभी सेव सेटअप सुरक्षित रहेंगे।",
@@ -880,5 +880,10 @@
   "grain.kodo-millet.tip.rice_cooker": "वॉर्म पर 10 मि आराम दें।",
   "grain.kodo-millet.whistles.instant_pot": "हाई प्रेशर",
   "grain.kodo-millet.tip.instant_pot": "10 मि प्राकृतिक रिलीज़ दाने खिले रखता है।",
-  "grain.kodo-millet.tip.open_pot": "14 मि ढककर पकाएं और 10 मि आराम दें।"
+  "grain.kodo-millet.tip.open_pot": "14 मि ढककर पकाएं और 10 मि आराम दें।",
+  "batter.unitHr": "घंटे",
+  "batter.classic-idli.ingNote.fenugreek.wet_grinder": "वैकल्पिक (~1 टीस्पून / 4 कप)",
+  "batter.classic-idli.ingNote.fenugreek.mixer": "मिक्सर जार में बैटर हल्का और फूला बनाने में मदद करता है",
+  "notes.savedShort": "सहेजा गया",
+  "notes.clearedShort": "हटाया गया"
 }

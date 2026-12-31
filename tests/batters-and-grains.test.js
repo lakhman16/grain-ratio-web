@@ -618,6 +618,55 @@ test("Batter nutrition/yield scaling, Ready-by ETA rollover, and saved Batter se
   assert.equal(app.getEl("cupsLabel").textContent, "Dry mix weight");
 });
 
+test("Micro-polish: quarter-cup precision, 3 tsp -> 1 tbsp, hydration 0.9, Mixer fenugreek note, and Pesarattu 2-stage completion", async () => {
+  // Quarter-cup precision on 1-cup Ragi / Millet Dosa: 0.5 + 0.25 + 0.25 = 1.0 cup
+  const ragi = battersData.batters.find((b) => b.id === "ragi-millet-dosa");
+  assert.equal(ragi.waterRatioPerTotalCup, 0.9);
+  const ragi1 = measurements.computeBatterBatch({ batter: ragi, totalCups: 1, cupMl: 240, roomTemp: "mild" });
+  assert.equal(measurements.formatBatterCupAmount(ragi1.ingredients[0].cups), "0.5 cup");
+  assert.equal(measurements.formatBatterCupAmount(ragi1.ingredients[1].cups), "0.25 cup");
+  assert.equal(measurements.formatBatterCupAmount(ragi1.ingredients[2].cups), "0.25 cup");
+
+  // Spoon conversion: >= 3 tsp -> tbsp (Chana Dal in 1-cup Crispy Dosa -> 1 tbsp)
+  const dosa = battersData.batters.find((b) => b.id === "crispy-dosa");
+  assert.equal(dosa.waterRatioPerTotalCup, 0.9);
+  const dosa1 = measurements.computeBatterBatch({ batter: dosa, totalCups: 1, cupMl: 240, roomTemp: "mild" });
+  const chanaDal = dosa1.ingredients.find((i) => i.id === "chana-dal");
+  assert.equal(measurements.formatBatterCupAmount(chanaDal.cups), "1 tbsp");
+  assert.equal(measurements.formatBatterCupAmount(3 / 48), "1 tbsp");
+  assert.equal(measurements.formatBatterCupAmount(4.5 / 48), "1.5 tbsp");
+  assert.equal(measurements.formatBatterCupAmount(2 / 48), "2 tsp");
+
+  // Classic Idli (Mixer) fenugreek note shows mixer aeration cue, not wet-grinder note
+  const app = await mountAppWithBatters();
+  app.getEl("appModeBatterBtn").click();
+  const wgNote = app.getEl("batterIngredientsList").children[2].querySelector(".batter-ingredient-note").textContent;
+  assert.match(wgNote, /Optional/i);
+  const mixerBtn = app.getEl("batterGrinderToggle").children.find((c) => c.dataset.grinder === "mixer");
+  app.getEl("batterGrinderToggle").click(mixerBtn);
+  const mxNote = app.getEl("batterIngredientsList").children[2].querySelector(".batter-ingredient-note").textContent;
+  assert.match(mxNote, /Helps aeration in mixer jars/i);
+
+  // Pesarattu 2-stage timer: natural completion of Grind finishes directly (never lands on 00:00 Stage 3)
+  app.getEl("openBatterPickerBtn").click();
+  const pesarattuBtn = app.getEl("batterPickerList").children.find((c) => c.dataset.batterPickerId === "pesarattu");
+  app.getEl("batterPickerList").click(pesarattuBtn);
+  app.getEl("openCookingModeBtn").click();
+  app.getEl("cmSkipBtn").click(); // skip Soak -> Stage 2 Grind
+  assert.equal(app.getEl("cmActiveStageLabel").textContent, "Grind");
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Grind");
+  // Simulate skipping Stage 2 -> Batter ready directly
+  app.getEl("cmSkipBtn").click();
+  assert.equal(app.getEl("cmStageHintText").textContent, "Batter ready — Pesarattu (Moong Dosa)");
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Finish");
+  assert.equal(app.getEl("cmActiveStageLabel").textContent, "Done");
+
+  // SW cache version bumped past v21 and includes batters.json
+  const verMatch = swSource.match(/const CACHE_NAME = "grain-ratio-v(\d+)";/);
+  assert.ok(verMatch && Number(verMatch[1]) > 21, "SW cache version must be > v21");
+  assert.match(swSource, /"\.\/data\/batters\.json"/);
+});
+
 test("Offline SW precache, cleaned Batter 1-page UI, Cook-mode visual continuity, and compact 2-row filter bar CSS are in place", () => {
   assert.match(swSource, /"\.\/data\/batters\.json"/);
   assert.match(indexHtml, /id="appModeToggle"/);
@@ -626,6 +675,7 @@ test("Offline SW precache, cleaned Batter 1-page UI, Cook-mode visual continuity
   assert.match(indexHtml, /id="batterRatioInfoBtn"/);
   assert.match(indexHtml, /id="copyBatterBtn"/);
   assert.match(indexHtml, /id="batterReadyEstimate"/);
+  assert.match(indexHtml, /data-i18n="notes\.helperText"/);
   assert.match(indexHtml, /batter-water-drop-icon/);
   assert.match(indexHtml, /batter-thumb/);
   assert.match(indexHtml, /My Saved Setups/);

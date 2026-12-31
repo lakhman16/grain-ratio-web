@@ -90,7 +90,7 @@
   "setups.cancel": "ರದ್ದುಮಾಡಿ",
   "setups.save": "ಉಳಿಸಿ",
   "setups.savedHeading": "ಉಳಿಸಿದ ಸೆಟಪ್‌ಗಳು",
-  "setups.empty": "ಇನ್ನೂ ಯಾವುದೇ ಸೆಟಪ್ ಉಳಿಸಿಲ್ಲ. ಧಾನ್ಯ, ಪಾತ್ರೆ, ಕಪ್ ಅಳತೆ ಮತ್ತು ಪ್ರಮಾಣವನ್ನು ಸುಲಭ ಬಳಕೆಗೆ ಉಳಿಸಿ.",
+  "setups.empty": "ಇನ್ನೂ ಯಾವುದೇ ಸೆಟಪ್ ಉಳಿಸಿಲ್ಲ. ಸುಲಭ ಬಳಕೆಗೆ ಪ್ರಸ್ತುತ ಧಾನ್ಯ ಅಥವಾ ಹಿಟ್ಟು, ಕಪ್ ಅಳತೆ ಮತ್ತು ಪ್ರಮಾಣವನ್ನು ಉಳಿಸಿ.",
   "setups.viewTimer": "ಸಕ್ರಿಯ ಟೈಮರ್ ನೋಡಿ",
   "setups.finishUnlock": "ಸೆಷನ್ ಮುಗಿಸಿ & ಅನ್‌ಲಾಕ್ ಮಾಡಿ",
   "setups.finishConfirmText": "ಈ ಪೂರ್ಣಗೊಂಡ ಸೆಷನ್ ಮುಗಿಸಿ ಟೈಮರ್ ರೀಸೆಟ್ ಮಾಡಬೇಕೇ? ಉಳಿಸಿದ ಸೆಟಪ್‌ಗಳು ಹಾಗೆಯೇ ಇರುತ್ತವೆ.",
@@ -880,5 +880,10 @@
   "grain.kodo-millet.tip.rice_cooker": "ವಾರ್ಮ್‌ನಲ್ಲಿ 10 ನಿಮಿ ಇಡಿ.",
   "grain.kodo-millet.whistles.instant_pot": "ಹೈ ಪ್ರೆಶರ್",
   "grain.kodo-millet.tip.instant_pot": "10 ನಿಮಿ ನೈಸರ್ಗಿಕ ರಿಲೀಸ್ ಕಾಳುಗಳನ್ನು ಉದುರಾಗಿಡುತ್ತದೆ.",
-  "grain.kodo-millet.tip.open_pot": "14 ನಿಮಿ ಬೇಯಿಸಿ 10 ನಿಮಿ ಮುಚ್ಚಿ ಇಡಿ."
+  "grain.kodo-millet.tip.open_pot": "14 ನಿಮಿ ಬೇಯಿಸಿ 10 ನಿಮಿ ಮುಚ್ಚಿ ಇಡಿ.",
+  "batter.unitHr": "ಗಂ",
+  "batter.classic-idli.ingNote.fenugreek.wet_grinder": "ಐಚ್ಛಿಕ (~1 ಚಮಚ / 4 ಕಪ್)",
+  "batter.classic-idli.ingNote.fenugreek.mixer": "ಮಿಕ್ಸರ್ ಜಾರ್‌ನಲ್ಲಿ ಹಿಟ್ಟು ಹಗುರವಾಗಲು ಸಹಾಯ ಮಾಡುತ್ತದೆ",
+  "notes.savedShort": "ಉಳಿಸಲಾಗಿದೆ",
+  "notes.clearedShort": "ತೆರವುಗೊಳಿಸಲಾಗಿದೆ"
 }

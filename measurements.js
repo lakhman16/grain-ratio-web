@@ -659,6 +659,59 @@
     };
   }
 
+  /**
+   * Formats batter ingredient and water cup measurements with:
+   * - exact quarter-cup decimals (0.25, 0.5, 0.75) so e.g. 0.5 + 0.25 + 0.25 = 1.0 cup
+   * - automatic tsp -> tbsp conversion when rounded tsp >= 3 (e.g., 3 tsp -> 1 tbsp)
+   */
+  function formatBatterCupAmount(cups, units) {
+    if (!Number.isFinite(cups) || cups <= 0) return "0";
+    const cupSingular = (units && units.cup) || "cup";
+    const cupPlural = (units && units.cups) || "cups";
+    const tspUnit = (units && units.tsp) || "tsp";
+    const tbspUnit = (units && units.tbsp) || "tbsp";
+
+    if (cups < 0.1) {
+      const tsp = Math.max(0.5, Math.round(cups * 48 * 2) / 2);
+      if (tsp >= 3) {
+        const tbsp = Math.round((tsp / 3) * 2) / 2;
+        const tbspLabel = tbsp % 1 === 0 ? tbsp.toFixed(0) : tbsp.toFixed(1);
+        return `${tbspLabel} ${tbspUnit}`;
+      }
+      const tspLabel = tsp % 1 === 0 ? tsp.toFixed(0) : tsp.toFixed(1);
+      return `${tspLabel} ${tspUnit}`;
+    }
+
+    const whole = Math.floor(cups);
+    const frac = cups - whole;
+    const QUARTER_TOL = 0.015;
+    let displayNum;
+    let label;
+
+    if (frac <= QUARTER_TOL) {
+      displayNum = whole;
+      label = String(whole);
+    } else if (1 - frac <= QUARTER_TOL) {
+      displayNum = whole + 1;
+      label = String(whole + 1);
+    } else if (Math.abs(frac - 0.25) <= QUARTER_TOL) {
+      displayNum = whole + 0.25;
+      label = `${whole}.25`;
+    } else if (Math.abs(frac - 0.5) <= QUARTER_TOL) {
+      displayNum = whole + 0.5;
+      label = `${whole}.5`;
+    } else if (Math.abs(frac - 0.75) <= QUARTER_TOL) {
+      displayNum = whole + 0.75;
+      label = `${whole}.75`;
+    } else {
+      displayNum = Math.round(cups * 10) / 10;
+      label = displayNum % 1 === 0 ? displayNum.toFixed(0) : displayNum.toFixed(1);
+    }
+
+    const unit = displayNum <= 1 + 1e-6 ? cupSingular : cupPlural;
+    return `${label} ${unit}`;
+  }
+
   return {
     CLEAN_FRACTION_TOLERANCE,
     TBSP_ML,
@@ -700,6 +753,7 @@
     convertInputModeValue,
     computeBatterBatch,
     calculateBatterNutrition,
-    computeBatterReadyEstimate
+    computeBatterReadyEstimate,
+    formatBatterCupAmount
   };
 });

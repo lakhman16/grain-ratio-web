@@ -90,7 +90,7 @@
   "setups.cancel": "キャンセル",
   "setups.save": "保存",
   "setups.savedHeading": "保存済み",
-  "setups.empty": "保存した設定はまだありません。よく使う種類・調理器具・カップ・量を保存できます。",
+  "setups.empty": "保存した設定はまだありません。よく使うお米・豆や生地の設定、カップ、量を保存してすぐ呼び出せます。",
   "setups.viewTimer": "タイマーを見る",
   "setups.finishUnlock": "完了してロック解除",
   "setups.finishConfirmText": "完了したセッションを終了してタイマーをリセットしますか？保存した設定は残ります。",
@@ -880,5 +880,10 @@
   "grain.kodo-millet.tip.rice_cooker": "保温で10分蒸らしてからほぐします。",
   "grain.kodo-millet.whistles.instant_pot": "高圧",
   "grain.kodo-millet.tip.instant_pot": "10分の自然減圧で粒立ちよく仕上がります。",
-  "grain.kodo-millet.tip.open_pot": "14分弱火で煮て10分蒸らします。"
+  "grain.kodo-millet.tip.open_pot": "14分弱火で煮て10分蒸らします。",
+  "batter.unitHr": "時間",
+  "batter.classic-idli.ingNote.fenugreek.wet_grinder": "任意（米4カップに約小さじ1）",
+  "batter.classic-idli.ingNote.fenugreek.mixer": "ミキサーでの攪拌時に空気を含みやすくします",
+  "notes.savedShort": "保存済み",
+  "notes.clearedShort": "クリア済み"
 }

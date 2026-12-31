@@ -5236,9 +5236,17 @@ body.a11y-layout .lang-header-btn {
 }
 
 /* Keep cup dial horizontal pills readable in g/people mode without clipping under arrows */
+.cup-dial:has(.cup-dial-pill[data-mode="g"]) {
+  padding-right: calc(var(--dial-pad-x) + 0.5rem);
+}
+
 .cup-dial-pill[data-mode="g"] {
   min-width: 3.45rem;
   padding-inline: 0.58rem;
+}
+
+.cup-dial-pill[data-mode="g"]:last-child {
+  margin-right: 0.25rem;
 }
 
 .cup-dial-pill[data-mode="people"] {
@@ -5669,7 +5677,7 @@ body.a11y-layout .stepper-header {
 
 .batter-option-group {
   display: grid;
-  grid-template-columns: 4.65rem minmax(0, 1fr);
+  grid-template-columns: minmax(4.65rem, auto) minmax(0, 1fr);
   align-items: center;
   gap: 0.45rem;
 }
@@ -5682,7 +5690,8 @@ body.a11y-layout .stepper-header {
   margin-bottom: 0;
   font-size: 0.72rem;
   line-height: 1.15;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .batter-segmented {
@@ -5799,7 +5808,7 @@ body.a11y-layout .stepper-header {
 .batter-ingredient-row[aria-checked="true"] {
   background: var(--surface);
   border-color: var(--active-soft-border);
-  opacity: 0.72;
+  opacity: 0.84;
 }
 
 .batter-ingredient-row[aria-checked="true"] .batter-ingredient-check {

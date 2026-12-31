@@ -114,7 +114,7 @@
         { "id": "chana-dal", "name": "Chana Dal", "ratio": 0.25, "gramsPer240mlCup": 195, "note": "For golden browning & crisp edges" },
         { "id": "fenugreek", "name": "Fenugreek Seeds (Methi)", "ratio": 0.0625, "gramsPer240mlCup": 180 }
       ],
-      "waterRatioPerTotalCup": 0.58,
+      "waterRatioPerTotalCup": 0.9,
       "fermentHours": {
         "warm": 7,
         "mild": 11,
@@ -228,7 +228,7 @@
         { "id": "whole-urad", "name": "Whole Urad Dal", "ratio": 1, "gramsPer240mlCup": 200 },
         { "id": "fenugreek", "name": "Fenugreek Seeds (Methi)", "ratio": 0.0625, "gramsPer240mlCup": 180 }
       ],
-      "waterRatioPerTotalCup": 0.6,
+      "waterRatioPerTotalCup": 0.9,
       "fermentHours": {
         "warm": 9,
         "mild": 13,

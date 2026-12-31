@@ -921,8 +921,16 @@
     if (!ing) return "";
     return tOpt(`batter.ing.${ing.id}`, ing.name);
   }
-  function trBatterIngredientNote(batter, ing) {
+  function trBatterIngredientNote(batter, ing, grinder) {
     if (!batter || !ing || !ing.note) return "";
+    if (batter.supportsGrinderToggle && grinder) {
+      const profileKey = `batter.${batter.id}.ingNote.${ing.id}.${grinder}`;
+      const dict = i18nCache.get(currentLocale);
+      if (dict && typeof dict[profileKey] === "string" && dict[profileKey].trim()) {
+        return dict[profileKey];
+      }
+      return ing.note;
+    }
     return tOpt(`batter.${batter.id}.ingNote.${ing.id}`, ing.note);
   }
   function trBatterTip(idx, fallback) {
@@ -3617,13 +3625,15 @@
   }
 
   function formatShortMinutes(minutes) {
-    if (minutes <= 0) return "0 min";
+    const hrUnit = tOpt("batter.unitHr", "hr");
+    const minUnit = tOpt("tweaks.minUnit", "min");
+    if (minutes <= 0) return `0 ${minUnit}`;
     if (minutes >= 60) {
       const hrs = Math.floor(minutes / 60);
       const mins = minutes % 60;
-      return mins === 0 ? `${hrs} hr` : `${hrs} hr ${mins} min`;
+      return mins === 0 ? `${hrs} ${hrUnit}` : `${hrs} ${hrUnit} ${mins} ${minUnit}`;
     }
-    return `${minutes} min`;
+    return `${minutes} ${minUnit}`;
   }
 
   function formatClock(ms) {
@@ -8138,7 +8148,7 @@
       if (timerGrain.isBatter && idx === 1) {
         timeEl.textContent = mins > 0 ? formatShortMinutes(mins) : "Cue";
       } else if (timerGrain.isBatter && idx === 2 && timerGrain.skipFinalStage) {
-        timeEl.textContent = "Fresh";
+        timeEl.textContent = tOpt("batter.instant", "Instant");
       } else if (idx === 1) {
         const effCook = getEffectiveCookTarget(timerGrain, timerVessel.id);
         const showWhistlesInHeader = effCook.isWhistle && t.cookMode !== "timer";
@@ -8766,16 +8776,28 @@
   }
 
   function formatBatterCupValue(cups) {
-    if (!Number.isFinite(cups)) return "0";
+    const units = {
+      cup: tOpt("setup.cupSingular", "cup"),
+      cups: tOpt("setup.cupPlural", "cups"),
+      tsp: tOpt("batter.unitTsp", "tsp"),
+      tbsp: tOpt("info.cupSize.tbspUnit", "tbsp")
+    };
+    const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+    if (m && typeof m.formatBatterCupAmount === "function") {
+      return m.formatBatterCupAmount(cups, units);
+    }
+    if (!Number.isFinite(cups) || cups <= 0) return "0";
     if (cups < 0.1) {
       const tsp = Math.max(0.5, Math.round(cups * 48 * 2) / 2);
-      const tspUnit = tOpt("batter.unitTsp", "tsp");
-      return `${tsp % 1 === 0 ? tsp.toFixed(0) : tsp.toFixed(1)} ${tspUnit}`;
+      if (tsp >= 3) {
+        const tbsp = Math.round((tsp / 3) * 2) / 2;
+        return `${tbsp % 1 === 0 ? tbsp.toFixed(0) : tbsp.toFixed(1)} ${units.tbsp}`;
+      }
+      return `${tsp % 1 === 0 ? tsp.toFixed(0) : tsp.toFixed(1)} ${units.tsp}`;
     }
     const rounded = Math.round(cups * 10) / 10;
     const label = rounded % 1 === 0 ? rounded.toFixed(0) : rounded.toFixed(1);
-    const cupUnit = rounded === 1 ? tOpt("setup.cupSingular", "cup") : tOpt("setup.cupPlural", "cups");
-    return `${label} ${cupUnit}`;
+    return `${label} ${rounded <= 1 + 1e-6 ? units.cup : units.cups}`;
   }
 
   function formatBatterReadyLine(batch, nowMs = Date.now()) {
@@ -8827,7 +8849,7 @@
       }`
     );
     const stage2Text = batch.fermented
-      ? `${batch.fermentHours} hr`
+      ? formatShortMinutes(batch.fermentHours * 60)
       : batch.finalStageMinutes > 0
         ? formatShortMinutes(batch.finalStageMinutes)
         : tOpt("batter.instant", "Instant");
@@ -8871,6 +8893,9 @@
     if (el.cookNotesGuide) el.cookNotesGuide.hidden = isBatter;
     if (el.batterNotesGuide) el.batterNotesGuide.hidden = !isBatter;
     if (el.tweakControlsBlock) el.tweakControlsBlock.hidden = isBatter;
+    if (el.personalNoteStatus) {
+      el.personalNoteStatus.textContent = tOpt("notes.helperText", NOTE_HELPER_TEXT);
+    }
 
     if (el.personalNoteInput) {
       const noteKey = getActiveNoteKey();
@@ -9050,6 +9075,14 @@
       state.batterCheckedIngredients = {};
     }
 
+    if (el.batterPickerCount && state.battersData && Array.isArray(state.battersData.batters)) {
+      const bCount = state.battersData.batters.length;
+      el.batterPickerCount.textContent =
+        bCount === 1
+          ? tOpt("batter.pickerCountOne", "1 batter")
+          : tOpt("batter.pickerCount", `${bCount} batters`, { count: bCount });
+    }
+
     if (el.batterIngredientsList) {
       el.batterIngredientsList.innerHTML = "";
       for (const ing of batch.ingredients) {
@@ -9075,7 +9108,7 @@
         nameEl.className = "batter-ingredient-name";
         nameEl.textContent = trBatterIngredientName(ing);
         main.appendChild(nameEl);
-        const noteText = trBatterIngredientNote(batter, ing);
+        const noteText = trBatterIngredientNote(batter, ing, batch.grinder);
         if (noteText) {
           const noteEl = document.createElement("span");
           noteEl.className = "batter-ingredient-note";
@@ -9136,7 +9169,7 @@
     if (el.batterStage2Label) el.batterStage2Label.textContent = trBatterStageLabel(batter, 2);
     if (el.batterStage2Value) {
       el.batterStage2Value.textContent = batch.fermented
-        ? `${batch.fermentHours} hr`
+        ? formatShortMinutes(batch.fermentHours * 60)
         : batch.finalStageMinutes > 0
           ? formatShortMinutes(batch.finalStageMinutes)
           : tOpt("batter.instant", "Instant");
@@ -9750,9 +9783,11 @@
       saveState();
       persistNotesToDurableStorage(state.notes);
       window.clearTimeout(noteStatusTimeoutId);
-      el.personalNoteStatus.textContent = hasContent ? "Saved" : "Cleared";
+      el.personalNoteStatus.textContent = hasContent
+        ? tOpt("notes.savedShort", "Saved")
+        : tOpt("notes.clearedShort", "Cleared");
       noteStatusTimeoutId = window.setTimeout(() => {
-        el.personalNoteStatus.textContent = NOTE_HELPER_TEXT;
+        el.personalNoteStatus.textContent = tOpt("notes.helperText", NOTE_HELPER_TEXT);
       }, 1200);
       window.clearTimeout(noteAnnounceTimeoutId);
       noteAnnounceTimeoutId = window.setTimeout(() => {

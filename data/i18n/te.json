@@ -90,7 +90,7 @@
   "setups.cancel": "రద్దు",
   "setups.save": "సేవ్",
   "setups.savedHeading": "సేవ్ చేసిన సెటప్‌లు",
-  "setups.empty": "ఇంకా సెటప్‌లు సేవ్ చేయలేదు. త్వరగా వాడేందుకు ధాన్యం, పాత్ర, కప్పు సైజు & పరిమాణం సేవ్ చేయండి.",
+  "setups.empty": "ఇంకా సెటప్‌లు సేవ్ చేయలేదు. త్వరగా వాడేందుకు ప్రస్తుత ధాన్యం లేదా పిండి, కప్పు సైజు & పరిమాణం సేవ్ చేయండి.",
   "setups.viewTimer": "యాక్టివ్ టైమర్ చూడండి",
   "setups.finishUnlock": "సెషన్ ముగించి అన్‌లాక్ చేయండి",
   "setups.finishConfirmText": "పూర్తయిన ఈ సెషన్‌ను ముగించి టైమర్ రీసెట్ చేయాలా? సేవ్ చేసిన సెటప్‌లు అలాగే ఉంటాయి.",
@@ -880,5 +880,10 @@
   "grain.kodo-millet.tip.rice_cooker": "వార్మ్‌పై 10 నిమి ఉంచండి.",
   "grain.kodo-millet.whistles.instant_pot": "హై ప్రెషర్",
   "grain.kodo-millet.tip.instant_pot": "10 నిమి సహజ రిలీజ్ అరికెలను విడివిడిగా ఉంచుతుంది.",
-  "grain.kodo-millet.tip.open_pot": "14 నిమి ఉడికించి 10 నిమి మూత పెట్టండి."
+  "grain.kodo-millet.tip.open_pot": "14 నిమి ఉడికించి 10 నిమి మూత పెట్టండి.",
+  "batter.unitHr": "గం",
+  "batter.classic-idli.ingNote.fenugreek.wet_grinder": "ఐచ్ఛికం (~1 టీస్పూన్ / 4 కప్పులు)",
+  "batter.classic-idli.ingNote.fenugreek.mixer": "మిక్సర్ జార్‌లో పిండి గుల్లగా రావడానికి సహాయపడుతుంది",
+  "notes.savedShort": "సేవ్ చేయబడింది",
+  "notes.clearedShort": "క్లియర్ చేయబడింది"
 }

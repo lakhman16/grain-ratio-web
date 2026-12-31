@@ -78,7 +78,7 @@
   "setups.cancel": "Cancel",
   "setups.save": "Save",
   "setups.savedHeading": "Saved setups",
-  "setups.empty": "No saved setups yet. Save your current grain, vessel, cup size, and quantity for quick reuse.",
+  "setups.empty": "No saved setups yet. Save your current grain or batter setup, cup size, and quantity for quick reuse.",
   "setups.viewTimer": "View Active Timer",
   "setups.finishUnlock": "Finish Session & Unlock Setups",
   "setups.finishConfirmText": "Finish this completed session and reset the timer? All saved setups stay preserved.",
@@ -880,5 +880,10 @@
   "grain.kodo-millet.tip.rice_cooker": "Let rest 10 min on Warm before fluffing so excess steam absorbs evenly.",
   "grain.kodo-millet.whistles.instant_pot": "High Pressure",
   "grain.kodo-millet.tip.instant_pot": "Full 10 min natural release keeps the varagu grains light and distinct.",
-  "grain.kodo-millet.tip.open_pot": "Simmer 14 min covered on low, then rest 10 min off the heat before fluffing."
+  "grain.kodo-millet.tip.open_pot": "Simmer 14 min covered on low, then rest 10 min off the heat before fluffing.",
+  "batter.unitHr": "hr",
+  "batter.classic-idli.ingNote.fenugreek.wet_grinder": "Optional (~1 tsp per 4 cups rice)",
+  "batter.classic-idli.ingNote.fenugreek.mixer": "Helps aeration in mixer jars",
+  "notes.savedShort": "Saved",
+  "notes.clearedShort": "Cleared"
 }

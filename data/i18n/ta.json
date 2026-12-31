@@ -78,7 +78,7 @@
   "setups.cancel": "ரத்து",
   "setups.save": "சேமி",
   "setups.savedHeading": "சேமித்த அமைப்புகள்",
-  "setups.empty": "இன்னும் சேமித்த அமைப்புகள் இல்லை. விரைவாக மீண்டும் பயன்படுத்த தானியம், பாத்திரம், கப் அளவு மற்றும் அளவை சேமிக்கவும்.",
+  "setups.empty": "இன்னும் சேமித்த அமைப்புகள் இல்லை. விரைவாக மீண்டும் பயன்படுத்த தானியம் அல்லது மாவு அமைப்பு, கப் அளவு மற்றும் அளவை சேமிக்கவும்.",
   "setups.viewTimer": "இயங்கும் டைமரைப் பார்",
   "setups.finishUnlock": "முடித்து அமைப்புகளைத் திற",
   "setups.finishConfirmText": "முடிந்த இந்தச் சமையலை நிறைவு செய்து டைமரை மீட்டமைக்கவா? சேமித்த அமைப்புகள் அனைத்தும் பாதுகாக்கப்படும்.",
@@ -880,5 +880,10 @@
   "grain.kodo-millet.tip.rice_cooker": "வார்மில் 10 நிமி ஓய்வெடுக்க விடவும்.",
   "grain.kodo-millet.whistles.instant_pot": "அதிக அழுத்தம்",
   "grain.kodo-millet.tip.instant_pot": "10 நிமி இயற்கை வெளியீடு வரகு சாதத்தை உதிரியாக வைத்திருக்கும்.",
-  "grain.kodo-millet.tip.open_pot": "14 நிமி வேகவைத்து 10 நிமி மூடி ஓய்வெடுக்க விடவும்."
+  "grain.kodo-millet.tip.open_pot": "14 நிமி வேகவைத்து 10 நிமி மூடி ஓய்வெடுக்க விடவும்.",
+  "batter.unitHr": "மணி",
+  "batter.classic-idli.ingNote.fenugreek.wet_grinder": "விருப்பப்பட்டால் (~1 தே.க. / 4 கப்)",
+  "batter.classic-idli.ingNote.fenugreek.mixer": "மிக்சர் ஜாரில் காற்றோட்டத்திற்கு உதவும்",
+  "notes.savedShort": "சேமிக்கப்பட்டது",
+  "notes.clearedShort": "அழிக்கப்பட்டது"
 }

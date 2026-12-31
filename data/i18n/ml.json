@@ -78,7 +78,7 @@
   "setups.cancel": "റദ്ദാക്കുക",
   "setups.save": "സേവ്",
   "setups.savedHeading": "സേവ് ചെയ്ത സെറ്റപ്പുകൾ",
-  "setups.empty": "സേവ് ചെയ്ത സെറ്റപ്പുകളൊന്നുമില്ല. പെട്ടെന്ന് ഉപയോഗിക്കാൻ ധാന്യം, പാത്രം, കപ്പ് അളവ് എന്നിവ സേവ് ചെയ്യുക.",
+  "setups.empty": "സേവ് ചെയ്ത സെറ്റപ്പുകളൊന്നുമില്ല. പെട്ടെന്ന് ഉപയോഗിക്കാൻ ധാന്യം അല്ലെങ്കിൽ മാവ്, കപ്പ് അളവ് എന്നിവ സേവ് ചെയ്യുക.",
   "setups.viewTimer": "നിലവിലെ ടൈമർ കാണുക",
   "setups.finishUnlock": "പൂർത്തിയാക്കി സെറ്റപ്പുകൾ തുറക്കുക",
   "setups.finishConfirmText": "പൂർത്തിയായ ഈ സെഷൻ അവസാനിപ്പിച്ച് ടൈമർ റീസെറ്റ് ചെയ്യണോ? സേവ് ചെയ്ത സെറ്റപ്പുകളെല്ലാം നിലനിൽക്കും.",
@@ -880,5 +880,10 @@
   "grain.kodo-millet.tip.rice_cooker": "വാമിൽ 10 മിനിറ്റ് വച്ച ശേഷം ഇളക്കുക.",
   "grain.kodo-millet.whistles.instant_pot": "ഹൈ പ്രഷർ",
   "grain.kodo-millet.tip.instant_pot": "10 മിനിറ്റ് റിലീസ് ചോറ് വിട്ടുനിൽക്കാൻ സഹായിക്കും.",
-  "grain.kodo-millet.tip.open_pot": "14 മിനിറ്റ് വേവിച്ച് 10 മിനിറ്റ് മൂടി വയ്ക്കുക."
+  "grain.kodo-millet.tip.open_pot": "14 മിനിറ്റ് വേവിച്ച് 10 മിനിറ്റ് മൂടി വയ്ക്കുക.",
+  "batter.unitHr": "മണി",
+  "batter.classic-idli.ingNote.fenugreek.wet_grinder": "ഓപ്ഷണൽ (~1 ടീസ്പൂൺ / 4 കപ്പ്)",
+  "batter.classic-idli.ingNote.fenugreek.mixer": "മിക്സർ ജാറിൽ മാവ് മൃദുവാകാൻ സഹായിക്കും",
+  "notes.savedShort": "സേവ് ചെയ്തു",
+  "notes.clearedShort": "മായ്ച്ചു"
 }
