@@ -502,16 +502,22 @@
     return clampAndSnap(currentGrams / gramsPerCup, MIN_CUPS, MAX_CUPS, CUP_STEP);
   }
 
+  const MIN_BATTER_GRAMS = 200;
+  const MAX_BATTER_GRAMS = 1000;
+  const BATTER_GRAMS_STEP = 100;
+
   function computeBatterBatch({
     batter,
+    inputMode = "cups",
     totalCups = 2,
+    totalGrams = 500,
     cupMl = 240,
     grinder = "wet_grinder",
     roomTemp = "mild"
   } = {}) {
     if (!batter || typeof batter !== "object") return null;
     const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
-    const safeCups = clampAndSnap(totalCups, MIN_CUPS, MAX_CUPS, CUP_STEP);
+    const mode = inputMode === "g" ? "g" : "cups";
 
     const hasProfiles = Boolean(batter.supportsGrinderToggle && batter.profiles);
     const activeGrinder = hasProfiles
@@ -525,6 +531,22 @@
       .filter((ing) => ing.ratio >= 0.1)
       .reduce((acc, ing) => acc + ing.ratio, 0);
     const basis = majorRatioSum > 0 ? majorRatioSum : 1;
+
+    let safeCups;
+    let activeInputValue;
+    if (mode === "g") {
+      const snappedGrams = clampAndSnap(totalGrams, MIN_BATTER_GRAMS, MAX_BATTER_GRAMS, BATTER_GRAMS_STEP);
+      const totalGramsAtBasis240 = rawIngredients.reduce(
+        (acc, ing) => acc + ing.ratio * (Number(ing.gramsPer240mlCup) || 190),
+        0
+      );
+      const unitScale = totalGramsAtBasis240 > 0 ? snappedGrams / totalGramsAtBasis240 : 1;
+      safeCups = unitScale * basis * (240 / safeCupMl);
+      activeInputValue = snappedGrams;
+    } else {
+      safeCups = clampAndSnap(totalCups, MIN_CUPS, MAX_CUPS, CUP_STEP);
+      activeInputValue = safeCups;
+    }
 
     const ingredients = rawIngredients.map((ing) => {
       const cups = (ing.ratio / basis) * safeCups;
@@ -557,7 +579,10 @@
 
     return {
       batterId: batter.id,
+      inputMode: mode,
+      activeInputValue,
       totalCups: safeCups,
+      totalGrams: mode === "g" ? activeInputValue : totalDryGrams,
       cupMl: safeCupMl,
       grinder: activeGrinder,
       roomTemp: activeRoomTemp,
@@ -585,6 +610,9 @@
     MIN_GRAMS,
     MAX_GRAMS,
     GRAMS_STEP,
+    MIN_BATTER_GRAMS,
+    MAX_BATTER_GRAMS,
+    BATTER_GRAMS_STEP,
     MIN_PEOPLE,
     MAX_PEOPLE,
     PEOPLE_STEP,

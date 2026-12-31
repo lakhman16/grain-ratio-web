@@ -96,21 +96,29 @@
             </button>
           </div>
         </div>
-        <div class="batter-picker-strip" id="batterPickerStrip" role="group" aria-label="Batter profiles"></div>
         <div class="batter-options-row">
           <div id="batterGrinderWrap" class="batter-option-group" hidden>
             <span class="field-label field-label-friendly" id="batterGrinderLabel">Grinder</span>
-            <div id="batterGrinderToggle" class="segmented-control batter-segmented" role="group" aria-labelledby="batterGrinderLabel">
-              <button type="button" class="seg-btn" data-grinder="wet_grinder" aria-pressed="true">Wet Grinder</button>
-              <button type="button" class="seg-btn" data-grinder="mixer" aria-pressed="false">Mixer</button>
+            <div id="batterGrinderToggle" class="segmented-control batter-segmented batter-segmented-2" role="group" aria-labelledby="batterGrinderLabel">
+              <button type="button" class="segment-btn" data-grinder="wet_grinder" aria-pressed="true">Wet Grinder</button>
+              <button type="button" class="segment-btn" data-grinder="mixer" aria-pressed="false">Mixer</button>
             </div>
           </div>
           <div id="batterTempWrap" class="batter-option-group" hidden>
             <span class="field-label field-label-friendly" id="batterTempLabel">Room Temp</span>
             <div id="batterTempToggle" class="segmented-control batter-segmented" role="group" aria-labelledby="batterTempLabel">
-              <button type="button" class="seg-btn" data-room-temp="warm" aria-pressed="false">Warm ~30°C</button>
-              <button type="button" class="seg-btn" data-room-temp="mild" aria-pressed="true">Mild ~25°C</button>
-              <button type="button" class="seg-btn" data-room-temp="cool" aria-pressed="false">Cool ~20°C</button>
+              <button type="button" class="segment-btn" data-room-temp="warm" aria-pressed="false">
+                <span class="seg-primary">Warm</span>
+                <span class="seg-sub">~30°C</span>
+              </button>
+              <button type="button" class="segment-btn" data-room-temp="mild" aria-pressed="true">
+                <span class="seg-primary">Mild</span>
+                <span class="seg-sub">~25°C</span>
+              </button>
+              <button type="button" class="segment-btn" data-room-temp="cool" aria-pressed="false">
+                <span class="seg-primary">Cool</span>
+                <span class="seg-sub">~20°C</span>
+              </button>
             </div>
           </div>
         </div>
@@ -314,13 +322,6 @@
               <span id="batterStage2Label" class="timing-stage-label">Ferment</span>
               <strong id="batterStage2Value" class="timing-stage-value">—</strong>
             </div>
-          </div>
-
-          <p id="batterGrindCue" class="batter-grind-cue"></p>
-
-          <div id="batterTipsCard" class="batter-tips-card" role="note" hidden>
-            <strong class="batter-tips-title">Fermentation tips</strong>
-            <ul id="batterTipsList" class="batter-tips-list"></ul>
           </div>
         </div>
       </section>

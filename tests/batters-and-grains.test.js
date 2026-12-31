@@ -101,7 +101,12 @@ function createMockElement(tagName = "div", id = "") {
       const out = [];
       const match = (node) => {
         if (!node || !node.dataset) return false;
-        if (sel.startsWith(".")) return node.classList && node.classList.contains(sel.slice(1));
+        if (sel.startsWith(".")) {
+          const targetClass = sel.slice(1);
+          if (node.classList && node.classList.contains(targetClass)) return true;
+          if (typeof node.className === "string" && node.className.split(/\s+/).includes(targetClass)) return true;
+          return false;
+        }
         const attrMatch = sel.match(/^\[([a-z0-9-]+)\]$/i);
         if (attrMatch) {
           const camel = attrMatch[1].replace(/^data-/, "").replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
@@ -185,6 +190,12 @@ async function mountAppWithBatters() {
     btn.dataset.roomTemp = rt;
     tempToggle.appendChild(btn);
   }
+  const inputModeToggle = getEl("inputModeToggle");
+  for (const m of ["cups", "g", "people"]) {
+    const btn = createMockElement("button", "");
+    btn.dataset.inputMode = m;
+    inputModeToggle.appendChild(btn);
+  }
 
   const storage = new Map();
   const doc = {
@@ -251,8 +262,8 @@ async function mountAppWithBatters() {
   return { getEl, storage };
 }
 
-test("data/grains.json has 25 strictly unique varieties (unique id & name) passing schema, density, and 4-vessel checks", () => {
-  assert.equal(grainsData.grains.length, 25);
+test("data/grains.json has 26 strictly unique varieties (unique id & name) passing schema, density, and 4-vessel checks", () => {
+  assert.equal(grainsData.grains.length, 26);
 
   const vesselIds = ["pressure_cooker", "rice_cooker", "instant_pot", "open_pot"];
   const seenIds = new Set();
@@ -295,13 +306,27 @@ test("data/grains.json has 25 strictly unique varieties (unique id & name) passi
   assert.equal(moongEntries.length, 1);
   assert.equal(moongEntries[0].id, "whole-green-moong");
 
+  // Kodo Millet (Varagu) is present with requested profile
+  const kodo = grainsData.grains.find((g) => g.id === "kodo-millet");
+  assert.ok(kodo, "Missing kodo-millet variety");
+  assert.equal(kodo.name, "Kodo Millet (Varagu)");
+  assert.equal(kodo.region, "India");
+  assert.equal(kodo.category, "millet");
+  assert.equal(kodo.soakMinutes, 20);
+  assert.equal(kodo.vessels.pressure_cooker.waterRatio, 1.75);
+  assert.equal(kodo.vessels.instant_pot.waterRatio, 1.75);
+  assert.equal(kodo.vessels.instant_pot.cookMinutes, 6);
+  assert.equal(kodo.vessels.rice_cooker.waterRatio, 2);
+  assert.equal(kodo.vessels.open_pot.waterRatio, 2);
+  assert.equal(kodo.vessels.open_pot.cookMinutes, 14);
+
   // Verify safety/caution notes on specific varieties
   assert.match(grainsData.grains.find((g) => g.id === "kerala-red-matta-rice").safetyNote, /50%/);
   assert.match(grainsData.grains.find((g) => g.id === "quinoa").safetyNote, /saponins/i);
   assert.match(grainsData.grains.find((g) => g.id === "kala-chana").safetyNote, /overnight soak/i);
 });
 
-test("data/batters.json has 5 profiles scaling accurately across cups, standards, grinder toggles, and room temps", () => {
+test("data/batters.json has 5 profiles scaling accurately across cups, grams, standards, grinder toggles, and room temps", () => {
   assert.equal(battersData.batters.length, 5);
   assert.ok(Array.isArray(battersData.meta.fermentationTips) && battersData.meta.fermentationTips.length >= 3);
 
@@ -333,6 +358,22 @@ test("data/batters.json has 5 profiles scaling accurately across cups, standards
         }
       }
     }
+
+    // Grams mode scaling (200 g to 1000 g in 100 g steps)
+    for (const totalGrams of [200, 500, 1000]) {
+      const gBatch = measurements.computeBatterBatch({
+        batter,
+        inputMode: "g",
+        totalGrams,
+        cupMl: 240,
+        grinder: batter.defaultGrinder || "wet_grinder",
+        roomTemp: "mild"
+      });
+      assert.equal(gBatch.inputMode, "g");
+      assert.equal(gBatch.totalGrams, totalGrams);
+      assert.ok(Math.abs(gBatch.totalDryGrams - totalGrams) <= 3, `${batter.id} totalDryGrams drift at ${totalGrams}g`);
+      assert.ok(gBatch.waterMl > 0 && gBatch.waterMl % 5 === 0);
+    }
   }
 
   // Classic Idli Wet Grinder (4:1) vs Mixer (3:1)
@@ -347,13 +388,21 @@ test("data/batters.json has 5 profiles scaling accurately across cups, standards
   assert.equal(mx.fermentHours, 18);
 });
 
-test("app.js loads batters.json, renders full Batter UI, separate Prepare & Notes drawer, Choose Batter picker, and Batter 3-stage timer", async () => {
+test("app.js loads batters.json, supports Cups | Grams toggle, starts Grind timer (no auto-skip), shows FERMENT/REST ring labels, and Batter ready / Finish completion copy", async () => {
   assert.match(appSource, /fetch\("\.\/data\/batters\.json"/);
 
   const app = await mountAppWithBatters();
 
   // Switch to Batter mode
   app.getEl("appModeBatterBtn").click();
+
+  // Cups | Grams toggle is visible (People hidden)
+  const toggleBtns = app.getEl("inputModeToggle").children;
+  const gModeBtn = toggleBtns.find((c) => c.dataset.inputMode === "g");
+  const peopleModeBtn = toggleBtns.find((c) => c.dataset.inputMode === "people");
+  assert.equal(app.getEl("inputModeToggle").hidden, false);
+  assert.equal(peopleModeBtn.hidden, true);
+  assert.equal(gModeBtn.textContent, "Grams");
 
   // Scaled ingredients, grinding water, and Soak/Grind/Ferment are all populated
   assert.ok(app.getEl("batterIngredientsList").children.length >= 3, "Scaled ingredients should be rendered");
@@ -363,6 +412,19 @@ test("app.js loads batters.json, renders full Batter UI, separate Prepare & Note
   assert.notEqual(app.getEl("batterStage2Value").textContent, "—");
   assert.equal(app.getEl("batterStage2Value").textContent, "12 hr");
   assert.equal(app.getEl("openCookingModeLabel").textContent, "Start Batter Timer");
+
+  // Switch to Grams mode -> dial steps 200..1000 in 100g increments
+  app.getEl("inputModeToggle").click(gModeBtn);
+  assert.equal(app.getEl("cupsLabel").textContent, "Total dry weight (g)");
+  assert.equal(app.getEl("cupDial").children[0].dataset.cups, "200");
+  assert.equal(app.getEl("cupDial").children[1].dataset.cups, "300");
+  assert.equal(app.getEl("cupDial").children[app.getEl("cupDial").children.length - 1].dataset.cups, "1000");
+  const firstIngPrimary = app.getEl("batterIngredientsList").children[0].querySelector(".batter-ingredient-primary");
+  assert.match(firstIngPrimary.textContent, /g$/);
+  // Switch back to Cups
+  const cupsModeBtn = toggleBtns.find((c) => c.dataset.inputMode === "cups");
+  app.getEl("inputModeToggle").click(cupsModeBtn);
+  assert.equal(app.getEl("cupsLabel").textContent, "How many cups?");
 
   // Room temp toggle updates Ferment duration dynamically
   const warmBtn = app.getEl("batterTempToggle").children.find((c) => c.dataset.roomTemp === "warm");
@@ -403,20 +465,57 @@ test("app.js loads batters.json, renders full Batter UI, separate Prepare & Note
   assert.equal(app.getEl("cmMethodMeta").textContent, "Batter");
   assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Soak");
 
-  // Skip Stage 1 (Soak) -> Stage 2 (Grind) shows Done Grinding / Next Stage and NOT Rajma boil hint
+  // Skip Stage 1 (Soak) -> Stage 2 (Grind) shows Start Grind (NOT auto-skip)
   app.getEl("cmSkipBtn").click();
   if (app.getEl("cmConfirmProceedBtn") && !app.getEl("cmConfirmBar").hidden) {
     app.getEl("cmConfirmProceedBtn").click();
   }
-  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Done Grinding / Next Stage");
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Grind");
   assert.doesNotMatch(app.getEl("cmStageHintText").textContent, /100°C/);
   assert.match(app.getEl("cmStageHintText").textContent, /Grinding water/i);
 
-  // Tap Done Grinding / Next Stage -> advances to Stage 3 (Ferment)
+  // Tapping Start Grind starts the countdown timer (switches primary button to Pause, stays on Stage 2)
   app.getEl("cmPrimaryBtn").click();
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Pause");
+  assert.equal(app.getEl("cmActiveStageLabel").textContent, "Grind");
+
+  // Tapping Pause pauses Grind cleanly
+  app.getEl("cmPrimaryBtn").click();
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Resume Grind");
+
+  // Skip Stage 2 (Grind) -> Stage 3 (Ferment) displays Ferment inside the ring (NOT Steam & Rest)
+  app.getEl("cmSkipBtn").click();
+  if (app.getEl("cmConfirmProceedBtn") && !app.getEl("cmConfirmBar").hidden) {
+    app.getEl("cmConfirmProceedBtn").click();
+  }
+  assert.equal(app.getEl("cmActiveStageLabel").textContent, "Ferment");
   assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Ferment");
 
-  // Reset & switch to Pesarattu -> Done Grinding / Finish skips Stage 3 cleanly
+  // Skip Stage 3 (Ferment) -> Completion screen shows Batter ready & Finish
+  app.getEl("cmSkipBtn").click();
+  if (app.getEl("cmConfirmProceedBtn") && !app.getEl("cmConfirmBar").hidden) {
+    app.getEl("cmConfirmProceedBtn").click();
+  }
+  assert.equal(app.getEl("cmStageHintText").textContent, "Batter ready — Classic Idli Batter");
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Finish");
+
+  // Reset & switch to Adai -> Stage 3 ring label shows Rest
+  app.getEl("cmResetBtn").click();
+  if (app.getEl("cmConfirmProceedBtn") && !app.getEl("cmConfirmBar").hidden) {
+    app.getEl("cmConfirmProceedBtn").click();
+  }
+  await new Promise((r) => setImmediate(r));
+  app.getEl("closeCookingModeBtn").click();
+  app.getEl("openBatterPickerBtn").click();
+  const adaiBtn = app.getEl("batterPickerList").children.find((c) => c.dataset.batterPickerId === "adai");
+  app.getEl("batterPickerList").click(adaiBtn);
+  app.getEl("openCookingModeBtn").click();
+  app.getEl("cmSkipBtn").click(); // skip Soak
+  app.getEl("cmSkipBtn").click(); // skip Grind
+  assert.equal(app.getEl("cmActiveStageLabel").textContent, "Rest");
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Rest");
+
+  // Reset & switch to Pesarattu -> Start Grind starts timer, Skip Stage finishes directly
   app.getEl("cmResetBtn").click();
   if (app.getEl("cmConfirmProceedBtn") && !app.getEl("cmConfirmBar").hidden) {
     app.getEl("cmConfirmProceedBtn").click();
@@ -431,19 +530,27 @@ test("app.js loads batters.json, renders full Batter UI, separate Prepare & Note
   if (app.getEl("cmConfirmProceedBtn") && !app.getEl("cmConfirmBar").hidden) {
     app.getEl("cmConfirmProceedBtn").click();
   }
-  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Done Grinding / Finish");
-  app.getEl("cmPrimaryBtn").click();
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Grind");
+  app.getEl("cmSkipBtn").click();
+  assert.equal(app.getEl("cmStageHintText").textContent, "Batter ready — Pesarattu (Moong Dosa)");
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Finish");
   assert.equal(app.getEl("cmResetBtn").textContent, "Start Over");
 });
 
-test("Offline SW precache, compact filter bar CSS, and Cook/Batter toggle wiring are in place", () => {
+test("Offline SW precache, cleaned Batter 1-page UI, segmented controls, and compact 2-row filter bar CSS are in place", () => {
   assert.match(swSource, /"\.\/data\/batters\.json"/);
   assert.match(indexHtml, /id="appModeToggle"/);
   assert.match(indexHtml, /id="openBatterPickerBtn"/);
   assert.match(indexHtml, /id="batterPickerModal"/);
   assert.match(indexHtml, /id="notesDockTitle"/);
   assert.match(indexHtml, /id="batterNotesGuide"/);
+  assert.doesNotMatch(indexHtml, /id="batterPickerStrip"/);
+  assert.doesNotMatch(indexHtml, /id="batterGrindCue"/);
+  assert.doesNotMatch(indexHtml, /id="batterTipsCard"/);
+  assert.doesNotMatch(indexHtml, /class="seg-btn"/);
   assert.match(indexHtml, /picker-filter-bar-compact/);
   assert.match(stylesSource, /\.picker-filter-row\s*\{[^}]*flex-wrap:\s*nowrap/s);
   assert.match(stylesSource, /\.picker-filter-row\s*\{[^}]*overflow-x:\s*auto/s);
+  assert.match(stylesSource, /\.picker-filter-row-types\s*\{[^}]*flex-wrap:\s*wrap/s);
+  assert.doesNotMatch(stylesSource, /--surface-muted/);
 });

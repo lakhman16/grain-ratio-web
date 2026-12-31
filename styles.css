@@ -4992,10 +4992,11 @@ body.a11y-layout .lang-header-btn {
 }
 
 .mode-toggle-btn[aria-pressed="true"] {
-  background: var(--surface);
-  color: var(--accent-ink, var(--text));
-  border-color: var(--border-strong);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  background: var(--active-soft-bg);
+  color: var(--active-soft-text);
+  border-color: var(--active-soft-border);
+  box-shadow: none;
+  font-weight: 700;
 }
 
 :root[data-theme="dark"] .mode-toggle-btn[aria-pressed="true"] {
@@ -5605,71 +5606,49 @@ body.a11y-layout .stepper-header {
 .app-mode-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--surface-muted);
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-inset);
   border: 1px solid var(--border);
-  margin-bottom: 10px;
+  margin-bottom: 0;
 }
 
 .app-mode-btn {
   appearance: none;
-  border: 0;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   font-weight: 600;
-  padding: 7px 14px;
-  border-radius: 999px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.app-mode-btn:hover:not([aria-pressed="true"]) {
+  color: var(--text);
+  background: var(--surface-hover);
 }
 
 .app-mode-btn[aria-pressed="true"] {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  background: var(--active-soft-bg);
+  border-color: var(--active-soft-border);
+  color: var(--active-soft-text);
+  font-weight: 700;
+}
+
+.app-mode-btn[aria-pressed="true"]:hover {
+  background: var(--active-soft-bg-hover);
+  color: var(--active-soft-text);
 }
 
 .batter-selector-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.batter-picker-strip {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-
-.batter-picker-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.batter-pill-btn {
-  appearance: none;
-  flex: 0 0 auto;
-  border: 1px solid var(--border);
-  background: var(--surface-muted);
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 6px 11px;
-  border-radius: 999px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.batter-pill-btn[aria-pressed="true"] {
-  background: var(--active-soft-bg, var(--accent));
-  border-color: var(--active-soft-border, var(--accent));
-  color: var(--active-soft-text, #fff);
+  gap: 0.48rem;
 }
 
 .batter-header-info {
@@ -5681,30 +5660,70 @@ body.a11y-layout .stepper-header {
 .batter-options-row {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.36rem;
+}
+
+.batter-options-row:empty {
+  display: none;
 }
 
 .batter-option-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 4.65rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.batter-option-group[hidden] {
+  display: none;
+}
+
+.batter-option-group .field-label {
+  margin-bottom: 0;
+  font-size: 0.72rem;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 
 .batter-segmented {
   width: 100%;
 }
 
+.batter-segmented-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.batter-segmented .segment-btn {
+  min-height: 1.95rem;
+  padding: 0.2rem 0.3rem;
+  font-size: 0.74rem;
+  line-height: 1.1;
+  cursor: pointer;
+}
+
+.batter-segmented .seg-primary {
+  font-size: 0.73rem;
+}
+
+.batter-segmented .seg-sub {
+  font-size: 0.6rem;
+}
+
 .batter-results-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 12px;
+  gap: 0.46rem;
+  margin-top: 0.1rem;
 }
 
 .batter-ingredients-wrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0.28rem;
+}
+
+.batter-ingredients-wrap .field-label {
+  margin-bottom: 0;
 }
 
 .batter-ingredients-list {
@@ -5713,17 +5732,17 @@ body.a11y-layout .stepper-header {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .batter-ingredient-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 5px 9px;
   border-radius: 10px;
-  background: var(--surface-muted);
+  background: var(--surface-inset);
   border: 1px solid var(--border);
 }
 
@@ -5735,32 +5754,37 @@ body.a11y-layout .stepper-header {
 }
 
 .batter-ingredient-name {
-  font-size: 0.9rem;
+  font-size: 0.83rem;
   font-weight: 600;
+  line-height: 1.22;
   color: var(--text);
 }
 
 .batter-ingredient-note {
-  font-size: 0.74rem;
+  font-size: 0.68rem;
+  line-height: 1.2;
   color: var(--text-muted);
 }
 
 .batter-ingredient-amounts {
   text-align: right;
   white-space: nowrap;
+  flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 
 .batter-ingredient-primary {
   display: block;
-  font-size: 0.9rem;
+  font-size: 0.83rem;
   font-weight: 700;
+  line-height: 1.2;
   color: var(--text);
 }
 
 .batter-ingredient-secondary {
   display: block;
-  font-size: 0.76rem;
+  font-size: 0.69rem;
+  line-height: 1.2;
   color: var(--text-muted);
 }
 
@@ -5769,47 +5793,24 @@ body.a11y-layout .stepper-header {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 7px 10px;
   border-radius: 10px;
-  background: var(--active-soft-bg, rgba(16, 120, 74, 0.08));
-  border: 1px solid var(--active-soft-border, rgba(16, 120, 74, 0.25));
+  background: var(--active-soft-bg);
+  border: 1px solid var(--active-soft-border);
 }
 
 .batter-water-label {
-  font-size: 0.86rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text);
 }
 
 .batter-water-value {
-  font-size: 0.92rem;
+  font-size: 0.85rem;
   font-weight: 700;
-  color: var(--active-soft-text, var(--accent));
+  color: var(--active-soft-text);
   font-variant-numeric: tabular-nums;
-}
-
-.batter-grind-cue {
-  margin: 0;
-  font-size: 0.82rem;
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-.batter-tips-card {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-}
-
-.batter-tips-title {
-  display: block;
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-  margin-bottom: 6px;
+  white-space: nowrap;
 }
 
 .batter-tips-list {
@@ -5824,14 +5825,11 @@ body.a11y-layout .stepper-header {
 }
 
 :root[data-theme="matrix"] .app-mode-toggle,
-:root[data-theme="matrix"] .batter-pill-btn,
-:root[data-theme="matrix"] .batter-ingredient-row,
-:root[data-theme="matrix"] .batter-tips-card {
+:root[data-theme="matrix"] .batter-ingredient-row {
   border-style: dotted;
 }
 
-:root[data-theme="matrix"] .app-mode-btn[aria-pressed="true"],
-:root[data-theme="matrix"] .batter-pill-btn[aria-pressed="true"] {
+:root[data-theme="matrix"] .app-mode-btn[aria-pressed="true"] {
   background: #d71921;
   border-color: #d71921;
   color: #ffffff;
@@ -5854,7 +5852,7 @@ body.a11y-layout .stepper-header {
   gap: 6px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--surface-muted);
+  background: var(--surface-inset);
   border: 1px solid var(--border);
 }
 
@@ -5940,6 +5938,16 @@ body.a11y-layout .stepper-header {
   display: none;
 }
 
+.picker-filter-row-types {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  gap: 5px;
+}
+
+.picker-filter-row-types .chip-scroll-nowrap {
+  display: contents;
+}
+
 .chip-scroll-nowrap {
   display: flex;
   flex-wrap: nowrap;
@@ -5949,22 +5957,25 @@ body.a11y-layout .stepper-header {
 }
 
 .chip-scroll-slim .chip-btn {
-  min-height: 32px;
+  min-height: 30px;
   padding: 4px 10px;
-  font-size: 0.73rem;
+  font-size: 0.72rem;
 }
 
 .picker-filter-row-types .chip-btn,
 .picker-filter-row-types .fav-filter-pill {
-  min-height: 34px;
-  padding: 5px 11px;
-  font-size: 0.75rem;
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 0.71rem;
+  gap: 3px;
 }
 
 .chip-count {
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 600;
-  opacity: 0.65;
+  opacity: 0.68;
   margin-left: 2px;
   font-variant-numeric: tabular-nums;
 }

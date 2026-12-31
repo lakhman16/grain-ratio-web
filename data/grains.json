@@ -1431,6 +1431,57 @@
           "tip": "Simmer gently for 45 min until creamy inside; add hot water if needed."
         }
       }
+    },
+    {
+      "id": "kodo-millet",
+      "name": "Kodo Millet (Varagu)",
+      "subtitle": "Nutty, fiber-rich South Indian small millet",
+      "region": "India",
+      "countries": [
+        "India"
+      ],
+      "category": "millet",
+      "image": "./assets/grains/sona-masoori-ponni.svg",
+      "gramsPer240mlCup": 185,
+      "nutrition": {
+        "kcalPer100g": 309,
+        "proteinPer100g": 8.3,
+        "servingGramsDry": 50,
+        "cookedYieldMultiplier": 2.9
+      },
+      "soakMinutes": 20,
+      "soakNote": "Rinse 2–3× and soak 20 min so the grains cook evenly and stay fluffy.",
+      "textureNote": "Fluffy, nutty, separate rice-like grains",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.75,
+          "whistles": "2 whistles",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10,
+          "tip": "Rest 10 min covered after natural release and fluff gently with a fork."
+        },
+        "rice_cooker": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 18,
+          "naturalReleaseMinutes": 10,
+          "tip": "Let rest 10 min on Warm before fluffing so excess steam absorbs evenly."
+        },
+        "instant_pot": {
+          "waterRatio": 1.75,
+          "whistles": "High Pressure",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10,
+          "tip": "Full 10 min natural release keeps the varagu grains light and distinct."
+        },
+        "open_pot": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 14,
+          "naturalReleaseMinutes": 10,
+          "tip": "Simmer 14 min covered on low, then rest 10 min off the heat before fluffing."
+        }
+      }
     }
   ]
 }

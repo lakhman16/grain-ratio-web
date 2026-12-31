@@ -19,6 +19,9 @@
   const MIN_GRAMS = 25;
   const MAX_GRAMS = 1000;
   const GRAMS_STEP = 25;
+  const MIN_BATTER_GRAMS = 200;
+  const MAX_BATTER_GRAMS = 1000;
+  const BATTER_GRAMS_STEP = 100;
   const MIN_PEOPLE = 1;
   const MAX_PEOPLE = 12;
   const PEOPLE_STEP = 1;
@@ -37,6 +40,13 @@
   const GRAMS_DIAL_VALUES = (() => {
     const values = [];
     for (let v = MIN_GRAMS; v <= MAX_GRAMS; v += GRAMS_STEP) {
+      values.push(v);
+    }
+    return values;
+  })();
+  const BATTER_GRAMS_DIAL_VALUES = (() => {
+    const values = [];
+    for (let v = MIN_BATTER_GRAMS; v <= MAX_BATTER_GRAMS; v += BATTER_GRAMS_STEP) {
       values.push(v);
     }
     return values;
@@ -87,6 +97,8 @@
     battersData: null,
     appMode: "cook", // "cook" | "batter"
     batterId: "classic-idli",
+    batterInputMode: "cups", // "cups" | "g"
+    batterGrams: 500,
     batterGrinder: "wet_grinder", // "wet_grinder" | "mixer"
     batterRoomTemp: "mild", // "warm" | "mild" | "cool"
     region: "all",
@@ -218,7 +230,6 @@
       "closeBatterPickerBtn",
       "batterPickerCount",
       "batterPickerList",
-      "batterPickerStrip",
       "selectedBatterName",
       "selectedBatterSubtitle",
       "batterGrinderWrap",
@@ -234,9 +245,6 @@
       "batterStage1Value",
       "batterStage2Label",
       "batterStage2Value",
-      "batterGrindCue",
-      "batterTipsCard",
-      "batterTipsList",
       "notesDockTitle",
       "notesSheetTitle",
       "cookNotesGuide",
@@ -869,7 +877,7 @@
   function trCategoryLabel(cat) {
     if (!cat) return "";
     return typeof cat === "string"
-      ? tOpt(`category.${cat}`, cat)
+      ? tOpt(`category.${cat}`, getCategoryLabel(cat))
       : tOpt(`category.${cat.id}`, cat.label);
   }
 
@@ -1123,6 +1131,58 @@
   function getStageCompletionCopy(grain, vessel, stageIndex) {
     const vesselId = vessel && vessel.id ? vessel.id : "pressure_cooker";
     const grainName = grain ? trGrainName(grain) : "Timer";
+    if (grain && grain.isBatter) {
+      const doneQuote = getFormattedQuoteLine();
+      const dismissLbl = tOpt("cm.dismissAlarm", "Dismiss Alarm");
+      if (stageIndex === 0) {
+        const headline = "Soak complete — ready to grind";
+        const startNext = "Start Grind";
+        return {
+          headline,
+          alarmTitle: `${grainName} · ${headline}`,
+          alarmBody: "Drain and transfer to your grinder, then tap Start Grind.",
+          bannerSubtitleMuted: "Sound muted — drain and get ready to grind.",
+          bannerSubtitleRinging: "Alarm ringing — drain and tap Start Grind.",
+          hintText: `${headline}. Tap ${startNext}.`,
+          primaryActionLabel: startNext,
+          alarmPrimaryLabel: startNext
+        };
+      }
+      if (stageIndex === 1 && !grain.skipFinalStage) {
+        const finalLabel = grain.fermented ? "Ferment" : "Rest";
+        const headline = grain.fermented
+          ? "Grind complete — ready to ferment"
+          : "Grind complete — ready to rest";
+        const startNext = `Start ${finalLabel}`;
+        return {
+          headline,
+          alarmTitle: `${grainName} · ${headline}`,
+          alarmBody: grain.fermented
+            ? "Cover batter with ample headroom, then tap Start Ferment."
+            : "Cover batter and tap Start Rest.",
+          bannerSubtitleMuted: grain.fermented
+            ? "Sound muted — cover batter and start fermenting."
+            : "Sound muted — cover batter and start resting.",
+          bannerSubtitleRinging: grain.fermented
+            ? "Alarm ringing — tap Start Ferment."
+            : "Alarm ringing — tap Start Rest.",
+          hintText: `${headline}. Tap ${startNext}.`,
+          primaryActionLabel: startNext,
+          alarmPrimaryLabel: startNext
+        };
+      }
+      const readyHeadline = `Batter ready — ${grainName}`;
+      return {
+        headline: readyHeadline,
+        alarmTitle: readyHeadline,
+        alarmBody: doneQuote ? `${readyHeadline}\n${doneQuote}` : `${readyHeadline}. Refrigerate once risen.`,
+        bannerSubtitleMuted: `All stages complete (sound muted). ${readyHeadline}.`,
+        bannerSubtitleRinging: `Alarm ringing — ${readyHeadline}.`,
+        hintText: readyHeadline,
+        primaryActionLabel: dismissLbl,
+        alarmPrimaryLabel: dismissLbl
+      };
+    }
     const nextLabel = stageIndex < 2 && vessel ? trVesselStage(vessel, stageIndex + 1) : null;
     const releaseDoneMsg = tOpt("cm.pressureReleaseDone", PRESSURE_RELEASE_DONE_MSG);
     if (stageIndex === 0) {
@@ -3004,7 +3064,9 @@
     if (!m || typeof m.computeBatterBatch !== "function") return null;
     return m.computeBatterBatch({
       batter: target,
+      inputMode: state.batterInputMode,
       totalCups: state.cups,
+      totalGrams: state.batterGrams,
       cupMl: cupStandard ? cupStandard.ml : 240,
       grinder: state.batterGrinder,
       roomTemp: state.batterRoomTemp
@@ -4415,18 +4477,6 @@
       return;
     }
 
-    // Batter Mode Stage 2 (Grind) is a manual/cue stage: tapping "Done Grinding / Next Stage" advances immediately.
-    if (grain.isBatter && t.stageIndex === 1 && !t.running) {
-      t.completedStages[1] = true;
-      if (grain.skipFinalStage || (durations[2] || 0) <= 0) {
-        t.completedStages[2] = true;
-        handleStageComplete(false);
-        return;
-      }
-      jumpToStage(2);
-      return;
-    }
-
     if (isWhistleCounterActive(t, grain, vesselId)) {
       handleWhistleIncrement();
       return;
@@ -4546,8 +4596,13 @@
   function executeSkipStage() {
     clearSkipConfirmation({ restoreFocus: false });
     const t = state.timer;
+    const timerGrain = getGrainById(t.grainId || state.grainId);
     const target = t.awaitingNext ? Math.min(2, t.stageIndex + 1) : t.stageIndex + 1;
-    if (target <= 2) {
+    if (timerGrain && timerGrain.isBatter && timerGrain.skipFinalStage && t.stageIndex === 1) {
+      t.completedStages[1] = true;
+      t.completedStages[2] = true;
+      handleStageComplete(false);
+    } else if (target <= 2) {
       jumpToStage(target);
     } else {
       handleStageComplete(false);
@@ -6034,12 +6089,16 @@
         if (timerMismatch) parts.push(trGrainName(timerGrainForCta));
         let statusState = "paused";
         if (t.allDone) {
-          parts.push(
-            tOpt(
-              "setup.sessionDone",
-              `${tOpt("cm.complete", "Done")} · ${tOpt("cm.readyToServe", "Ready to serve")}`
-            )
-          );
+          if (timerGrainForCta.isBatter) {
+            parts.push(`Done · Batter ready — ${trGrainName(timerGrainForCta)}`);
+          } else {
+            parts.push(
+              tOpt(
+                "setup.sessionDone",
+                `${tOpt("cm.complete", "Done")} · ${tOpt("cm.readyToServe", "Ready to serve")}`
+              )
+            );
+          }
           statusState = "ready";
         } else {
           const stageLabel =
@@ -6797,9 +6856,44 @@
   let dialListenersBound = false;
 
   function getActiveModeConfig() {
+    if (state.appMode === "batter") {
+      if (state.batterInputMode === "g") {
+        return {
+          mode: "g",
+          dialKey: "batter:g",
+          min: MIN_BATTER_GRAMS,
+          max: MAX_BATTER_GRAMS,
+          step: BATTER_GRAMS_STEP,
+          values: BATTER_GRAMS_DIAL_VALUES,
+          value: state.batterGrams,
+          promptKey: "setup.howManyGrams",
+          promptFallback: "Total dry weight (g)",
+          decKey: "setup.decreaseGrams",
+          decFallback: "Decrease grams",
+          incKey: "setup.increaseGrams",
+          incFallback: "Increase grams"
+        };
+      }
+      return {
+        mode: "cups",
+        dialKey: "batter:cups",
+        min: MIN_CUPS,
+        max: MAX_CUPS,
+        step: CUP_STEP,
+        values: CUP_DIAL_VALUES,
+        value: state.cups,
+        promptKey: "setup.howManyCups",
+        promptFallback: "How many cups?",
+        decKey: "setup.decreaseCups",
+        decFallback: "Decrease cups",
+        incKey: "setup.increaseCups",
+        incFallback: "Increase cups"
+      };
+    }
     if (state.inputMode === "g") {
       return {
         mode: "g",
+        dialKey: "cook:g",
         min: MIN_GRAMS,
         max: MAX_GRAMS,
         step: GRAMS_STEP,
@@ -6816,6 +6910,7 @@
     if (state.inputMode === "people") {
       return {
         mode: "people",
+        dialKey: "cook:people",
         min: MIN_PEOPLE,
         max: MAX_PEOPLE,
         step: PEOPLE_STEP,
@@ -6831,6 +6926,7 @@
     }
     return {
       mode: "cups",
+      dialKey: "cook:cups",
       min: MIN_CUPS,
       max: MAX_CUPS,
       step: CUP_STEP,
@@ -6847,8 +6943,11 @@
 
   function syncInputModeHeader() {
     const cfg = getActiveModeConfig();
+    const isBatter = state.appMode === "batter";
     if (el.cupsLabel) {
-      el.cupsLabel.textContent = tOpt(cfg.promptKey, cfg.promptFallback);
+      el.cupsLabel.textContent = isBatter && cfg.mode === "g"
+        ? cfg.promptFallback
+        : tOpt(cfg.promptKey, cfg.promptFallback);
     }
     if (el.cupMinusBtn) {
       const decLbl = tOpt(cfg.decKey, cfg.decFallback);
@@ -6861,13 +6960,51 @@
     if (el.inputModeToggle) {
       const btns = el.inputModeToggle.querySelectorAll("[data-input-mode]");
       btns.forEach((btn) => {
-        btn.setAttribute("aria-pressed", String(btn.dataset.inputMode === cfg.mode));
+        const m = btn.dataset.inputMode;
+        if (m === "people") {
+          btn.hidden = isBatter;
+        }
+        if (m === "g") {
+          btn.textContent = isBatter ? "Grams" : tOpt("setup.modeGrams", "g");
+        }
+        btn.setAttribute("aria-pressed", String(m === cfg.mode));
       });
     }
   }
 
   function setInputMode(nextMode) {
     if (!isValidInputMode(nextMode)) return;
+    if (state.appMode === "batter") {
+      if (nextMode !== "cups" && nextMode !== "g") return;
+      if (state.batterInputMode === nextMode) return;
+      const batter = getBatterById(state.batterId);
+      const currentBatch = batter ? getBatterBatchForState(batter) : null;
+      if (nextMode === "g") {
+        const approxGrams = currentBatch && Number.isFinite(currentBatch.totalDryGrams)
+          ? currentBatch.totalDryGrams
+          : state.batterGrams;
+        state.batterGrams = Math.max(
+          MIN_BATTER_GRAMS,
+          Math.min(MAX_BATTER_GRAMS, Math.round(approxGrams / BATTER_GRAMS_STEP) * BATTER_GRAMS_STEP)
+        );
+      } else {
+        const approxCups = currentBatch && Number.isFinite(currentBatch.totalCups)
+          ? currentBatch.totalCups
+          : state.cups;
+        state.cups = Math.max(
+          MIN_CUPS,
+          Math.min(MAX_CUPS, Math.round(approxCups / CUP_STEP) * CUP_STEP)
+        );
+      }
+      state.batterInputMode = nextMode;
+      triggerHaptic("light");
+      dialInitialized = false;
+      builtDialMode = null;
+      renderCupControls();
+      renderBatterMode();
+      scrollCupDialTo(getActiveModeConfig().value, { smooth: false });
+      return;
+    }
     if (state.inputMode === nextMode) return;
     const grain = getGrainById(state.grainId);
     const cupStandard = getCupStandard(state.cupStandardId);
@@ -6943,7 +7080,8 @@
     );
     const changed = Math.abs(snapped - cfg.value) >= 1e-6;
     if (changed) {
-      if (cfg.mode === "g") state.grams = snapped;
+      if (state.appMode === "batter" && cfg.mode === "g") state.batterGrams = snapped;
+      else if (cfg.mode === "g") state.grams = snapped;
       else if (cfg.mode === "people") state.people = snapped;
       else state.cups = snapped;
       if (haptic) triggerHaptic("light");
@@ -6953,7 +7091,7 @@
       renderScaler();
       scheduleScalerAnnouncement(limitNote);
     }
-    if (persist && changed) {
+    if (persist && changed && !(state.appMode === "batter" && cfg.mode === "g")) {
       saveState();
       if (cfg.mode === "cups") persistCupsToDurableStorage(state.cups);
     }
@@ -6979,10 +7117,11 @@
   function buildCupDial() {
     const cfg = getActiveModeConfig();
     if (!el.cupDial) return;
-    if (el.cupDial.children.length > 0 && builtDialMode === cfg.mode) return;
+    const dialKey = cfg.dialKey || cfg.mode;
+    if (el.cupDial.children.length > 0 && builtDialMode === dialKey) return;
 
     el.cupDial.innerHTML = "";
-    builtDialMode = cfg.mode;
+    builtDialMode = dialKey;
 
     cfg.values.forEach((amount) => {
       const btn = document.createElement("button");
@@ -7900,7 +8039,9 @@
     if (t.allDone) {
       primaryLabel = t.alarmRinging
         ? tOpt("cm.dismissAlarm", "Dismiss Alarm")
-        : tOpt("cm.finishCooking", "Finish Cooking");
+        : timerGrain.isBatter
+          ? "Finish"
+          : tOpt("cm.finishCooking", "Finish Cooking");
       primaryReadyNext = true;
       skipDisabled = true;
       hintText = completionCopy.hintText;
@@ -7939,10 +8080,7 @@
           ? tOpt("cm.stageOptSoak", "Optional Soak")
           : trVesselStage(timerVessel, t.stageIndex) || actionStageLabel;
       if (timerGrain.isBatter && t.stageIndex === 1) {
-        primaryLabel = timerGrain.skipFinalStage
-          ? "Done Grinding / Finish"
-          : "Done Grinding / Next Stage";
-        primaryReadyNext = true;
+        primaryLabel = isFresh ? "Start Grind" : "Resume Grind";
       } else if (timerGrain.isBatter && t.stageIndex === 2) {
         const label = timerGrain.fermented ? "Ferment" : "Rest";
         primaryLabel = isFresh ? `Start ${label}` : `Resume ${label}`;
@@ -8227,9 +8365,13 @@
       } else if (t.stageIndex === 1) {
         stageLabelText = trVesselStage(timerVessel, 1) || tOpt("cm.stageCooking", "Cooking");
       } else {
-        stageLabelText = isPressureVessel(timerVesselId)
-          ? tOpt("cm.stageRelease", "Rest / Release")
-          : tOpt("cm.stageRest", "Steam & Rest");
+        stageLabelText = timerGrain.isBatter
+          ? timerGrain.fermented
+            ? "Ferment"
+            : "Rest"
+          : isPressureVessel(timerVesselId)
+            ? tOpt("cm.stageRelease", "Rest / Release")
+            : tOpt("cm.stageRest", "Steam & Rest");
       }
       digitsText = formatClock(t.remainingMs);
       if (whistleCue) {
@@ -8388,10 +8530,8 @@
     const mode = nextMode === "batter" ? "batter" : "cook";
     if (state.appMode === mode) return;
     state.appMode = mode;
-    if (mode === "batter" && state.inputMode !== "cups") {
-      state.inputMode = "cups";
-      builtDialMode = null;
-    }
+    builtDialMode = null;
+    dialInitialized = false;
     triggerHaptic("light");
     if (!isTimerEngaged()) {
       syncTimerToSelection(false);
@@ -8426,7 +8566,17 @@
       typeof document.getElementById === "function"
         ? document.getElementById("inputModeToggle")
         : null;
-    if (inputModeToggle) inputModeToggle.hidden = isBatter;
+    if (inputModeToggle) inputModeToggle.hidden = false;
+
+    const cupStandardBlock =
+      el.cupStandardSwitcher && typeof el.cupStandardSwitcher.closest === "function"
+        ? el.cupStandardSwitcher.closest(".cup-standard-block")
+        : typeof document.querySelector === "function"
+          ? document.querySelector(".cup-standard-block")
+          : null;
+    if (cupStandardBlock) {
+      cupStandardBlock.hidden = isBatter && state.batterInputMode === "g";
+    }
 
     if (el.setupQuoteBanner) {
       el.setupQuoteBanner.hidden = isBatter;
@@ -8443,19 +8593,6 @@
     if (!batter) return;
     if (state.batterId !== batter.id) {
       state.batterId = batter.id;
-    }
-
-    if (el.batterPickerStrip) {
-      el.batterPickerStrip.innerHTML = "";
-      for (const b of state.battersData.batters) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "batter-pill-btn";
-        btn.dataset.batterId = b.id;
-        btn.setAttribute("aria-pressed", String(b.id === batter.id));
-        btn.textContent = b.name.replace(/\s*\(.*\)\s*$/, "").replace(/\s+Batter$/i, "");
-        el.batterPickerStrip.appendChild(btn);
-      }
     }
 
     if (el.selectedBatterName) el.selectedBatterName.textContent = batter.name;
@@ -8483,6 +8620,7 @@
 
     const batch = getBatterBatchForState(batter);
     if (!batch) return;
+    const isGramsMode = state.batterInputMode === "g";
 
     if (el.batterIngredientsList) {
       el.batterIngredientsList.innerHTML = "";
@@ -8507,10 +8645,15 @@
         amounts.className = "batter-ingredient-amounts";
         const primaryEl = document.createElement("span");
         primaryEl.className = "batter-ingredient-primary";
-        primaryEl.textContent = formatBatterCupValue(ing.cups);
         const secondaryEl = document.createElement("span");
         secondaryEl.className = "batter-ingredient-secondary";
-        secondaryEl.textContent = `${ing.ml} ml · ${ing.grams} g`;
+        if (isGramsMode) {
+          primaryEl.textContent = `${ing.grams} g`;
+          secondaryEl.textContent = `≈ ${formatBatterCupValue(ing.cups)} · ${ing.ml} ml`;
+        } else {
+          primaryEl.textContent = formatBatterCupValue(ing.cups);
+          secondaryEl.textContent = `${ing.ml} ml · ${ing.grams} g`;
+        }
         amounts.appendChild(primaryEl);
         amounts.appendChild(secondaryEl);
 
@@ -8523,7 +8666,10 @@
     if (el.batterWaterValue) {
       const wc = Math.round(batch.waterCups * 100) / 100;
       const wcLabel = wc % 1 === 0 ? wc.toFixed(0) : String(wc).replace(/\.?0+$/, "");
-      el.batterWaterValue.textContent = `${wcLabel} ${wc === 1 ? "cup" : "cups"} · ${batch.waterMl} ml`;
+      const cupUnit = wc === 1 ? "cup" : "cups";
+      el.batterWaterValue.textContent = isGramsMode
+        ? `${batch.waterMl} ml · ≈ ${wcLabel} ${cupUnit}`
+        : `${wcLabel} ${cupUnit} · ${batch.waterMl} ml`;
     }
 
     if (el.batterStage0Label) el.batterStage0Label.textContent = batch.stageLabels[0];
@@ -8537,26 +8683,6 @@
         : batch.finalStageMinutes > 0
           ? formatShortMinutes(batch.finalStageMinutes)
           : "Fresh";
-    }
-
-    if (el.batterGrindCue) {
-      el.batterGrindCue.textContent = batter.grindCue || "";
-    }
-
-    if (el.batterTipsCard && el.batterTipsList) {
-      const tips =
-        batter.fermented &&
-        state.battersData.meta &&
-        Array.isArray(state.battersData.meta.fermentationTips)
-          ? state.battersData.meta.fermentationTips
-          : [];
-      el.batterTipsCard.hidden = tips.length === 0;
-      el.batterTipsList.innerHTML = "";
-      for (const tip of tips) {
-        const li = document.createElement("li");
-        li.textContent = tip;
-        el.batterTipsList.appendChild(li);
-      }
     }
   }
 
@@ -8737,19 +8863,6 @@
           syncTimerToSelection(false);
         }
         closeBatterPicker();
-        renderBatterMode();
-        renderTimer();
-      });
-    }
-    if (el.batterPickerStrip) {
-      el.batterPickerStrip.addEventListener("click", (event) => {
-        const btn = event.target.closest("[data-batter-id]");
-        if (!btn) return;
-        state.batterId = btn.dataset.batterId;
-        triggerHaptic("light");
-        if (!isTimerEngaged()) {
-          syncTimerToSelection(false);
-        }
         renderBatterMode();
         renderTimer();
       });
