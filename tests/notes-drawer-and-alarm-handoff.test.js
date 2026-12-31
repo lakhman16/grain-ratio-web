@@ -74,6 +74,7 @@ class FakeElement {
       id === "cookingModeOverlay" ||
       id === "infoModal" ||
       id === "grainPickerModal" ||
+      id === "batterPickerModal" ||
       id === "notesSheetModal" ||
       id === "setupsModal" ||
       id === "langModal" ||

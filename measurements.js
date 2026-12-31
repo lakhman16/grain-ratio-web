@@ -502,6 +502,216 @@
     return clampAndSnap(currentGrams / gramsPerCup, MIN_CUPS, MAX_CUPS, CUP_STEP);
   }
 
+  const MIN_BATTER_GRAMS = 200;
+  const MAX_BATTER_GRAMS = 1000;
+  const BATTER_GRAMS_STEP = 100;
+
+  function computeBatterBatch({
+    batter,
+    inputMode = "cups",
+    totalCups = 2,
+    totalGrams = 500,
+    cupMl = 240,
+    grinder = "wet_grinder",
+    roomTemp = "mild"
+  } = {}) {
+    if (!batter || typeof batter !== "object") return null;
+    const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
+    const mode = inputMode === "g" ? "g" : "cups";
+
+    const hasProfiles = Boolean(batter.supportsGrinderToggle && batter.profiles);
+    const activeGrinder = hasProfiles
+      ? (batter.profiles[grinder] ? grinder : (batter.defaultGrinder || "wet_grinder"))
+      : null;
+    const profile = hasProfiles ? batter.profiles[activeGrinder] : batter;
+    const rawIngredients = Array.isArray(profile.ingredients) ? profile.ingredients : [];
+
+    // Major ingredients (ratio >= 0.1) define the total dry cup basis on the 0.5–8 dial.
+    const majorRatioSum = rawIngredients
+      .filter((ing) => ing.ratio >= 0.1)
+      .reduce((acc, ing) => acc + ing.ratio, 0);
+    const basis = majorRatioSum > 0 ? majorRatioSum : 1;
+
+    let safeCups;
+    let activeInputValue;
+    if (mode === "g") {
+      const snappedGrams = clampAndSnap(totalGrams, MIN_BATTER_GRAMS, MAX_BATTER_GRAMS, BATTER_GRAMS_STEP);
+      const totalGramsAtBasis240 = rawIngredients.reduce(
+        (acc, ing) => acc + ing.ratio * (Number(ing.gramsPer240mlCup) || 190),
+        0
+      );
+      const unitScale = totalGramsAtBasis240 > 0 ? snappedGrams / totalGramsAtBasis240 : 1;
+      safeCups = unitScale * basis * (240 / safeCupMl);
+      activeInputValue = snappedGrams;
+    } else {
+      safeCups = clampAndSnap(totalCups, MIN_CUPS, MAX_CUPS, CUP_STEP);
+      activeInputValue = safeCups;
+    }
+
+    const ingredients = rawIngredients.map((ing) => {
+      const cups = (ing.ratio / basis) * safeCups;
+      const ml = cups > 0 ? Math.max(1, Math.round(cups * safeCupMl)) : 0;
+      const grams = cups > 0 ? Math.max(1, Math.round(cups * (Number(ing.gramsPer240mlCup) || 190) * (safeCupMl / 240))) : 0;
+      return {
+        id: ing.id,
+        name: ing.name,
+        ratio: ing.ratio,
+        cups,
+        ml,
+        grams,
+        note: ing.note || ""
+      };
+    });
+
+    const totalDryGrams = ingredients.reduce((acc, ing) => acc + ing.grams, 0);
+    const waterRatio = Number(profile.waterRatioPerTotalCup) || 0.5;
+    const waterCups = safeCups * waterRatio;
+    const waterMl = roundToNearest5Ml(waterCups * safeCupMl);
+
+    const fermentHoursMap = batter.fermented && batter.fermentHours ? batter.fermentHours : null;
+    const activeRoomTemp = fermentHoursMap
+      ? (fermentHoursMap[roomTemp] != null ? roomTemp : "mild")
+      : null;
+    const fermentHours = fermentHoursMap ? fermentHoursMap[activeRoomTemp] : 0;
+    const finalStageMinutes = batter.fermented
+      ? Math.round(fermentHours * 60)
+      : Math.max(0, Number(batter.restMinutes) || 0);
+
+    return {
+      batterId: batter.id,
+      inputMode: mode,
+      activeInputValue,
+      totalCups: safeCups,
+      totalGrams: mode === "g" ? activeInputValue : totalDryGrams,
+      cupMl: safeCupMl,
+      grinder: activeGrinder,
+      roomTemp: activeRoomTemp,
+      ingredients,
+      totalDryGrams,
+      waterCups,
+      waterMl,
+      soakMinutes: Math.max(0, Number(batter.soakMinutes) || 0),
+      grindMinutes: Math.max(0, Number(profile.grindMinutes != null ? profile.grindMinutes : batter.grindMinutes) || 0),
+      fermentHours,
+      finalStageMinutes,
+      fermented: Boolean(batter.fermented),
+      stageLabels: Array.isArray(batter.stageLabels) && batter.stageLabels.length === 3
+        ? batter.stageLabels.slice()
+        : (batter.fermented ? ["Soak", "Grind", "Ferment"] : ["Soak", "Grind", "Rest"])
+    };
+  }
+
+  /**
+   * Scales per-100g dry batter nutrition and estimated piece yield by totalDryGrams.
+   */
+  function calculateBatterNutrition(totalDryGrams, nutrition) {
+    if (!Number.isFinite(totalDryGrams) || totalDryGrams <= 0 || !nutrition || typeof nutrition !== "object") {
+      return null;
+    }
+    const factor = totalDryGrams / 100;
+    const kcal = Math.round((Number(nutrition.kcalPer100g) || 0) * factor);
+    const proteinGrams = Math.round((Number(nutrition.proteinPer100g) || 0) * factor * 10) / 10;
+    const carbsGrams = Math.round((Number(nutrition.carbsPer100g) || 0) * factor * 10) / 10;
+    const fiberGrams = Math.round((Number(nutrition.fiberPer100g) || 0) * factor * 10) / 10;
+    const yieldPer100g = Number(nutrition.yieldPer100g) || 0;
+    const yieldRaw = yieldPer100g * factor;
+    const yieldCount = Math.max(1, Math.round(yieldRaw));
+    const yieldUnit = yieldCount === 1
+      ? (nutrition.yieldUnitSingular || nutrition.yieldUnit || "pieces")
+      : (nutrition.yieldUnit || "pieces");
+    return {
+      totalDryGrams: Math.round(totalDryGrams),
+      kcal,
+      proteinGrams,
+      carbsGrams,
+      fiberGrams,
+      yieldRaw,
+      yieldCount,
+      yieldUnit
+    };
+  }
+
+  /**
+   * Calculates local finish timestamp & day offset ("today" | "tomorrow" | "days")
+   * rounded up to the nearest 5 minutes for kitchen readability.
+   */
+  function computeBatterReadyEstimate(nowMs, totalMinutes) {
+    const baseMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const mins = Math.max(0, Number(totalMinutes) || 0);
+    const rawTarget = new Date(baseMs + mins * 60000);
+    const roundedMs = Math.ceil(rawTarget.getTime() / (5 * 60000)) * (5 * 60000);
+    const readyDate = new Date(roundedMs);
+    const nowDate = new Date(baseMs);
+    const startOfToday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+    const startOfReady = new Date(readyDate.getFullYear(), readyDate.getMonth(), readyDate.getDate()).getTime();
+    const dayDiff = Math.round((startOfReady - startOfToday) / (24 * 60 * 60 * 1000));
+    const dayKey = dayDiff <= 0 ? "today" : dayDiff === 1 ? "tomorrow" : "later";
+    const hours24 = readyDate.getHours();
+    const minutes = readyDate.getMinutes();
+    const ampm = hours24 >= 12 ? "PM" : "AM";
+    const hours12 = hours24 % 12 || 12;
+    const timeText = `${hours12}:${String(minutes).padStart(2, "0")} ${ampm}`;
+    return {
+      readyMs: roundedMs,
+      dayDiff,
+      dayKey,
+      timeText
+    };
+  }
+
+  /**
+   * Formats batter ingredient and water cup measurements with:
+   * - exact quarter-cup decimals (0.25, 0.5, 0.75) so e.g. 0.5 + 0.25 + 0.25 = 1.0 cup
+   * - automatic tsp -> tbsp conversion when rounded tsp >= 3 (e.g., 3 tsp -> 1 tbsp)
+   */
+  function formatBatterCupAmount(cups, units) {
+    if (!Number.isFinite(cups) || cups <= 0) return "0";
+    const cupSingular = (units && units.cup) || "cup";
+    const cupPlural = (units && units.cups) || "cups";
+    const tspUnit = (units && units.tsp) || "tsp";
+    const tbspUnit = (units && units.tbsp) || "tbsp";
+
+    if (cups < 0.1) {
+      const tsp = Math.max(0.5, Math.round(cups * 48 * 2) / 2);
+      if (tsp >= 3) {
+        const tbsp = Math.round((tsp / 3) * 2) / 2;
+        const tbspLabel = tbsp % 1 === 0 ? tbsp.toFixed(0) : tbsp.toFixed(1);
+        return `${tbspLabel} ${tbspUnit}`;
+      }
+      const tspLabel = tsp % 1 === 0 ? tsp.toFixed(0) : tsp.toFixed(1);
+      return `${tspLabel} ${tspUnit}`;
+    }
+
+    const whole = Math.floor(cups);
+    const frac = cups - whole;
+    const QUARTER_TOL = 0.015;
+    let displayNum;
+    let label;
+
+    if (frac <= QUARTER_TOL) {
+      displayNum = whole;
+      label = String(whole);
+    } else if (1 - frac <= QUARTER_TOL) {
+      displayNum = whole + 1;
+      label = String(whole + 1);
+    } else if (Math.abs(frac - 0.25) <= QUARTER_TOL) {
+      displayNum = whole + 0.25;
+      label = `${whole}.25`;
+    } else if (Math.abs(frac - 0.5) <= QUARTER_TOL) {
+      displayNum = whole + 0.5;
+      label = `${whole}.5`;
+    } else if (Math.abs(frac - 0.75) <= QUARTER_TOL) {
+      displayNum = whole + 0.75;
+      label = `${whole}.75`;
+    } else {
+      displayNum = Math.round(cups * 10) / 10;
+      label = displayNum % 1 === 0 ? displayNum.toFixed(0) : displayNum.toFixed(1);
+    }
+
+    const unit = displayNum <= 1 + 1e-6 ? cupSingular : cupPlural;
+    return `${label} ${unit}`;
+  }
+
   return {
     CLEAN_FRACTION_TOLERANCE,
     TBSP_ML,
@@ -511,6 +721,9 @@
     MIN_GRAMS,
     MAX_GRAMS,
     GRAMS_STEP,
+    MIN_BATTER_GRAMS,
+    MAX_BATTER_GRAMS,
+    BATTER_GRAMS_STEP,
     MIN_PEOPLE,
     MAX_PEOPLE,
     PEOPLE_STEP,
@@ -537,6 +750,10 @@
     parseWhistleTarget,
     computeGramsPerCup,
     computeScaledBatch,
-    convertInputModeValue
+    convertInputModeValue,
+    computeBatterBatch,
+    calculateBatterNutrition,
+    computeBatterReadyEstimate,
+    formatBatterCupAmount
   };
 });

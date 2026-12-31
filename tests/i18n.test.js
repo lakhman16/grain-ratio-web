@@ -276,7 +276,106 @@ test("All 7 locale JSONs have valid syntax, zero duplicate keys, 100% key/placeh
     assert.match(swSource, new RegExp(`"\\./data/i18n/${code}\\.json"`));
   }
 
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v30";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v31";/);
+});
+
+test("All 7 locales cover 100% of 26 grains, filter categories, 5 batters, and Batter UI keys", () => {
+  const battersData = JSON.parse(fs.readFileSync(path.join(rootDir, "data/batters.json"), "utf8"));
+  const requiredKeys = [
+    "app.modeCook",
+    "app.modeBatter",
+    "setups.title",
+    "setups.reasonBatterMissing",
+    "setups.unknownBatter",
+    "batter.modeGrams",
+    "batter.dryMixWeight",
+    "batter.grinder",
+    "batter.wetGrinder",
+    "batter.mixer",
+    "batter.roomTemp",
+    "batter.tempWarm",
+    "batter.tempMild",
+    "batter.tempCool",
+    "batter.scaledIngredients",
+    "batter.grindingWater",
+    "batter.copyAria",
+    "batter.stageSoak",
+    "batter.stageGrind",
+    "batter.stageFerment",
+    "batter.stageRest",
+    "batter.unitHr",
+    "batter.unitTsp",
+    "batter.classic-idli.ingNote.fenugreek.wet_grinder",
+    "batter.classic-idli.ingNote.fenugreek.mixer",
+    "notes.helperText",
+    "notes.savedShort",
+    "notes.clearedShort",
+    "setups.empty",
+    "batter.pickerCount",
+    "batter.pickerCountOne",
+    "batter.today",
+    "batter.tomorrow",
+    "batter.readyEstimate",
+    "batter.startTimer",
+    "batter.resumeTimer",
+    "batter.notesTitle",
+    "batter.notePlaceholder",
+    "batter.pickerTitle",
+    "batter.pickerTagFerment",
+    "batter.pickerTagRest",
+    "batter.pickerTagInstant",
+    "batter.startGrind",
+    "batter.finish",
+    "batter.readyPrefix",
+    "batter.estYieldLabel",
+    "batter.carbsFiberNote"
+  ];
+
+  for (const cat of grainsData.meta.categories) {
+    requiredKeys.push(`category.${cat.id}`);
+  }
+  for (const grain of grainsData.grains) {
+    requiredKeys.push(
+      `grain.${grain.id}.name`,
+      `grain.${grain.id}.subtitle`,
+      `grain.${grain.id}.soakNote`,
+      `grain.${grain.id}.textureNote`
+    );
+    if (grain.safetyNote) requiredKeys.push(`grain.${grain.id}.safetyNote`);
+    for (const vid of ["pressure_cooker", "rice_cooker", "instant_pot", "open_pot"]) {
+      requiredKeys.push(`grain.${grain.id}.tip.${vid}`);
+    }
+  }
+  for (const batter of battersData.batters) {
+    requiredKeys.push(
+      `batter.${batter.id}.name`,
+      `batter.${batter.id}.subtitle`,
+      `batter.${batter.id}.grindCue`,
+      `batter.${batter.id}.safetyNote`,
+      `batter.${batter.id}.stageHint.0`,
+      `batter.${batter.id}.stageHint.1`,
+      `batter.${batter.id}.stageHint.2`,
+      `batter.${batter.id}.yieldUnit`,
+      `batter.${batter.id}.yieldUnitSingular`
+    );
+    if (batter.supportsGrinderToggle && batter.ratioLabels) {
+      for (const gKey of Object.keys(batter.ratioLabels)) {
+        requiredKeys.push(`batter.${batter.id}.ratioLabel.${gKey}`);
+      }
+    } else if (batter.ratioLabel) {
+      requiredKeys.push(`batter.${batter.id}.ratioLabel`);
+    }
+  }
+  for (let i = 0; i < battersData.meta.fermentationTips.length; i += 1) {
+    requiredKeys.push(`batter.tip.${i}`);
+  }
+
+  for (const code of LOCALES) {
+    const dict = localeDicts[code];
+    for (const key of requiredKeys) {
+      assert.ok(typeof dict[key] === "string" && dict[key].trim().length > 0, `Missing ${code}.${key}`);
+    }
+  }
 });
 
 test("Language picker lists all 7 languages, persists choice, uses requested short labels, and falls back to en", async () => {

@@ -1,0 +1,275 @@
+name: Auto-Release Android APK
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  auto-release:
+    name: Auto-Tag & Publish Signed Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and check existing tag
+        id: meta
+        shell: bash
+        run: |
+          version="$(node -p "String(require('./package.json').version || '').trim()")"
+          if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            echo "::error::Expected semver version MAJOR.MINOR.PATCH in package.json, got '${version}'."
+            exit 1
+          fi
+          tag="v${version}"
+
+          if [ -f "android/app/build.gradle" ]; then
+            version_code="$(grep -oE 'versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n 1 | grep -oE '[0-9]+' || true)"
+          else
+            version_code=""
+          fi
+          if [ -z "$version_code" ]; then
+            version_code=$(( ${BASH_REMATCH[1]} * 10000 + ${BASH_REMATCH[2]} * 100 + ${BASH_REMATCH[3]} ))
+          fi
+
+          changelog_path="fastlane/metadata/android/en-US/changelogs/${version_code}.txt"
+          has_changelog="false"
+          if [ -s "$changelog_path" ]; then
+            has_changelog="true"
+          fi
+
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${version_code}" >> "$GITHUB_OUTPUT"
+          echo "changelog_path=${changelog_path}" >> "$GITHUB_OUTPUT"
+          echo "has_changelog=${has_changelog}" >> "$GITHUB_OUTPUT"
+
+          if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null 2>&1 || [ -n "$(git ls-remote --tags origin "refs/tags/${tag}")" ]; then
+            echo "Tag ${tag} already exists; skipping auto-release."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Tag ${tag} does not exist yet (versionCode=${version_code}, has_changelog=${has_changelog}); proceeding with release."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate release signing secrets
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          missing=()
+          [ -z "$KEYSTORE_BASE64" ] && missing+=(KEYSTORE_BASE64)
+          [ -z "$KEYSTORE_PASSWORD" ] && missing+=(KEYSTORE_PASSWORD)
+          [ -z "$KEY_ALIAS" ] && missing+=(KEY_ALIAS)
+          [ -z "$KEY_PASSWORD" ] && missing+=(KEY_PASSWORD)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Secret(s): ${missing[*]}"
+            exit 1
+          fi
+
+      # Capacitor 8 CLI enforces engines.node >= 22.0.0 and exits on Node 20.
+      - name: Set up Node.js
+        if: steps.meta.outputs.should_release == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # Capacitor 8 Android targets JavaVersion.VERSION_21 (AGP 8.13 / Gradle 8.14).
+      - name: Set up Java (Temurin 21)
+        if: steps.meta.outputs.should_release == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install npm dependencies
+        if: steps.meta.outputs.should_release == 'true'
+        run: npm install
+
+      - name: Build web bundle
+        if: steps.meta.outputs.should_release == 'true'
+        run: npm run build:www
+
+      - name: Add Android platform (if missing)
+        if: steps.meta.outputs.should_release == 'true'
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
+      - name: Generate Android app icon and splash screens
+        if: steps.meta.outputs.should_release == 'true'
+        run: npx @capacitor/assets generate --android --assetPath resources --iconBackgroundColor '#092E1E' --splashBackgroundColor '#F7F9F6' --splashBackgroundColorDark '#111613'
+
+      - name: Sync Capacitor Android project
+        if: steps.meta.outputs.should_release == 'true'
+        run: npx cap sync android
+
+      - name: Configure Android release signing and verify app metadata
+        if: steps.meta.outputs.should_release == 'true'
+        shell: bash
+        env:
+          APP_VERSION_NAME: ${{ steps.meta.outputs.tag }}
+          APP_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+        run: |
+          echo "Using APP_VERSION_NAME=${APP_VERSION_NAME}, APP_VERSION_CODE=${APP_VERSION_CODE}"
+          APP_VERSION_CODE="$APP_VERSION_CODE" node scripts/configure-android-release.js
+          echo "--- Discovered AndroidManifest.xml & MainActivity files ---"
+          find android -maxdepth 8 \( -name "AndroidManifest.xml" -o -name "MainActivity.java" -o -name "MainActivity.kt" \) | sort
+          target_ma="$(find android/app/src -type f \( -name "MainActivity.java" -o -name "MainActivity.kt" \) | sort | head -n 1)"
+          if [ -z "$target_ma" ]; then
+            echo "::error::No MainActivity file found under android/app/src."
+            exit 1
+          fi
+          echo "Inspecting target MainActivity: ${target_ma}"
+          grep -nE "^package |RESOURCE_AUDIO_CAPTURE|BridgeWebChromeClient|onRequestPermissionsResult|RECORD_AUDIO" "$target_ma"
+          grep -q "RESOURCE_AUDIO_CAPTURE" "$target_ma"
+          grep -nE "RECORD_AUDIO|INTERNET" android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.RECORD_AUDIO' android/app/src/main/AndroidManifest.xml
+          grep -q 'tools:node="remove"' android/app/src/main/AndroidManifest.xml
+
+      # android/ is generated during CI rather than checked in, so configure
+      # Gradle caching after `cap sync android` creates the wrapper and project files.
+      - name: Set up Gradle
+        if: steps.meta.outputs.should_release == 'true'
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-home-cache-includes: |
+            caches
+            wrapper
+          cache-cleanup: on-success
+
+      - name: Decode release keystore
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          keystore_path="${RUNNER_TEMP}/graincue-release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore_path"
+          if [ ! -s "$keystore_path" ]; then
+            echo "::error::Decoded keystore file is empty."
+            exit 1
+          fi
+          echo "KEYSTORE_PATH=${keystore_path}" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        if: steps.meta.outputs.should_release == 'true'
+        working-directory: android
+        shell: bash
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+
+          max_retries=2
+          delays=(30 60)
+          transient_pattern='(status code[: ]+429\b|HTTP/[0-9.]+ 429\b|HTTP 429\b|429 Too Many Requests|Too Many Requests|Could not GET|Could not HEAD|Could not transfer|Connection reset|Read timed out|Connect timed out|Temporary failure in name resolution|status code[: ]+50[234]\b)'
+          log_file="$(mktemp)"
+          trap 'rm -f "$log_file"' EXIT
+
+          attempt=0
+          while true; do
+            attempt=$((attempt + 1))
+            : > "$log_file"
+            echo "Running Gradle assembleRelease (attempt ${attempt}/$((max_retries + 1)))..."
+            set +e
+            ./gradlew assembleRelease --no-daemon --max-workers=2 2>&1 | tee "$log_file"
+            rc=${PIPESTATUS[0]}
+            set -e
+
+            if [ "$rc" -eq 0 ]; then
+              exit 0
+            fi
+
+            if [ "$attempt" -gt "$max_retries" ]; then
+              echo "::error::Gradle release build failed after ${attempt} attempt(s) (exit code ${rc})."
+              exit "$rc"
+            fi
+
+            if grep -Eiq "$transient_pattern" "$log_file"; then
+              delay="${delays[$((attempt - 1))]}"
+              echo "::warning::Transient Maven/network failure detected (exit code ${rc}); retrying in ${delay}s..."
+              sleep "$delay"
+            else
+              echo "::error::Gradle release build failed with non-transient error (exit code ${rc}); not retrying."
+              exit "$rc"
+            fi
+          done
+
+      - name: Rename and verify signed release APK
+        if: steps.meta.outputs.should_release == 'true'
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          src="android/app/build/outputs/apk/release/app-release.apk"
+          dest="GrainCue-${RELEASE_TAG}.apk"
+          if [ ! -f "$src" ]; then
+            echo "::error::Expected signed release APK at ${src}, but it was not found."
+            exit 1
+          fi
+          mv "$src" "$dest"
+
+          apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$apksigner" ]; then
+            "$apksigner" verify --print-certs "$dest"
+          else
+            echo "::warning::apksigner not found; skipping signature verification step."
+          fi
+
+          sha256sum "$dest" | tee "${dest}.sha256"
+
+      - name: Create and push annotated release tag
+        if: steps.meta.outputs.should_release == 'true'
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$RELEASE_TAG" -m "GrainCue ${RELEASE_TAG}"
+          git push origin "refs/tags/${RELEASE_TAG}"
+
+      - name: Create GitHub Release (with Fastlane changelog)
+        if: steps.meta.outputs.should_release == 'true' && steps.meta.outputs.has_changelog == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: GrainCue ${{ steps.meta.outputs.tag }}
+          body_path: ${{ steps.meta.outputs.changelog_path }}
+          generate_release_notes: false
+          files: |
+            GrainCue-${{ steps.meta.outputs.tag }}.apk
+            GrainCue-${{ steps.meta.outputs.tag }}.apk.sha256
+
+      - name: Create GitHub Release (auto-generated notes fallback)
+        if: steps.meta.outputs.should_release == 'true' && steps.meta.outputs.has_changelog != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: GrainCue ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            GrainCue-${{ steps.meta.outputs.tag }}.apk
+            GrainCue-${{ steps.meta.outputs.tag }}.apk.sha256
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/graincue-release.keystore"

@@ -1,0 +1,5 @@
+GrainCue v1.0.8:
+
+• Batter Mode: 5 profiles (Idli, Crispy Dosa, Adai, Pesarattu, Ragi/Millet Dosa) with Cups/Grams scaling, Grinder/Mixer & Room Temp adjustments, Soak → Grind → Ferment/Rest timer, and "Ready by" estimates.
+• 26 grains: added Sona Masoori, Ponni Boiled, Red Matta, Foxtail/Little/Kodo Millets, Quinoa, Oats, Kala Chana, Lobia + cleaner filter bar.
+• 7-language i18n, batch nutrition modal, and Saved Setups for Batter Mode.
