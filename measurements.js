@@ -502,6 +502,80 @@
     return clampAndSnap(currentGrams / gramsPerCup, MIN_CUPS, MAX_CUPS, CUP_STEP);
   }
 
+  function computeBatterBatch({
+    batter,
+    totalCups = 2,
+    cupMl = 240,
+    grinder = "wet_grinder",
+    roomTemp = "mild"
+  } = {}) {
+    if (!batter || typeof batter !== "object") return null;
+    const safeCupMl = Number.isFinite(cupMl) && cupMl > 0 ? cupMl : 240;
+    const safeCups = clampAndSnap(totalCups, MIN_CUPS, MAX_CUPS, CUP_STEP);
+
+    const hasProfiles = Boolean(batter.supportsGrinderToggle && batter.profiles);
+    const activeGrinder = hasProfiles
+      ? (batter.profiles[grinder] ? grinder : (batter.defaultGrinder || "wet_grinder"))
+      : null;
+    const profile = hasProfiles ? batter.profiles[activeGrinder] : batter;
+    const rawIngredients = Array.isArray(profile.ingredients) ? profile.ingredients : [];
+
+    // Major ingredients (ratio >= 0.1) define the total dry cup basis on the 0.5–8 dial.
+    const majorRatioSum = rawIngredients
+      .filter((ing) => ing.ratio >= 0.1)
+      .reduce((acc, ing) => acc + ing.ratio, 0);
+    const basis = majorRatioSum > 0 ? majorRatioSum : 1;
+
+    const ingredients = rawIngredients.map((ing) => {
+      const cups = (ing.ratio / basis) * safeCups;
+      const ml = cups > 0 ? Math.max(1, Math.round(cups * safeCupMl)) : 0;
+      const grams = cups > 0 ? Math.max(1, Math.round(cups * (Number(ing.gramsPer240mlCup) || 190) * (safeCupMl / 240))) : 0;
+      return {
+        id: ing.id,
+        name: ing.name,
+        ratio: ing.ratio,
+        cups,
+        ml,
+        grams,
+        note: ing.note || ""
+      };
+    });
+
+    const totalDryGrams = ingredients.reduce((acc, ing) => acc + ing.grams, 0);
+    const waterRatio = Number(profile.waterRatioPerTotalCup) || 0.5;
+    const waterCups = safeCups * waterRatio;
+    const waterMl = roundToNearest5Ml(waterCups * safeCupMl);
+
+    const fermentHoursMap = batter.fermented && batter.fermentHours ? batter.fermentHours : null;
+    const activeRoomTemp = fermentHoursMap
+      ? (fermentHoursMap[roomTemp] != null ? roomTemp : "mild")
+      : null;
+    const fermentHours = fermentHoursMap ? fermentHoursMap[activeRoomTemp] : 0;
+    const finalStageMinutes = batter.fermented
+      ? Math.round(fermentHours * 60)
+      : Math.max(0, Number(batter.restMinutes) || 0);
+
+    return {
+      batterId: batter.id,
+      totalCups: safeCups,
+      cupMl: safeCupMl,
+      grinder: activeGrinder,
+      roomTemp: activeRoomTemp,
+      ingredients,
+      totalDryGrams,
+      waterCups,
+      waterMl,
+      soakMinutes: Math.max(0, Number(batter.soakMinutes) || 0),
+      grindMinutes: Math.max(0, Number(profile.grindMinutes != null ? profile.grindMinutes : batter.grindMinutes) || 0),
+      fermentHours,
+      finalStageMinutes,
+      fermented: Boolean(batter.fermented),
+      stageLabels: Array.isArray(batter.stageLabels) && batter.stageLabels.length === 3
+        ? batter.stageLabels.slice()
+        : (batter.fermented ? ["Soak", "Grind", "Ferment"] : ["Soak", "Grind", "Rest"])
+    };
+  }
+
   return {
     CLEAN_FRACTION_TOLERANCE,
     TBSP_ML,
@@ -537,6 +611,7 @@
     parseWhistleTarget,
     computeGramsPerCup,
     computeScaledBatch,
-    convertInputModeValue
+    convertInputModeValue,
+    computeBatterBatch
   };
 });

@@ -210,9 +210,9 @@ async function mountApp({ initialState = null } = {}) {
   };
 }
 
-test("All 16 grains, 4 vessels, and 64 profiles remain present with valid schema", () => {
+test("All 26 grains, 4 vessels, and 104 profiles remain present with valid schema", () => {
   assert.equal(grainsData.meta.vessels.length, 4);
-  assert.equal(grainsData.grains.length, 16);
+  assert.equal(grainsData.grains.length, 26);
   const vesselIds = grainsData.meta.vessels.map((v) => v.id);
   assert.deepEqual(vesselIds, ["pressure_cooker", "rice_cooker", "instant_pot", "open_pot"]);
   for (const v of grainsData.meta.vessels) {
@@ -241,7 +241,7 @@ test("All 16 grains, 4 vessels, and 64 profiles remain present with valid schema
       profileCount += 1;
     }
   }
-  assert.equal(profileCount, 64);
+  assert.equal(profileCount, 104);
 });
 
 test("All 64 stored profiles and numeric values match static v1.0.0 fixture exactly", () => {
@@ -251,7 +251,7 @@ test("All 64 stored profiles and numeric values match static v1.0.0 fixture exac
     numericsFixture.cupStandards
   );
   assert.deepEqual(grainsData.meta.vessels.map((v) => v.id), numericsFixture.vesselIds);
-  assert.equal(grainsData.grains.length, numericsFixture.grains.length);
+  assert.ok(grainsData.grains.length >= numericsFixture.grains.length);
   for (let i = 0; i < numericsFixture.grains.length; i += 1) {
     const g = grainsData.grains[i];
     const fg = numericsFixture.grains[i];
@@ -505,7 +505,7 @@ test("Safety notice CSS keeps readable wrapping in adaptive accessibility layout
   assert.match(stylesSource, /\.start-cooking-cta:disabled\s*\{/);
 });
 
-test("All 16 grains x 4 vessels render unified guidance with correct severity and non-empty text", async () => {
+test("All 26 grains x 4 vessels render unified guidance with correct severity and non-empty text", async () => {
   const vesselLabels = {
     pressure_cooker: "Stovetop Cooker",
     rice_cooker: "Rice Cooker",
@@ -539,5 +539,5 @@ test("All 16 grains x 4 vessels render unified guidance with correct severity an
       checked += 1;
     }
   }
-  assert.equal(checked, 64);
+  assert.equal(checked, 104);
 });

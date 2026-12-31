@@ -72,6 +72,38 @@
         <p id="loadErrorMessage">Make sure the app is served over a local HTTP server (for example, <code>python3 -m http.server</code>) because browsers block <code>fetch()</code> requests from <code>file://</code> URLs.</p>
       </section>
 
+      <!-- Top-level App Mode Toggle: Cook | Batter -->
+      <div id="appModeToggle" class="app-mode-toggle" role="group" aria-label="Mode">
+        <button id="appModeCookBtn" class="app-mode-btn" type="button" data-app-mode="cook" aria-pressed="true">Cook</button>
+        <button id="appModeBatterBtn" class="app-mode-btn" type="button" data-app-mode="batter" aria-pressed="false">Batter</button>
+      </div>
+
+      <!-- Batter Selector Card (Batter mode only) -->
+      <section id="batterSelectorCard" class="surface-card selector-bar batter-selector-card" aria-label="Selected batter" hidden>
+        <div class="batter-picker-strip" id="batterPickerStrip" role="group" aria-label="Batter profiles"></div>
+        <div class="batter-header-info">
+          <h2 id="selectedBatterName" class="active-grain-name">Classic Idli Batter</h2>
+          <p id="selectedBatterSubtitle" class="active-grain-meta">Soft, fluffy fermented rice &amp; urad dal cakes</p>
+        </div>
+        <div class="batter-options-row">
+          <div id="batterGrinderWrap" class="batter-option-group" hidden>
+            <span class="field-label field-label-friendly" id="batterGrinderLabel">Grinder</span>
+            <div id="batterGrinderToggle" class="segmented-control batter-segmented" role="group" aria-labelledby="batterGrinderLabel">
+              <button type="button" class="seg-btn" data-grinder="wet_grinder" aria-pressed="true">Wet Grinder</button>
+              <button type="button" class="seg-btn" data-grinder="mixer" aria-pressed="false">Mixer</button>
+            </div>
+          </div>
+          <div id="batterTempWrap" class="batter-option-group" hidden>
+            <span class="field-label field-label-friendly" id="batterTempLabel">Room Temp</span>
+            <div id="batterTempToggle" class="segmented-control batter-segmented" role="group" aria-labelledby="batterTempLabel">
+              <button type="button" class="seg-btn" data-room-temp="warm" aria-pressed="false">Warm ~30°C</button>
+              <button type="button" class="seg-btn" data-room-temp="mild" aria-pressed="true">Mild ~25°C</button>
+              <button type="button" class="seg-btn" data-room-temp="cool" aria-pressed="false">Cool ~20°C</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Compact Active Grain Header & Slim Vessel Bar -->
       <section id="selectorCard" class="surface-card selector-bar" aria-label="Selected grain and cooking vessel" data-i18n-aria-label="aria.selectorCard">
         <div class="active-grain-row">
@@ -243,6 +275,40 @@
               <span id="releaseSpecLabel" class="timing-stage-label">Release</span>
               <strong id="releaseTimeValue" class="timing-stage-value">—</strong>
             </div>
+          </div>
+        </div>
+
+        <div id="batterResultsPanel" class="batter-results-panel" hidden>
+          <div class="batter-ingredients-wrap">
+            <span class="field-label field-label-friendly">Scaled ingredients</span>
+            <ul id="batterIngredientsList" class="batter-ingredients-list" aria-label="Scaled batter ingredients"></ul>
+          </div>
+
+          <div class="batter-water-row">
+            <span class="batter-water-label">Estimated grinding water</span>
+            <strong id="batterWaterValue" class="batter-water-value">—</strong>
+          </div>
+
+          <div class="timing-meta timing-stage-strip batter-stage-strip" role="group" aria-label="Batter stage durations">
+            <div class="timing-stage-col">
+              <span id="batterStage0Label" class="timing-stage-label">Soak</span>
+              <strong id="batterStage0Value" class="timing-stage-value">—</strong>
+            </div>
+            <div class="timing-stage-col">
+              <span id="batterStage1Label" class="timing-stage-label">Grind</span>
+              <strong id="batterStage1Value" class="timing-stage-value">—</strong>
+            </div>
+            <div class="timing-stage-col">
+              <span id="batterStage2Label" class="timing-stage-label">Ferment</span>
+              <strong id="batterStage2Value" class="timing-stage-value">—</strong>
+            </div>
+          </div>
+
+          <p id="batterGrindCue" class="batter-grind-cue"></p>
+
+          <div id="batterTipsCard" class="batter-tips-card" role="note" hidden>
+            <strong class="batter-tips-title">Fermentation tips</strong>
+            <ul id="batterTipsList" class="batter-tips-list"></ul>
           </div>
         </div>
       </section>

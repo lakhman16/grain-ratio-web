@@ -84,6 +84,11 @@
 
   const state = {
     data: null,
+    battersData: null,
+    appMode: "cook", // "cook" | "batter"
+    batterId: "classic-idli",
+    batterGrinder: "wet_grinder", // "wet_grinder" | "mixer"
+    batterRoomTemp: "mild", // "warm" | "mild" | "cool"
     region: "all",
     category: "all",
     searchQuery: "",
@@ -202,6 +207,30 @@
   function cacheElements() {
     const ids = [
       "appShell",
+      "appModeToggle",
+      "appModeCookBtn",
+      "appModeBatterBtn",
+      "batterSelectorCard",
+      "batterPickerStrip",
+      "selectedBatterName",
+      "selectedBatterSubtitle",
+      "batterGrinderWrap",
+      "batterGrinderToggle",
+      "batterTempWrap",
+      "batterTempToggle",
+      "batterResultsPanel",
+      "batterIngredientsList",
+      "batterWaterValue",
+      "batterStage0Label",
+      "batterStage0Value",
+      "batterStage1Label",
+      "batterStage1Value",
+      "batterStage2Label",
+      "batterStage2Value",
+      "batterGrindCue",
+      "batterTipsCard",
+      "batterTipsList",
+      "setupQuoteBanner",
       "srAnnouncer",
       "srAssertiveAnnouncer",
       "themeToggle",
@@ -2944,11 +2973,101 @@
     });
   }
 
+  function getBatterById(id) {
+    if (!state.battersData || !Array.isArray(state.battersData.batters)) return null;
+    return state.battersData.batters.find((b) => b.id === id) || state.battersData.batters[0] || null;
+  }
+
+  function getBatterBatchForState(batter) {
+    const target = batter || getBatterById(state.batterId);
+    if (!target) return null;
+    const cupStandard = getCupStandard(state.cupStandardId);
+    const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+    if (!m || typeof m.computeBatterBatch !== "function") return null;
+    return m.computeBatterBatch({
+      batter: target,
+      totalCups: state.cups,
+      cupMl: cupStandard ? cupStandard.ml : 240,
+      grinder: state.batterGrinder,
+      roomTemp: state.batterRoomTemp
+    });
+  }
+
+  function buildVirtualBatterGrain(batter) {
+    if (!batter) return null;
+    const batch = getBatterBatchForState(batter);
+    const soakMinutes = batch ? batch.soakMinutes : Math.max(0, Number(batter.soakMinutes) || 0);
+    const grindMinutes = batch ? batch.grindMinutes : Math.max(0, Number(batter.grindMinutes) || 0);
+    const finalStageMinutes = batch
+      ? batch.finalStageMinutes
+      : batter.fermented
+        ? Math.round(((batter.fermentHours && batter.fermentHours[state.batterRoomTemp]) || 12) * 60)
+        : Math.max(0, Number(batter.restMinutes) || 0);
+    return {
+      id: `batter:${batter.id}`,
+      isBatter: true,
+      name: batter.name,
+      subtitle: batter.subtitle,
+      region: "India",
+      countries: ["India"],
+      category: "batter",
+      gramsPer240mlCup: 195,
+      soakMinutes,
+      soakNote: (batter.stageHints && batter.stageHints[0]) || batter.grindCue || "",
+      textureNote: batter.grindCue || "",
+      safetyNote: batter.safetyNote || "",
+      vessels: {
+        batter_mode: {
+          waterRatio: Number(batter.waterRatioPerTotalCup) || 0.5,
+          whistles: null,
+          cookMinutes: grindMinutes,
+          naturalReleaseMinutes: finalStageMinutes,
+          tip: batter.grindCue || ""
+        }
+      }
+    };
+  }
+
+  function buildVirtualBatterVessel(batterId) {
+    const cleanId = batterId ? String(batterId).replace(/^batter:/, "") : state.batterId;
+    const batter = getBatterById(cleanId);
+    const stageLabels =
+      batter && Array.isArray(batter.stageLabels) && batter.stageLabels.length === 3
+        ? batter.stageLabels.slice()
+        : batter && batter.fermented
+          ? ["Soak", "Grind", "Ferment"]
+          : ["Soak", "Grind", "Rest"];
+    const stageHints =
+      batter && Array.isArray(batter.stageHints) && batter.stageHints.length === 3
+        ? batter.stageHints.slice()
+        : ["Soak ingredients thoroughly.", "Grind to the target texture.", "Ferment or rest covered."];
+    return {
+      id: "batter_mode",
+      label: "Batter",
+      fullLabel: batter && batter.fermented ? "Batter Prep & Ferment" : "Batter Prep & Rest",
+      stageLabels,
+      stageHints,
+      safetyNote: (batter && batter.safetyNote) || ""
+    };
+  }
+
   function getGrainById(id) {
+    if (typeof id === "string" && id.startsWith("batter:")) {
+      const batter = getBatterById(id.slice("batter:".length));
+      return batter ? buildVirtualBatterGrain(batter) : null;
+    }
     return state.data.grains.find((g) => g.id === id) || null;
   }
 
   function getVesselMeta(id) {
+    if (id === "batter_mode") {
+      const activeTimerId = state.timer && state.timer.grainId;
+      return buildVirtualBatterVessel(
+        activeTimerId && String(activeTimerId).startsWith("batter:")
+          ? activeTimerId
+          : state.batterId
+      );
+    }
     return (
       state.data.meta.vessels.find((v) => v.id === id) || state.data.meta.vessels[0]
     );
@@ -3412,7 +3531,10 @@
   }
 
   function syncTimerToSelection(force = false, { skipNativeStop = false } = {}) {
-    const grain = getGrainById(state.grainId);
+    const useBatter = state.appMode === "batter" && Boolean(getBatterById(state.batterId));
+    const targetGrainId = useBatter ? `batter:${state.batterId}` : state.grainId;
+    const targetVesselId = useBatter ? "batter_mode" : state.vessel;
+    const grain = getGrainById(targetGrainId);
     if (!grain) return;
 
     if (!force && isTimerEngaged()) {
@@ -3428,10 +3550,10 @@
     }
     stopWhistleElapsedLoop();
     stopAutoListen({ skipWakeLockSync: true });
-    const durations = getStageDurationsMs(grain, state.vessel);
+    const durations = getStageDurationsMs(grain, targetVesselId);
     state.timer = {
       grainId: grain.id,
-      vessel: state.vessel,
+      vessel: targetVesselId,
       stageIndex: 0,
       remainingMs: durations[0],
       durationMs: durations[0],
@@ -5880,10 +6002,16 @@
 
   function openCookingMode(triggerEl = null) {
     if (!el.cookingModeOverlay || isCookingModeOpen()) return;
-    const activeGrain = getGrainById(state.grainId);
-    if (!isTimerEngaged() && isUnvalidatedRajmaPreset(activeGrain, state.vessel)) {
-      switchUnvalidatedRajmaToOpenPot();
-      return;
+    if (state.appMode === "batter") {
+      if (!isTimerEngaged()) {
+        syncTimerToSelection(false);
+      }
+    } else {
+      const activeGrain = getGrainById(state.grainId);
+      if (!isTimerEngaged() && isUnvalidatedRajmaPreset(activeGrain, state.vessel)) {
+        switchUnvalidatedRajmaToOpenPot();
+        return;
+      }
     }
     lastCookingModeTrigger = triggerEl || el.openCookingModeBtn || document.activeElement;
     triggerHaptic("light");
@@ -7137,6 +7265,10 @@
   }
 
   function renderScaler() {
+    if (state.appMode === "batter") {
+      renderBatterMode();
+      return;
+    }
     const grain = getGrainById(state.grainId);
     if (!grain) return;
     const vesselMeta = getVesselMeta(state.vessel);
@@ -7988,11 +8120,200 @@
     syncCookingLaunchers();
   }
 
+  function formatBatterCupValue(cups) {
+    if (!Number.isFinite(cups)) return "0";
+    if (cups < 0.1) {
+      const tsp = Math.max(0.5, Math.round(cups * 48 * 2) / 2);
+      return `${tsp % 1 === 0 ? tsp.toFixed(0) : tsp.toFixed(1)} tsp`;
+    }
+    const rounded = Math.round(cups * 100) / 100;
+    const label = rounded % 1 === 0 ? rounded.toFixed(0) : String(rounded).replace(/\.?0+$/, "");
+    return `${label} ${rounded === 1 ? "cup" : "cups"}`;
+  }
+
+  function setAppMode(nextMode) {
+    const mode = nextMode === "batter" ? "batter" : "cook";
+    if (state.appMode === mode) return;
+    state.appMode = mode;
+    if (mode === "batter" && state.inputMode !== "cups") {
+      state.inputMode = "cups";
+      builtDialMode = null;
+    }
+    triggerHaptic("light");
+    if (!isTimerEngaged()) {
+      syncTimerToSelection(false);
+    }
+    renderAll();
+  }
+
+  function renderBatterMode() {
+    const isBatter = state.appMode === "batter";
+    const hasBatters = Boolean(
+      state.battersData && Array.isArray(state.battersData.batters) && state.battersData.batters.length > 0
+    );
+
+    if (el.appModeCookBtn) {
+      el.appModeCookBtn.setAttribute("aria-pressed", String(!isBatter));
+    }
+    if (el.appModeBatterBtn) {
+      el.appModeBatterBtn.setAttribute("aria-pressed", String(isBatter));
+    }
+
+    if (el.batterSelectorCard) el.batterSelectorCard.hidden = !isBatter;
+    if (el.batterResultsPanel) el.batterResultsPanel.hidden = !isBatter;
+    if (el.selectorCard) el.selectorCard.hidden = isBatter;
+
+    const resultsBlock =
+      el.scalerSection && typeof el.scalerSection.querySelector === "function"
+        ? el.scalerSection.querySelector(".results-block")
+        : null;
+    if (resultsBlock) resultsBlock.hidden = isBatter;
+
+    const inputModeToggle =
+      typeof document.getElementById === "function"
+        ? document.getElementById("inputModeToggle")
+        : null;
+    if (inputModeToggle) inputModeToggle.hidden = isBatter;
+
+    if (el.setupQuoteBanner) {
+      el.setupQuoteBanner.hidden = isBatter;
+    }
+
+    if (el.openCookingModeLabel && !isTimerEngaged()) {
+      el.openCookingModeLabel.textContent = isBatter
+        ? "Start Batter Timer"
+        : tOpt("setup.startCooking", "Start Cooking");
+    }
+
+    if (!isBatter || !hasBatters) return;
+
+    const batter = getBatterById(state.batterId);
+    if (!batter) return;
+    if (state.batterId !== batter.id) {
+      state.batterId = batter.id;
+    }
+
+    if (el.batterPickerStrip) {
+      el.batterPickerStrip.innerHTML = "";
+      for (const b of state.battersData.batters) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "batter-pill-btn";
+        btn.dataset.batterId = b.id;
+        btn.setAttribute("aria-pressed", String(b.id === batter.id));
+        btn.textContent = b.name.replace(/\s*\(.*\)\s*$/, "").replace(/\s+Batter$/i, "");
+        el.batterPickerStrip.appendChild(btn);
+      }
+    }
+
+    if (el.selectedBatterName) el.selectedBatterName.textContent = batter.name;
+    if (el.selectedBatterSubtitle) el.selectedBatterSubtitle.textContent = batter.subtitle || "";
+
+    if (el.batterGrinderWrap) {
+      el.batterGrinderWrap.hidden = !batter.supportsGrinderToggle;
+    }
+    if (el.batterGrinderToggle && batter.supportsGrinderToggle) {
+      const btns = el.batterGrinderToggle.querySelectorAll("[data-grinder]");
+      for (const btn of btns) {
+        btn.setAttribute("aria-pressed", String(btn.dataset.grinder === state.batterGrinder));
+      }
+    }
+
+    if (el.batterTempWrap) {
+      el.batterTempWrap.hidden = !batter.fermented;
+    }
+    if (el.batterTempToggle && batter.fermented) {
+      const btns = el.batterTempToggle.querySelectorAll("[data-room-temp]");
+      for (const btn of btns) {
+        btn.setAttribute("aria-pressed", String(btn.dataset.roomTemp === state.batterRoomTemp));
+      }
+    }
+
+    const batch = getBatterBatchForState(batter);
+    if (!batch) return;
+
+    if (el.batterIngredientsList) {
+      el.batterIngredientsList.innerHTML = "";
+      for (const ing of batch.ingredients) {
+        const li = document.createElement("li");
+        li.className = "batter-ingredient-row";
+
+        const main = document.createElement("div");
+        main.className = "batter-ingredient-main";
+        const nameEl = document.createElement("span");
+        nameEl.className = "batter-ingredient-name";
+        nameEl.textContent = ing.name;
+        main.appendChild(nameEl);
+        if (ing.note) {
+          const noteEl = document.createElement("span");
+          noteEl.className = "batter-ingredient-note";
+          noteEl.textContent = ing.note;
+          main.appendChild(noteEl);
+        }
+
+        const amounts = document.createElement("div");
+        amounts.className = "batter-ingredient-amounts";
+        const primaryEl = document.createElement("span");
+        primaryEl.className = "batter-ingredient-primary";
+        primaryEl.textContent = formatBatterCupValue(ing.cups);
+        const secondaryEl = document.createElement("span");
+        secondaryEl.className = "batter-ingredient-secondary";
+        secondaryEl.textContent = `${ing.ml} ml · ${ing.grams} g`;
+        amounts.appendChild(primaryEl);
+        amounts.appendChild(secondaryEl);
+
+        li.appendChild(main);
+        li.appendChild(amounts);
+        el.batterIngredientsList.appendChild(li);
+      }
+    }
+
+    if (el.batterWaterValue) {
+      const wc = Math.round(batch.waterCups * 100) / 100;
+      const wcLabel = wc % 1 === 0 ? wc.toFixed(0) : String(wc).replace(/\.?0+$/, "");
+      el.batterWaterValue.textContent = `${wcLabel} ${wc === 1 ? "cup" : "cups"} · ${batch.waterMl} ml`;
+    }
+
+    if (el.batterStage0Label) el.batterStage0Label.textContent = batch.stageLabels[0];
+    if (el.batterStage0Value) el.batterStage0Value.textContent = formatShortMinutes(batch.soakMinutes);
+    if (el.batterStage1Label) el.batterStage1Label.textContent = batch.stageLabels[1];
+    if (el.batterStage1Value) el.batterStage1Value.textContent = formatShortMinutes(batch.grindMinutes);
+    if (el.batterStage2Label) el.batterStage2Label.textContent = batch.stageLabels[2];
+    if (el.batterStage2Value) {
+      el.batterStage2Value.textContent = batch.fermented
+        ? `${batch.fermentHours} hr`
+        : batch.finalStageMinutes > 0
+          ? formatShortMinutes(batch.finalStageMinutes)
+          : "Fresh";
+    }
+
+    if (el.batterGrindCue) {
+      el.batterGrindCue.textContent = batter.grindCue || "";
+    }
+
+    if (el.batterTipsCard && el.batterTipsList) {
+      const tips =
+        batter.fermented &&
+        state.battersData.meta &&
+        Array.isArray(state.battersData.meta.fermentationTips)
+          ? state.battersData.meta.fermentationTips
+          : [];
+      el.batterTipsCard.hidden = tips.length === 0;
+      el.batterTipsList.innerHTML = "";
+      for (const tip of tips) {
+        const li = document.createElement("li");
+        li.textContent = tip;
+        el.batterTipsList.appendChild(li);
+      }
+    }
+  }
+
   function renderAll() {
     renderFilterChips();
     renderGrainList();
     renderCupControls();
     renderScaler();
+    renderBatterMode();
     renderTimer();
   }
 
@@ -8133,6 +8454,51 @@
   /* -------------------- Events -------------------- */
 
   function bindEvents() {
+    if (el.appModeCookBtn) {
+      el.appModeCookBtn.addEventListener("click", () => setAppMode("cook"));
+    }
+    if (el.appModeBatterBtn) {
+      el.appModeBatterBtn.addEventListener("click", () => setAppMode("batter"));
+    }
+    if (el.batterPickerStrip) {
+      el.batterPickerStrip.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-batter-id]");
+        if (!btn) return;
+        state.batterId = btn.dataset.batterId;
+        triggerHaptic("light");
+        if (!isTimerEngaged()) {
+          syncTimerToSelection(false);
+        }
+        renderBatterMode();
+        renderTimer();
+      });
+    }
+    if (el.batterGrinderToggle) {
+      el.batterGrinderToggle.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-grinder]");
+        if (!btn) return;
+        state.batterGrinder = btn.dataset.grinder;
+        triggerHaptic("light");
+        if (!isTimerEngaged()) {
+          syncTimerToSelection(false);
+        }
+        renderBatterMode();
+        renderTimer();
+      });
+    }
+    if (el.batterTempToggle) {
+      el.batterTempToggle.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-room-temp]");
+        if (!btn) return;
+        state.batterRoomTemp = btn.dataset.roomTemp;
+        triggerHaptic("light");
+        if (!isTimerEngaged()) {
+          syncTimerToSelection(false);
+        }
+        renderBatterMode();
+        renderTimer();
+      });
+    }
     el.themeToggle.addEventListener("click", () => {
       triggerHaptic("light");
       toggleTheme();

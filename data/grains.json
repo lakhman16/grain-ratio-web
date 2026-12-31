@@ -54,6 +54,14 @@
         "label": "Rice"
       },
       {
+        "id": "millet",
+        "label": "Millet"
+      },
+      {
+        "id": "grain",
+        "label": "Grain"
+      },
+      {
         "id": "split_dal",
         "label": "Split Dal"
       },
@@ -961,6 +969,519 @@
         }
       },
       "safetyNote": "Soak dried beans for 6–12 hours, discard the soak water, then boil in fresh water at 100°C for at least 30 minutes and continue cooking until soft. The 70 min Open Pot estimate does not measure the required boil or confirm safe preparation."
+    },
+    {
+      "id": "sona-masoori-rice",
+      "name": "Sona Masoori Rice",
+      "subtitle": "Light aromatic medium-grain South Indian rice",
+      "region": "India",
+      "countries": [
+        "India"
+      ],
+      "category": "rice",
+      "image": "./assets/grains/sona-masoori-ponni.svg",
+      "gramsPer240mlCup": 190,
+      "nutrition": {
+        "kcalPer100g": 356,
+        "proteinPer100g": 7.1,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 2.8
+      },
+      "soakMinutes": 25,
+      "soakNote": "Rinse 2–3× and soak 25 min for even cooking. Use 1:2.5 for softer/curd-rice texture.",
+      "textureNote": "Light, fluffy, softly tender everyday rice",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2,
+          "whistles": "2–3 whistles",
+          "cookMinutes": 7,
+          "naturalReleaseMinutes": 10,
+          "tip": "Use 1:2.5 for softer/curd-rice texture."
+        },
+        "rice_cooker": {
+          "waterRatio": 2.25,
+          "whistles": null,
+          "cookMinutes": 22,
+          "naturalReleaseMinutes": 10,
+          "tip": "Rest 10 min on Warm before fluffing. Use 1:2.5 for softer/curd-rice texture."
+        },
+        "instant_pot": {
+          "waterRatio": 2,
+          "whistles": "High Pressure",
+          "cookMinutes": 4,
+          "naturalReleaseMinutes": 10,
+          "tip": "Use 1:2.5 for softer/curd-rice texture; full 10 min natural release keeps grains fluffy."
+        },
+        "open_pot": {
+          "waterRatio": 2.25,
+          "whistles": null,
+          "cookMinutes": 16,
+          "naturalReleaseMinutes": 8,
+          "tip": "Simmer covered on low for 16 min. Use 1:2.5 for softer/curd-rice texture."
+        }
+      }
+    },
+    {
+      "id": "ponni-boiled-rice",
+      "name": "Ponni Boiled Rice",
+      "subtitle": "Parboiled Tamil Nadu everyday staple rice",
+      "region": "India",
+      "countries": [
+        "India"
+      ],
+      "category": "rice",
+      "image": "./assets/grains/idli-rice.svg",
+      "gramsPer240mlCup": 195,
+      "nutrition": {
+        "kcalPer100g": 351,
+        "proteinPer100g": 7.2,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 2.9
+      },
+      "soakMinutes": 30,
+      "soakNote": "Rinse thoroughly and soak 30 min so parboiled grains hydrate evenly.",
+      "textureNote": "Plump, firm, non-sticky parboiled grains",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.5,
+          "whistles": "3–4 whistles",
+          "cookMinutes": 9,
+          "naturalReleaseMinutes": 10,
+          "tip": "Parboiled Ponni holds its shape well; use 4 whistles for softer rice."
+        },
+        "rice_cooker": {
+          "waterRatio": 2.5,
+          "whistles": null,
+          "cookMinutes": 28,
+          "naturalReleaseMinutes": 10,
+          "tip": "Let rest covered 10 min after switching to Warm before fluffing."
+        },
+        "instant_pot": {
+          "waterRatio": 2.25,
+          "whistles": "High Pressure",
+          "cookMinutes": 8,
+          "naturalReleaseMinutes": 10,
+          "tip": "Full 10 min natural release finishes the center without splitting grains."
+        },
+        "open_pot": {
+          "waterRatio": 3,
+          "whistles": null,
+          "cookMinutes": 28,
+          "naturalReleaseMinutes": 8,
+          "tip": "Simmer gently until tender; drain any unabsorbed water if needed."
+        }
+      }
+    },
+    {
+      "id": "kerala-red-matta-rice",
+      "name": "Kerala Red Matta Rice",
+      "subtitle": "Parboiled coarse red rice (Rosematta)",
+      "region": "India",
+      "countries": [
+        "India"
+      ],
+      "category": "rice",
+      "image": "./assets/grains/kerala-palakkadan-matta.svg",
+      "gramsPer240mlCup": 195,
+      "nutrition": {
+        "kcalPer100g": 354,
+        "proteinPer100g": 7.6,
+        "servingGramsDry": 60,
+        "cookedYieldMultiplier": 2.8
+      },
+      "soakMinutes": 45,
+      "soakNote": "Wash thoroughly and soak 45 min. Drain excess starch water after cooking.",
+      "textureNote": "Nutty, chewy, earthy red parboiled grains",
+      "safetyNote": "Never fill pressure cooker past 50%; drain excess starch water after cooking.",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 3.5,
+          "whistles": "5–6 whistles",
+          "cookMinutes": 20,
+          "naturalReleaseMinutes": 20,
+          "tip": "Never fill pressure cooker past 50%; drain excess starch water after cooking."
+        },
+        "rice_cooker": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 42,
+          "naturalReleaseMinutes": 10,
+          "tip": "Keep lid closed through the cycle; drain excess starch water if remaining."
+        },
+        "instant_pot": {
+          "waterRatio": 3,
+          "whistles": "High Pressure",
+          "cookMinutes": 20,
+          "naturalReleaseMinutes": 15,
+          "tip": "Never fill inner pot past 50%; drain excess starch water after release."
+        },
+        "open_pot": {
+          "waterRatio": 5,
+          "whistles": null,
+          "cookMinutes": 45,
+          "naturalReleaseMinutes": 5,
+          "tip": "Cook 45 min at a steady boil, then drain excess starch water thoroughly."
+        }
+      }
+    },
+    {
+      "id": "foxtail-millet",
+      "name": "Foxtail Millet (Thinai)",
+      "subtitle": "Golden gluten-free small millet",
+      "region": "India",
+      "countries": [
+        "India"
+      ],
+      "category": "millet",
+      "image": "./assets/grains/sona-masoori-ponni.svg",
+      "gramsPer240mlCup": 185,
+      "nutrition": {
+        "kcalPer100g": 331,
+        "proteinPer100g": 12.3,
+        "servingGramsDry": 50,
+        "cookedYieldMultiplier": 2.9
+      },
+      "soakMinutes": 25,
+      "soakNote": "Rinse 2–3× and soak 25 min. Rest 10 min covered and fluff with a fork—do not stir hot.",
+      "textureNote": "Light, fluffy, rice-like separate grains",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.75,
+          "whistles": "2 whistles",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10,
+          "tip": "Rest 10 min covered and fluff with a fork—do not stir hot."
+        },
+        "rice_cooker": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 18,
+          "naturalReleaseMinutes": 10,
+          "tip": "Rest 10 min covered and fluff with a fork—do not stir hot."
+        },
+        "instant_pot": {
+          "waterRatio": 1.75,
+          "whistles": "High Pressure",
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 10,
+          "tip": "Rest 10 min covered and fluff with a fork—do not stir hot."
+        },
+        "open_pot": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 14,
+          "naturalReleaseMinutes": 10,
+          "tip": "Simmer 14 min, rest 10 min covered, and fluff with a fork—do not stir hot."
+        }
+      }
+    },
+    {
+      "id": "little-millet",
+      "name": "Little Millet (Samai)",
+      "subtitle": "Fine-grained mild South Indian millet",
+      "region": "India",
+      "countries": [
+        "India"
+      ],
+      "category": "millet",
+      "image": "./assets/grains/seeraga-samba.svg",
+      "gramsPer240mlCup": 185,
+      "nutrition": {
+        "kcalPer100g": 341,
+        "proteinPer100g": 7.7,
+        "servingGramsDry": 50,
+        "cookedYieldMultiplier": 2.9
+      },
+      "soakMinutes": 20,
+      "soakNote": "Rinse gently 2–3× and soak 20 min for light, fluffy grains.",
+      "textureNote": "Delicate, soft, slightly nutty rice alternative",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.75,
+          "whistles": "2 whistles",
+          "cookMinutes": 5,
+          "naturalReleaseMinutes": 10,
+          "tip": "Let rest covered after natural release and fluff gently with a fork."
+        },
+        "rice_cooker": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 17,
+          "naturalReleaseMinutes": 10,
+          "tip": "Rest 10 min on Warm before fluffing to avoid clumping."
+        },
+        "instant_pot": {
+          "waterRatio": 1.75,
+          "whistles": "High Pressure",
+          "cookMinutes": 5,
+          "naturalReleaseMinutes": 10,
+          "tip": "Full 10 min natural release keeps the fine grains separate."
+        },
+        "open_pot": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 13,
+          "naturalReleaseMinutes": 10,
+          "tip": "Simmer 13 min covered, then rest 10 min off the heat before fluffing."
+        }
+      }
+    },
+    {
+      "id": "quinoa",
+      "name": "Quinoa",
+      "subtitle": "Protein-rich Andean pseudocereal",
+      "region": "Global",
+      "countries": [
+        "Global"
+      ],
+      "category": "grain",
+      "image": "./assets/grains/jasmine-rice.svg",
+      "gramsPer240mlCup": 170,
+      "nutrition": {
+        "kcalPer100g": 368,
+        "proteinPer100g": 14.1,
+        "servingGramsDry": 50,
+        "cookedYieldMultiplier": 3
+      },
+      "soakMinutes": 0,
+      "soakNote": "No soak required. Rinse thoroughly in a fine mesh sieve to remove bitter saponins.",
+      "textureNote": "Fluffy, light, slightly crunchy spiral tails",
+      "safetyNote": "Rinse thoroughly in fine mesh sieve to remove bitter saponins.",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 1.5,
+          "whistles": "1 whistle",
+          "cookMinutes": 3,
+          "naturalReleaseMinutes": 10,
+          "tip": "Rinse thoroughly in fine mesh sieve before pressure cooking."
+        },
+        "rice_cooker": {
+          "waterRatio": 1.75,
+          "whistles": null,
+          "cookMinutes": 18,
+          "naturalReleaseMinutes": 5,
+          "tip": "Fluff gently with a fork after a 5 min covered rest."
+        },
+        "instant_pot": {
+          "waterRatio": 1.25,
+          "whistles": "High Pressure",
+          "cookMinutes": 3,
+          "naturalReleaseMinutes": 10,
+          "tip": "Rinse well and drain thoroughly so extra rinse water does not dilute 1:1.25."
+        },
+        "open_pot": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 15,
+          "naturalReleaseMinutes": 5,
+          "tip": "Simmer 15 min covered, then rest 5 min off heat and fluff with a fork."
+        }
+      }
+    },
+    {
+      "id": "rolled-oats",
+      "name": "Rolled Oats",
+      "subtitle": "Old-fashioned steamed oat flakes",
+      "region": "Global",
+      "countries": [
+        "Global"
+      ],
+      "category": "grain",
+      "image": "./assets/grains/yellow-moong-dal.svg",
+      "gramsPer240mlCup": 90,
+      "nutrition": {
+        "kcalPer100g": 389,
+        "proteinPer100g": 16.9,
+        "servingGramsDry": 40,
+        "cookedYieldMultiplier": 2.5
+      },
+      "soakMinutes": 0,
+      "soakNote": "No soak required; stir directly into water or milk and watch for foaming.",
+      "textureNote": "Creamy, soft, hearty breakfast porridge",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2,
+          "whistles": "1 whistle (low)",
+          "cookMinutes": 3,
+          "naturalReleaseMinutes": 5,
+          "tip": "Oats foam quickly — keep heat low and follow cooker fill limits."
+        },
+        "rice_cooker": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 5,
+          "tip": "Use porridge mode if available to prevent bubbling over."
+        },
+        "instant_pot": {
+          "waterRatio": 1.75,
+          "whistles": "High Pressure",
+          "cookMinutes": 3,
+          "naturalReleaseMinutes": 10,
+          "tip": "Let pressure release naturally for 10 min so oats do not sputter from the valve."
+        },
+        "open_pot": {
+          "waterRatio": 2,
+          "whistles": null,
+          "cookMinutes": 6,
+          "naturalReleaseMinutes": 3,
+          "tip": "Stir occasionally over gentle heat for 6 min for creamy rolled oats."
+        }
+      }
+    },
+    {
+      "id": "whole-green-moong-sabut",
+      "name": "Whole Green Moong",
+      "subtitle": "Whole green mung beans (sabut moong)",
+      "region": "India",
+      "countries": [
+        "India"
+      ],
+      "category": "whole_legumes",
+      "image": "./assets/grains/whole-green-moong.svg",
+      "gramsPer240mlCup": 205,
+      "nutrition": {
+        "kcalPer100g": 347,
+        "proteinPer100g": 23.9,
+        "servingGramsDry": 55,
+        "cookedYieldMultiplier": 2.8
+      },
+      "soakMinutes": 210,
+      "soakNote": "Soak 3.5 hours (210 min). Avoid oversoaking or skins separate.",
+      "textureNote": "Intact tender beans with mild earthy flavor",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.5,
+          "whistles": "3–4 whistles",
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 10,
+          "tip": "Avoid oversoaking or skins separate during cooking."
+        },
+        "rice_cooker": {
+          "waterRatio": 3,
+          "whistles": null,
+          "cookMinutes": 45,
+          "naturalReleaseMinutes": 10,
+          "tip": "Use only if your rice cooker supports dried legumes; keep lid closed."
+        },
+        "instant_pot": {
+          "waterRatio": 2.25,
+          "whistles": "High Pressure",
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 10,
+          "tip": "Avoid oversoaking or skins separate; 10 min natural release keeps beans whole."
+        },
+        "open_pot": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 40,
+          "naturalReleaseMinutes": 5,
+          "tip": "Simmer gently for 40 min with lid slightly cracked to protect skins."
+        }
+      }
+    },
+    {
+      "id": "kala-chana",
+      "name": "Kala Chana (Black Chickpeas)",
+      "subtitle": "Small dark desi chickpeas",
+      "region": "India",
+      "countries": [
+        "India"
+      ],
+      "category": "whole_legumes",
+      "image": "./assets/grains/whole-black-urad.svg",
+      "gramsPer240mlCup": 200,
+      "nutrition": {
+        "kcalPer100g": 360,
+        "proteinPer100g": 19.3,
+        "servingGramsDry": 55,
+        "cookedYieldMultiplier": 2.6
+      },
+      "soakMinutes": 600,
+      "soakNote": "Soak 10 hours overnight; discard soaking water and cook in fresh water.",
+      "textureNote": "Firm, nutty, dense chickpeas with deep flavor",
+      "safetyNote": "Overnight soak is mandatory.",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 3,
+          "whistles": "6–7 whistles",
+          "cookMinutes": 25,
+          "naturalReleaseMinutes": 15,
+          "tip": "Overnight soak is mandatory. Discard soaking water and follow fill limits."
+        },
+        "rice_cooker": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 70,
+          "naturalReleaseMinutes": 10,
+          "tip": "Use only if your rice cooker supports dried legumes; overnight soak is mandatory."
+        },
+        "instant_pot": {
+          "waterRatio": 2.5,
+          "whistles": "High Pressure",
+          "cookMinutes": 28,
+          "naturalReleaseMinutes": 15,
+          "tip": "Overnight soak is mandatory. Allow full 15 min natural release."
+        },
+        "open_pot": {
+          "waterRatio": 4,
+          "whistles": null,
+          "cookMinutes": 65,
+          "naturalReleaseMinutes": 10,
+          "tip": "Simmer steadily for 65 min until a chickpea crushes cleanly between fingers."
+        }
+      }
+    },
+    {
+      "id": "lobia",
+      "name": "Lobia (Black-Eyed Peas)",
+      "subtitle": "Creamy speckled cowpeas (Chawli)",
+      "region": "India",
+      "countries": [
+        "India"
+      ],
+      "category": "whole_legumes",
+      "image": "./assets/grains/rajma-kidney-beans.svg",
+      "gramsPer240mlCup": 170,
+      "nutrition": {
+        "kcalPer100g": 336,
+        "proteinPer100g": 23.5,
+        "servingGramsDry": 55,
+        "cookedYieldMultiplier": 2.7
+      },
+      "soakMinutes": 300,
+      "soakNote": "Soak 5 hours (300 min), then drain and rinse before cooking in fresh water.",
+      "textureNote": "Tender, creamy beans that hold their shape",
+      "vessels": {
+        "pressure_cooker": {
+          "waterRatio": 2.5,
+          "whistles": "3–4 whistles",
+          "cookMinutes": 12,
+          "naturalReleaseMinutes": 10,
+          "tip": "Soaked lobia cooks faster than chickpeas; check tenderness after natural release."
+        },
+        "rice_cooker": {
+          "waterRatio": 3,
+          "whistles": null,
+          "cookMinutes": 48,
+          "naturalReleaseMinutes": 10,
+          "tip": "Use only if your rice cooker supports dried legumes; keep lid closed."
+        },
+        "instant_pot": {
+          "waterRatio": 2.25,
+          "whistles": "High Pressure",
+          "cookMinutes": 11,
+          "naturalReleaseMinutes": 10,
+          "tip": "Full 10 min natural release keeps the delicate skins intact."
+        },
+        "open_pot": {
+          "waterRatio": 3.5,
+          "whistles": null,
+          "cookMinutes": 45,
+          "naturalReleaseMinutes": 5,
+          "tip": "Simmer gently for 45 min until creamy inside; add hot water if needed."
+        }
+      }
     }
   ]
 }

@@ -5600,4 +5600,241 @@ body.a11y-layout .stepper-header {
   }
 }
 
+/* -------------------- Cook | Batter Top-Level Mode & Batter Ratio Mode -------------------- */
+
+.app-mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+.app-mode-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.app-mode-btn[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.batter-selector-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.batter-picker-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.batter-picker-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.batter-pill-btn {
+  appearance: none;
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.batter-pill-btn[aria-pressed="true"] {
+  background: var(--active-soft-bg, var(--accent));
+  border-color: var(--active-soft-border, var(--accent));
+  color: var(--active-soft-text, #fff);
+}
+
+.batter-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.batter-options-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.batter-option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.batter-segmented {
+  width: 100%;
+}
+
+.batter-results-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.batter-ingredients-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.batter-ingredients-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.batter-ingredient-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.batter-ingredient-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.batter-ingredient-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.batter-ingredient-note {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.batter-ingredient-amounts {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.batter-ingredient-primary {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.batter-ingredient-secondary {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.batter-water-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--active-soft-bg, rgba(16, 120, 74, 0.08));
+  border: 1px solid var(--active-soft-border, rgba(16, 120, 74, 0.25));
+}
+
+.batter-water-label {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.batter-water-value {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--active-soft-text, var(--accent));
+  font-variant-numeric: tabular-nums;
+}
+
+.batter-grind-cue {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.batter-tips-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.batter-tips-title {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.batter-tips-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+:root[data-theme="matrix"] .app-mode-toggle,
+:root[data-theme="matrix"] .batter-pill-btn,
+:root[data-theme="matrix"] .batter-ingredient-row,
+:root[data-theme="matrix"] .batter-tips-card {
+  border-style: dotted;
+}
+
+:root[data-theme="matrix"] .app-mode-btn[aria-pressed="true"],
+:root[data-theme="matrix"] .batter-pill-btn[aria-pressed="true"] {
+  background: #d71921;
+  border-color: #d71921;
+  color: #ffffff;
+}
+
 

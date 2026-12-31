@@ -171,8 +171,8 @@ async function mountApp({ savedState = null, randomValue = 0 } = {}) {
   return { getEl };
 }
 
-test("All 16 grains carry valid dry per-100g nutrition baselines and scale accurately", () => {
-  assert.equal(grainsData.grains.length, 16);
+test("All 26 grains carry valid dry per-100g nutrition baselines and scale accurately", () => {
+  assert.equal(grainsData.grains.length, 26);
   for (const grain of grainsData.grains) {
     const n = grain.nutrition;
     assert.ok(n && typeof n === "object", `${grain.id} missing nutrition object`);

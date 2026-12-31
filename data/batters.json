@@ -1,0 +1,204 @@
+{
+  "meta": {
+    "version": "1.0.0",
+    "description": "Traditional South Indian batter ratios, grinding cues, water estimates, and room-temperature fermentation timers for GrainCue.",
+    "roomTemps": [
+      {
+        "id": "warm",
+        "label": "Warm ~30°C",
+        "shortLabel": "Warm",
+        "tempLabel": "~30°C"
+      },
+      {
+        "id": "mild",
+        "label": "Mild ~25°C",
+        "shortLabel": "Mild",
+        "tempLabel": "~25°C"
+      },
+      {
+        "id": "cool",
+        "label": "Cool ~20°C",
+        "shortLabel": "Cool",
+        "tempLabel": "~20°C"
+      }
+    ],
+    "grinders": [
+      {
+        "id": "wet_grinder",
+        "label": "Wet Grinder"
+      },
+      {
+        "id": "mixer",
+        "label": "Mixer"
+      }
+    ],
+    "fermentationTips": [
+      "Salt timing: In Warm (~30°C) kitchens, mix salt in right before steaming/cooking so the batter doesn't over-ferment; in Mild/Cool rooms, salt may be mixed in before fermenting.",
+      "Cool-room trick: Place the covered batter bowl inside an unheated oven with only the oven light switched on for gentle warmth.",
+      "24h safety cutoff: Discard batter left at room temperature past 24 hours; refrigerate promptly once risen."
+    ]
+  },
+  "batters": [
+    {
+      "id": "classic-idli",
+      "name": "Classic Idli Batter",
+      "subtitle": "Soft, fluffy fermented rice & urad dal cakes",
+      "fermented": true,
+      "soakMinutes": 300,
+      "grindMinutes": 30,
+      "grindCue": "Grind urad dal with ice-cold water until airy and fluffy—pass the float test (a small drop floats in a bowl of water). Grind rice slightly coarse.",
+      "waterRatioPerBaseCup": 1.15,
+      "supportsGrinderToggle": true,
+      "defaultGrinder": "wet_grinder",
+      "profiles": {
+        "wet_grinder": {
+          "ingredients": [
+            { "id": "idli-rice", "name": "Idli Rice (Parboiled)", "ratio": 4, "gramsPer240mlCup": 195 },
+            { "id": "urad-dal", "name": "Whole Urad Dal", "ratio": 1, "gramsPer240mlCup": 200 },
+            { "id": "fenugreek", "name": "Fenugreek Seeds (Methi)", "ratio": 0.03125, "gramsPer240mlCup": 180, "note": "Optional (~1 tsp per 4 cups rice)" }
+          ],
+          "waterRatioPerTotalCup": 0.52,
+          "grindMinutes": 35
+        },
+        "mixer": {
+          "ingredients": [
+            { "id": "idli-rice", "name": "Idli Rice (Parboiled)", "ratio": 3, "gramsPer240mlCup": 195 },
+            { "id": "urad-dal", "name": "Whole Urad Dal", "ratio": 1, "gramsPer240mlCup": 200 },
+            { "id": "fenugreek", "name": "Fenugreek Seeds (Methi)", "ratio": 0.0625, "gramsPer240mlCup": 180, "note": "Helps aeration in mixer jars" }
+          ],
+          "waterRatioPerTotalCup": 0.56,
+          "grindMinutes": 20
+        }
+      },
+      "baseCupUnit": "total_batch",
+      "fermentHours": {
+        "warm": 8,
+        "mild": 12,
+        "cool": 18
+      },
+      "restMinutes": 0,
+      "stageLabels": ["Soak", "Grind", "Ferment"],
+      "stageHints": [
+        "Soak rice, urad dal, and fenugreek for 5 hours in fresh water. Drain and reserve soaking water if using.",
+        "Use ice-cold water so the batter stays cool. Urad dal passes the float test when fluffy; grind rice slightly textured.",
+        "Cover loosely with headroom to double. Refrigerate after rising; never leave past the 24h room-temp safety cutoff."
+      ],
+      "safetyNote": "24h safety cutoff at room temperature. Always use a bowl with at least 2× headspace so fermented batter does not overflow."
+    },
+    {
+      "id": "crispy-dosa",
+      "name": "Crispy Dosa Batter",
+      "subtitle": "Golden, crisp fermented rice & lentil crêpes",
+      "fermented": true,
+      "soakMinutes": 300,
+      "grindMinutes": 30,
+      "grindCue": "Grind smooth and silky—slightly thinner and finer than idli batter so it spreads thinly on a hot tawa.",
+      "waterRatioPerBaseCup": 1.25,
+      "supportsGrinderToggle": false,
+      "ingredients": [
+        { "id": "idli-rice", "name": "Idli / Raw Rice", "ratio": 3, "gramsPer240mlCup": 195 },
+        { "id": "urad-dal", "name": "Whole Urad Dal", "ratio": 1, "gramsPer240mlCup": 200 },
+        { "id": "chana-dal", "name": "Chana Dal", "ratio": 0.25, "gramsPer240mlCup": 195, "note": "For golden browning & crisp edges" },
+        { "id": "fenugreek", "name": "Fenugreek Seeds (Methi)", "ratio": 0.0625, "gramsPer240mlCup": 180 }
+      ],
+      "waterRatioPerTotalCup": 0.58,
+      "fermentHours": {
+        "warm": 7,
+        "mild": 11,
+        "cool": 16
+      },
+      "restMinutes": 0,
+      "stageLabels": ["Soak", "Grind", "Ferment"],
+      "stageHints": [
+        "Rinse and soak rice, urad dal, chana dal, and fenugreek for 5 hours.",
+        "Grind together or separately to a smooth, pourable pancake-like consistency.",
+        "Ferment until domed and lightly tangy. Refrigerate after rising; discard if left at room temp past 24h."
+      ],
+      "safetyNote": "24h safety cutoff at room temperature. Refrigerate promptly once fermented."
+    },
+    {
+      "id": "adai",
+      "name": "Adai Batter",
+      "subtitle": "High-protein savory multi-lentil crêpes",
+      "fermented": false,
+      "soakMinutes": 150,
+      "grindMinutes": 15,
+      "grindCue": "Grind coarse with a light rava-like texture so the adai cooks up crisp outside and hearty inside.",
+      "waterRatioPerBaseCup": 0.9,
+      "supportsGrinderToggle": false,
+      "ingredients": [
+        { "id": "raw-rice", "name": "Raw / Parboiled Rice", "ratio": 1, "gramsPer240mlCup": 190 },
+        { "id": "toor-dal", "name": "Toor Dal", "ratio": 0.5, "gramsPer240mlCup": 195 },
+        { "id": "chana-dal", "name": "Chana Dal", "ratio": 0.5, "gramsPer240mlCup": 195 },
+        { "id": "urad-dal", "name": "Urad Dal", "ratio": 0.25, "gramsPer240mlCup": 200 },
+        { "id": "moong-dal", "name": "Moong Dal", "ratio": 0.25, "gramsPer240mlCup": 200 }
+      ],
+      "waterRatioPerTotalCup": 0.45,
+      "fermentHours": null,
+      "restMinutes": 30,
+      "stageLabels": ["Soak", "Grind", "Rest"],
+      "stageHints": [
+        "Rinse and soak rice with all 4 dals for 2.5 hours.",
+        "Grind coarse with ginger, red chilies, cumin, and asafoetida (no fermentation needed).",
+        "Rest 30 min covered so the coarse rice and dals hydrate evenly before spreading."
+      ],
+      "safetyNote": "Unfermented batter—rest 30 min and cook fresh, or refrigerate immediately."
+    },
+    {
+      "id": "pesarattu",
+      "name": "Pesarattu (Moong Dosa)",
+      "subtitle": "Fresh Andhra whole green moong crêpes",
+      "fermented": false,
+      "soakMinutes": 270,
+      "grindMinutes": 15,
+      "grindCue": "Grind smooth with fresh ginger, green chilies, and cumin until glossy and spreadable.",
+      "waterRatioPerBaseCup": 0.85,
+      "supportsGrinderToggle": false,
+      "ingredients": [
+        { "id": "whole-green-moong", "name": "Whole Green Moong", "ratio": 1, "gramsPer240mlCup": 205 },
+        { "id": "raw-rice", "name": "Raw Rice (Optional)", "ratio": 0.125, "gramsPer240mlCup": 190, "note": "Adds extra crispness" }
+      ],
+      "waterRatioPerTotalCup": 0.5,
+      "fermentHours": null,
+      "restMinutes": 0,
+      "stageLabels": ["Soak", "Grind", "Rest"],
+      "stageHints": [
+        "Rinse and soak whole green moong (and optional rice) for 4.5 hours.",
+        "Grind smooth with green chili, ginger, cumin, and salt to taste.",
+        "No fermentation needed—use fresh immediately for crisp green dosa."
+      ],
+      "safetyNote": "Use fresh right after grinding; refrigerate unused batter promptly."
+    },
+    {
+      "id": "ragi-millet-dosa",
+      "name": "Ragi / Millet Dosa",
+      "subtitle": "Earthy fermented finger millet & rice crêpes",
+      "fermented": true,
+      "soakMinutes": 300,
+      "grindMinutes": 25,
+      "grindCue": "Grind smooth and silky so the ragi/millet blends completely with the aerated urad dal.",
+      "waterRatioPerBaseCup": 1.3,
+      "supportsGrinderToggle": false,
+      "ingredients": [
+        { "id": "ragi-millet", "name": "Ragi / Millet", "ratio": 2, "gramsPer240mlCup": 185 },
+        { "id": "idli-rice", "name": "Idli Rice", "ratio": 1, "gramsPer240mlCup": 195 },
+        { "id": "whole-urad", "name": "Whole Urad Dal", "ratio": 1, "gramsPer240mlCup": 200 },
+        { "id": "fenugreek", "name": "Fenugreek Seeds (Methi)", "ratio": 0.0625, "gramsPer240mlCup": 180 }
+      ],
+      "waterRatioPerTotalCup": 0.6,
+      "fermentHours": {
+        "warm": 9,
+        "mild": 13,
+        "cool": 18
+      },
+      "restMinutes": 0,
+      "stageLabels": ["Soak", "Grind", "Ferment"],
+      "stageHints": [
+        "Rinse ragi/millet carefully; soak with idli rice, whole urad dal, and fenugreek for 5 hours.",
+        "Grind smooth using chilled water; combine thoroughly with clean hands to kick-start fermentation.",
+        "Ferment until bubbly and risen. Refrigerate after rising; 24h room-temp safety cutoff."
+      ],
+      "safetyNote": "24h safety cutoff at room temperature. Ferment covered with ample headroom."
+    }
+  ]
+}
