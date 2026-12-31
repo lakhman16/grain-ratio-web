@@ -415,26 +415,37 @@ test("app.js loads batters.json, supports Cups | Grams toggle, starts Grind time
 
   // Switch to Grams mode -> dial steps 200..1000 in 100g increments
   app.getEl("inputModeToggle").click(gModeBtn);
-  assert.equal(app.getEl("cupsLabel").textContent, "Total dry weight (g)");
+  assert.equal(app.getEl("cupsLabel").textContent, "Dry mix weight");
   assert.equal(app.getEl("cupDial").children[0].dataset.cups, "200");
   assert.equal(app.getEl("cupDial").children[1].dataset.cups, "300");
   assert.equal(app.getEl("cupDial").children[app.getEl("cupDial").children.length - 1].dataset.cups, "1000");
   const firstIngPrimary = app.getEl("batterIngredientsList").children[0].querySelector(".batter-ingredient-primary");
   assert.match(firstIngPrimary.textContent, /g$/);
-  // Switch back to Cups
+  // Tap-to-check ingredient row toggles aria-checked and resets when switching quantity
+  const firstIngRow = app.getEl("batterIngredientsList").children[0];
+  assert.equal(firstIngRow.getAttribute("aria-checked"), "false");
+  firstIngRow.click();
+  assert.equal(firstIngRow.getAttribute("aria-checked"), "true");
+  // Ready-by estimate is populated
+  assert.match(app.getEl("batterReadyEstimate").textContent, /Start now → Ready ~/);
+  // Switch back to Cups -> checked state resets cleanly
   const cupsModeBtn = toggleBtns.find((c) => c.dataset.inputMode === "cups");
   app.getEl("inputModeToggle").click(cupsModeBtn);
   assert.equal(app.getEl("cupsLabel").textContent, "How many cups?");
+  assert.equal(app.getEl("batterIngredientsList").children[0].getAttribute("aria-checked"), "false");
 
   // Room temp toggle updates Ferment duration dynamically
   const warmBtn = app.getEl("batterTempToggle").children.find((c) => c.dataset.roomTemp === "warm");
   app.getEl("batterTempToggle").click(warmBtn);
   assert.equal(app.getEl("batterStage2Value").textContent, "8 hr");
 
-  // Choose Batter picker lists all 5 batters
+  // Choose Batter picker lists all 5 batters with quick-scan tags
   app.getEl("openBatterPickerBtn").click();
   assert.equal(app.getEl("batterPickerModal").hidden, false);
   assert.equal(app.getEl("batterPickerList").children.length, 5);
+  assert.match(app.getEl("batterPickerList").children[0].querySelector(".batter-picker-item-meta").textContent, /Fermented · 8 hr/);
+  assert.match(app.getEl("batterPickerList").children[2].querySelector(".batter-picker-item-meta").textContent, /No ferment · 30 min rest/);
+  assert.match(app.getEl("batterPickerList").children[3].querySelector(".batter-picker-item-meta").textContent, /No ferment · Instant/);
   app.getEl("closeBatterPickerBtn").click();
 
   // How to prepare & notes drawer has separate guidance & separate batter:<id> notes storage
@@ -465,6 +476,16 @@ test("app.js loads batters.json, supports Cups | Grams toggle, starts Grind time
   assert.equal(app.getEl("cmMethodMeta").textContent, "Batter");
   assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Soak");
 
+  // Cross-mode timer protection: switching to Cook while Batter timer is running does NOT overwrite it
+  app.getEl("cmPrimaryBtn").click(); // starts Soak
+  app.getEl("closeCookingModeBtn").click();
+  app.getEl("appModeCookBtn").click();
+  assert.match(app.getEl("openCookingModeLabel").textContent, /Open Classic Idli Batter/);
+  app.getEl("appModeBatterBtn").click();
+  app.getEl("openCookingModeBtn").click();
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Pause");
+  app.getEl("cmPrimaryBtn").click(); // pause Soak before skipping
+
   // Skip Stage 1 (Soak) -> Stage 2 (Grind) shows Start Grind (NOT auto-skip)
   app.getEl("cmSkipBtn").click();
   if (app.getEl("cmConfirmProceedBtn") && !app.getEl("cmConfirmBar").hidden) {
@@ -479,7 +500,8 @@ test("app.js loads batters.json, supports Cups | Grams toggle, starts Grind time
   assert.equal(app.getEl("cmPrimaryBtn").textContent, "Pause");
   assert.equal(app.getEl("cmActiveStageLabel").textContent, "Grind");
 
-  // Tapping Pause pauses Grind cleanly
+  // Wait briefly so remainingMs < durationMs, then tapping Pause shows Resume Grind
+  await new Promise((r) => setTimeout(r, 15));
   app.getEl("cmPrimaryBtn").click();
   assert.equal(app.getEl("cmPrimaryBtn").textContent, "Resume Grind");
 
@@ -537,11 +559,76 @@ test("app.js loads batters.json, supports Cups | Grams toggle, starts Grind time
   assert.equal(app.getEl("cmResetBtn").textContent, "Start Over");
 });
 
-test("Offline SW precache, cleaned Batter 1-page UI, segmented controls, and compact 2-row filter bar CSS are in place", () => {
+test("Batter nutrition/yield scaling, Ready-by ETA rollover, and saved Batter setups work accurately", async () => {
+  // All 5 batters have valid dry per-100g nutrition & yield baselines
+  for (const batter of battersData.batters) {
+    const nut = measurements.calculateBatterNutrition(500, batter.nutrition);
+    assert.ok(nut, `${batter.id} missing nutrition`);
+    assert.ok(nut.kcal > 1000 && nut.kcal < 2500);
+    assert.ok(nut.proteinGrams > 20 && nut.proteinGrams < 200);
+    assert.ok(nut.carbsGrams > 100 && nut.fiberGrams > 5);
+    assert.ok(nut.yieldCount >= 5);
+    assert.ok(nut.yieldUnit && typeof nut.yieldUnit === "string");
+  }
+
+  // Same-day and next-day Ready-by estimate
+  const morningMs = new Date(2026, 11, 30, 8, 0, 0).getTime();
+  const sameDay = measurements.computeBatterReadyEstimate(morningMs, 180); // 11:00 AM today
+  assert.equal(sameDay.dayKey, "today");
+  assert.equal(sameDay.timeText, "11:00 AM");
+  const eveningMs = new Date(2026, 11, 30, 18, 0, 0).getTime();
+  const nextDay = measurements.computeBatterReadyEstimate(eveningMs, 17 * 60 + 35); // 11:35 AM tomorrow
+  assert.equal(nextDay.dayKey, "tomorrow");
+  assert.equal(nextDay.timeText, "11:35 AM");
+
+  // Save & restore Batter setup through My Saved Setups
+  const app = await mountAppWithBatters();
+  app.getEl("appModeBatterBtn").click();
+  const mixerBtn = app.getEl("batterGrinderToggle").children.find((c) => c.dataset.grinder === "mixer");
+  app.getEl("batterGrinderToggle").click(mixerBtn);
+  const coolBtn = app.getEl("batterTempToggle").children.find((c) => c.dataset.roomTemp === "cool");
+  app.getEl("batterTempToggle").click(coolBtn);
+  const gModeBtn = app.getEl("inputModeToggle").children.find((c) => c.dataset.inputMode === "g");
+  app.getEl("inputModeToggle").click(gModeBtn);
+
+  app.getEl("openSetupsBtn").click();
+  assert.match(app.getEl("setupsCurrentSummary").textContent, /Classic Idli Batter/);
+  assert.match(app.getEl("setupsCurrentSummary").textContent, /Mixer/);
+  app.getEl("setupsShowSaveBtn").click();
+  app.getEl("setupNameInput").value = "Sunday Idli";
+  app.getEl("setupsSaveForm").dispatchEvent({ type: "submit" });
+  for (let i = 0; i < 6; i += 1) await new Promise((r) => setImmediate(r));
+  const savedPayload = JSON.parse(app.storage.get("graincue_saved_setups_v1"));
+  assert.equal(savedPayload.setups.length, 1);
+  assert.equal(savedPayload.setups[0].kind, "batter");
+  assert.equal(savedPayload.setups[0].batterGrinder, "mixer");
+  assert.equal(savedPayload.setups[0].batterRoomTemp, "cool");
+  assert.equal(savedPayload.setups[0].batterInputMode, "g");
+
+  // Switch back to Cook mode, open My Saved Setups, restore Sunday Idli -> switches back to Batter & hydrates!
+  app.getEl("closeSetupsModalBtn").click();
+  app.getEl("appModeCookBtn").click();
+  app.getEl("openSetupsBtn").click();
+  const card = app.getEl("setupsList").children[0];
+  const restoreBtn = card.querySelectorAll(".setup-action-restore")[0];
+  restoreBtn.click();
+  assert.equal(app.getEl("appModeBatterBtn").getAttribute("aria-pressed"), "true");
+  assert.equal(app.getEl("batterGrinderToggle").children.find((c) => c.dataset.grinder === "mixer").getAttribute("aria-pressed"), "true");
+  assert.equal(app.getEl("batterTempToggle").children.find((c) => c.dataset.roomTemp === "cool").getAttribute("aria-pressed"), "true");
+  assert.equal(app.getEl("cupsLabel").textContent, "Dry mix weight");
+});
+
+test("Offline SW precache, cleaned Batter 1-page UI, Cook-mode visual continuity, and compact 2-row filter bar CSS are in place", () => {
   assert.match(swSource, /"\.\/data\/batters\.json"/);
   assert.match(indexHtml, /id="appModeToggle"/);
   assert.match(indexHtml, /id="openBatterPickerBtn"/);
   assert.match(indexHtml, /id="batterPickerModal"/);
+  assert.match(indexHtml, /id="batterRatioInfoBtn"/);
+  assert.match(indexHtml, /id="copyBatterBtn"/);
+  assert.match(indexHtml, /id="batterReadyEstimate"/);
+  assert.match(indexHtml, /batter-water-drop-icon/);
+  assert.match(indexHtml, /batter-thumb/);
+  assert.match(indexHtml, /My Saved Setups/);
   assert.match(indexHtml, /id="notesDockTitle"/);
   assert.match(indexHtml, /id="batterNotesGuide"/);
   assert.doesNotMatch(indexHtml, /id="batterPickerStrip"/);

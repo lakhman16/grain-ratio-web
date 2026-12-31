@@ -83,7 +83,20 @@
         "Use ice-cold water so the batter stays cool. Urad dal passes the float test when fluffy; grind rice slightly textured.",
         "Cover loosely with headroom to double. Refrigerate after rising; never leave past the 24h room-temp safety cutoff."
       ],
-      "safetyNote": "24h safety cutoff at room temperature. Always use a bowl with at least 2× headspace so fermented batter does not overflow."
+      "safetyNote": "24h safety cutoff at room temperature. Always use a bowl with at least 2× headspace so fermented batter does not overflow.",
+      "ratioLabels": {
+        "wet_grinder": "4 : 1 rice to urad dal",
+        "mixer": "3 : 1 rice to urad dal"
+      },
+      "nutrition": {
+        "kcalPer100g": 351,
+        "proteinPer100g": 10.6,
+        "carbsPer100g": 73.2,
+        "fiberPer100g": 4.1,
+        "yieldPer100g": 4,
+        "yieldUnit": "idlis",
+        "yieldUnitSingular": "idli"
+      }
     },
     {
       "id": "crispy-dosa",
@@ -114,7 +127,17 @@
         "Grind together or separately to a smooth, pourable pancake-like consistency.",
         "Ferment until domed and lightly tangy. Refrigerate after rising; discard if left at room temp past 24h."
       ],
-      "safetyNote": "24h safety cutoff at room temperature. Refrigerate promptly once fermented."
+      "safetyNote": "24h safety cutoff at room temperature. Refrigerate promptly once fermented.",
+      "ratioLabel": "3 : 1 : ¼ rice, urad & chana dal",
+      "nutrition": {
+        "kcalPer100g": 352,
+        "proteinPer100g": 11.4,
+        "carbsPer100g": 72.1,
+        "fiberPer100g": 4.6,
+        "yieldPer100g": 2.8,
+        "yieldUnit": "dosas",
+        "yieldUnitSingular": "dosa"
+      }
     },
     {
       "id": "adai",
@@ -142,7 +165,17 @@
         "Grind coarse with ginger, red chilies, cumin, and asafoetida (no fermentation needed).",
         "Rest 30 min covered so the coarse rice and dals hydrate evenly before spreading."
       ],
-      "safetyNote": "Unfermented batter—rest 30 min and cook fresh, or refrigerate immediately."
+      "safetyNote": "Unfermented batter—rest 30 min and cook fresh, or refrigerate immediately.",
+      "ratioLabel": "1 : 1½ rice to mixed dals",
+      "nutrition": {
+        "kcalPer100g": 348,
+        "proteinPer100g": 16.2,
+        "carbsPer100g": 65.4,
+        "fiberPer100g": 6.8,
+        "yieldPer100g": 2.4,
+        "yieldUnit": "adais",
+        "yieldUnitSingular": "adai"
+      }
     },
     {
       "id": "pesarattu",
@@ -167,7 +200,17 @@
         "Grind smooth with green chili, ginger, cumin, and salt to taste.",
         "No fermentation needed—use fresh immediately for crisp green dosa."
       ],
-      "safetyNote": "Use fresh right after grinding; refrigerate unused batter promptly."
+      "safetyNote": "Use fresh right after grinding; refrigerate unused batter promptly.",
+      "ratioLabel": "1 : ⅛ green moong to rice",
+      "nutrition": {
+        "kcalPer100g": 348,
+        "proteinPer100g": 22.1,
+        "carbsPer100g": 60.5,
+        "fiberPer100g": 14.2,
+        "yieldPer100g": 2.5,
+        "yieldUnit": "pesarattus",
+        "yieldUnitSingular": "pesarattu"
+      }
     },
     {
       "id": "ragi-millet-dosa",
@@ -198,7 +241,17 @@
         "Grind smooth using chilled water; combine thoroughly with clean hands to kick-start fermentation.",
         "Ferment until bubbly and risen. Refrigerate after rising; 24h room-temp safety cutoff."
       ],
-      "safetyNote": "24h safety cutoff at room temperature. Ferment covered with ample headroom."
+      "safetyNote": "24h safety cutoff at room temperature. Ferment covered with ample headroom.",
+      "ratioLabel": "2 : 1 : 1 ragi, rice & urad dal",
+      "nutrition": {
+        "kcalPer100g": 339,
+        "proteinPer100g": 11.8,
+        "carbsPer100g": 69.8,
+        "fiberPer100g": 9.2,
+        "yieldPer100g": 2.8,
+        "yieldUnit": "dosas",
+        "yieldUnitSingular": "dosa"
+      }
     }
   ]
 }

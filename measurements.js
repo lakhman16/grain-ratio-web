@@ -601,6 +601,64 @@
     };
   }
 
+  /**
+   * Scales per-100g dry batter nutrition and estimated piece yield by totalDryGrams.
+   */
+  function calculateBatterNutrition(totalDryGrams, nutrition) {
+    if (!Number.isFinite(totalDryGrams) || totalDryGrams <= 0 || !nutrition || typeof nutrition !== "object") {
+      return null;
+    }
+    const factor = totalDryGrams / 100;
+    const kcal = Math.round((Number(nutrition.kcalPer100g) || 0) * factor);
+    const proteinGrams = Math.round((Number(nutrition.proteinPer100g) || 0) * factor * 10) / 10;
+    const carbsGrams = Math.round((Number(nutrition.carbsPer100g) || 0) * factor * 10) / 10;
+    const fiberGrams = Math.round((Number(nutrition.fiberPer100g) || 0) * factor * 10) / 10;
+    const yieldPer100g = Number(nutrition.yieldPer100g) || 0;
+    const yieldRaw = yieldPer100g * factor;
+    const yieldCount = Math.max(1, Math.round(yieldRaw));
+    const yieldUnit = yieldCount === 1
+      ? (nutrition.yieldUnitSingular || nutrition.yieldUnit || "pieces")
+      : (nutrition.yieldUnit || "pieces");
+    return {
+      totalDryGrams: Math.round(totalDryGrams),
+      kcal,
+      proteinGrams,
+      carbsGrams,
+      fiberGrams,
+      yieldRaw,
+      yieldCount,
+      yieldUnit
+    };
+  }
+
+  /**
+   * Calculates local finish timestamp & day offset ("today" | "tomorrow" | "days")
+   * rounded up to the nearest 5 minutes for kitchen readability.
+   */
+  function computeBatterReadyEstimate(nowMs, totalMinutes) {
+    const baseMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const mins = Math.max(0, Number(totalMinutes) || 0);
+    const rawTarget = new Date(baseMs + mins * 60000);
+    const roundedMs = Math.ceil(rawTarget.getTime() / (5 * 60000)) * (5 * 60000);
+    const readyDate = new Date(roundedMs);
+    const nowDate = new Date(baseMs);
+    const startOfToday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+    const startOfReady = new Date(readyDate.getFullYear(), readyDate.getMonth(), readyDate.getDate()).getTime();
+    const dayDiff = Math.round((startOfReady - startOfToday) / (24 * 60 * 60 * 1000));
+    const dayKey = dayDiff <= 0 ? "today" : dayDiff === 1 ? "tomorrow" : "later";
+    const hours24 = readyDate.getHours();
+    const minutes = readyDate.getMinutes();
+    const ampm = hours24 >= 12 ? "PM" : "AM";
+    const hours12 = hours24 % 12 || 12;
+    const timeText = `${hours12}:${String(minutes).padStart(2, "0")} ${ampm}`;
+    return {
+      readyMs: roundedMs,
+      dayDiff,
+      dayKey,
+      timeText
+    };
+  }
+
   return {
     CLEAN_FRACTION_TOLERANCE,
     TBSP_ML,
@@ -640,6 +698,8 @@
     computeGramsPerCup,
     computeScaledBatch,
     convertInputModeValue,
-    computeBatterBatch
+    computeBatterBatch,
+    calculateBatterNutrition,
+    computeBatterReadyEstimate
   };
 });

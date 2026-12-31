@@ -847,8 +847,8 @@ code {
   --dial-pill-w: 2.65rem;
   --dial-gap: 0.28rem;
   --dial-chevron-slot: 1.35rem;
-  --dial-pad-x: 0.45rem;
-  --dial-fade-w: 1.85rem;
+  --dial-pad-x: 0.78rem;
+  --dial-fade-w: 1.65rem;
   position: relative;
   display: flex;
   flex: 1;
@@ -5726,13 +5726,23 @@ body.a11y-layout .stepper-header {
   margin-bottom: 0;
 }
 
+.batter-thumb {
+  color: var(--active-soft-text);
+  background: var(--active-soft-bg);
+  border: 1px solid var(--active-soft-border);
+}
+
+.batter-results-header {
+  margin-bottom: 0;
+}
+
 .batter-ingredients-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .batter-ingredient-row {
@@ -5740,10 +5750,72 @@ body.a11y-layout .stepper-header {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 9px;
+  padding: 4px 8px;
   border-radius: 10px;
   background: var(--surface-inset);
   border: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast);
+}
+
+.batter-ingredient-row:hover {
+  background: var(--surface-hover);
+}
+
+.batter-ingredient-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.batter-ingredient-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.batter-ingredient-check {
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.batter-ingredient-check svg {
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+}
+
+.batter-ingredient-row[aria-checked="true"] {
+  background: var(--surface);
+  border-color: var(--active-soft-border);
+  opacity: 0.72;
+}
+
+.batter-ingredient-row[aria-checked="true"] .batter-ingredient-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.batter-ingredient-row[aria-checked="true"] .batter-ingredient-check svg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.batter-ingredient-row[aria-checked="true"] .batter-ingredient-name,
+.batter-ingredient-row[aria-checked="true"] .batter-ingredient-primary {
+  text-decoration: line-through;
+  color: var(--text-muted);
 }
 
 .batter-ingredient-main {
@@ -5754,15 +5826,15 @@ body.a11y-layout .stepper-header {
 }
 
 .batter-ingredient-name {
-  font-size: 0.83rem;
+  font-size: 0.81rem;
   font-weight: 600;
-  line-height: 1.22;
+  line-height: 1.18;
   color: var(--text);
 }
 
 .batter-ingredient-note {
-  font-size: 0.68rem;
-  line-height: 1.2;
+  font-size: 0.65rem;
+  line-height: 1.16;
   color: var(--text-muted);
 }
 
@@ -5775,16 +5847,16 @@ body.a11y-layout .stepper-header {
 
 .batter-ingredient-primary {
   display: block;
-  font-size: 0.83rem;
+  font-size: 0.81rem;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.18;
   color: var(--text);
 }
 
 .batter-ingredient-secondary {
   display: block;
-  font-size: 0.69rem;
-  line-height: 1.2;
+  font-size: 0.67rem;
+  line-height: 1.16;
   color: var(--text-muted);
 }
 
@@ -5793,10 +5865,23 @@ body.a11y-layout .stepper-header {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 10px;
+  padding: 6px 10px;
   border-radius: 10px;
   background: var(--active-soft-bg);
   border: 1px solid var(--active-soft-border);
+}
+
+.batter-water-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.batter-water-drop-icon {
+  color: var(--water-surface);
+  fill: var(--water-fill);
+  flex-shrink: 0;
 }
 
 .batter-water-label {
@@ -5806,11 +5891,25 @@ body.a11y-layout .stepper-header {
 }
 
 .batter-water-value {
-  font-size: 0.85rem;
+  font-size: 0.83rem;
   font-weight: 700;
   color: var(--active-soft-text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.batter-ready-estimate {
+  margin: 0;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.batter-ready-estimate:empty {
+  display: none;
 }
 
 .batter-tips-list {
@@ -5825,14 +5924,22 @@ body.a11y-layout .stepper-header {
 }
 
 :root[data-theme="matrix"] .app-mode-toggle,
-:root[data-theme="matrix"] .batter-ingredient-row {
+:root[data-theme="matrix"] .batter-ingredient-row,
+:root[data-theme="matrix"] .batter-thumb,
+:root[data-theme="matrix"] .batter-water-row {
   border-style: dotted;
 }
 
 :root[data-theme="matrix"] .app-mode-btn[aria-pressed="true"] {
-  background: #d71921;
-  border-color: #d71921;
-  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+:root[data-theme="matrix"] .batter-ingredient-row[aria-checked="true"] .batter-ingredient-check {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .batter-header-row {

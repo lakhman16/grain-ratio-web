@@ -74,14 +74,24 @@
 
       <!-- Top-level App Mode Toggle: Cook | Batter -->
       <div id="appModeToggle" class="app-mode-toggle" role="group" aria-label="Mode">
-        <button id="appModeCookBtn" class="app-mode-btn" type="button" data-app-mode="cook" aria-pressed="true">Cook</button>
-        <button id="appModeBatterBtn" class="app-mode-btn" type="button" data-app-mode="batter" aria-pressed="false">Batter</button>
+        <button id="appModeCookBtn" class="app-mode-btn" type="button" data-app-mode="cook" aria-pressed="true" data-i18n="app.modeCook">Cook</button>
+        <button id="appModeBatterBtn" class="app-mode-btn" type="button" data-app-mode="batter" aria-pressed="false" data-i18n="app.modeBatter">Batter</button>
       </div>
 
       <!-- Batter Selector Card (Batter mode only) -->
       <section id="batterSelectorCard" class="surface-card selector-bar batter-selector-card" aria-label="Selected batter" hidden>
         <div class="active-grain-row batter-header-row" id="batterHeaderRow">
           <div class="active-grain-main">
+            <div class="grain-thumb grain-thumb-sm batter-thumb" aria-hidden="true">
+              <svg viewBox="0 0 36 36" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 18h22c-.9 6.8-5.1 11-11 11S7.9 24.8 7 18Z" class="batter-icon-bowl"/>
+                <path d="M12.5 29h11"/>
+                <path d="M11 14c1.2-2.2 2.9-3.2 7-3.2s5.8 1 7 3.2" class="batter-icon-foam"/>
+                <circle cx="15" cy="14.5" r="0.9" fill="currentColor" stroke="none"/>
+                <circle cx="20.5" cy="13.5" r="0.8" fill="currentColor" stroke="none"/>
+                <path d="M23.5 11.5 28 6.5"/>
+              </svg>
+            </div>
             <div class="active-grain-info">
               <h2 id="selectedBatterName" class="active-grain-name">Classic Idli Batter</h2>
               <p id="selectedBatterSubtitle" class="active-grain-meta">Soft, fluffy fermented rice &amp; urad dal cakes</p>
@@ -89,7 +99,7 @@
           </div>
           <div class="active-grain-actions">
             <button id="openBatterPickerBtn" class="btn-change" type="button" aria-haspopup="dialog" aria-controls="batterPickerModal" aria-expanded="false">
-              <span>Change</span>
+              <span data-i18n="setup.change">Change</span>
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9"/>
               </svg>
@@ -98,25 +108,25 @@
         </div>
         <div class="batter-options-row">
           <div id="batterGrinderWrap" class="batter-option-group" hidden>
-            <span class="field-label field-label-friendly" id="batterGrinderLabel">Grinder</span>
+            <span class="field-label field-label-friendly" id="batterGrinderLabel" data-i18n="batter.grinder">Grinder</span>
             <div id="batterGrinderToggle" class="segmented-control batter-segmented batter-segmented-2" role="group" aria-labelledby="batterGrinderLabel">
-              <button type="button" class="segment-btn" data-grinder="wet_grinder" aria-pressed="true">Wet Grinder</button>
-              <button type="button" class="segment-btn" data-grinder="mixer" aria-pressed="false">Mixer</button>
+              <button type="button" class="segment-btn" data-grinder="wet_grinder" aria-pressed="true" data-i18n="batter.wetGrinder">Wet Grinder</button>
+              <button type="button" class="segment-btn" data-grinder="mixer" aria-pressed="false" data-i18n="batter.mixer">Mixer</button>
             </div>
           </div>
           <div id="batterTempWrap" class="batter-option-group" hidden>
-            <span class="field-label field-label-friendly" id="batterTempLabel">Room Temp</span>
+            <span class="field-label field-label-friendly" id="batterTempLabel" data-i18n="batter.roomTemp">Room Temp</span>
             <div id="batterTempToggle" class="segmented-control batter-segmented" role="group" aria-labelledby="batterTempLabel">
               <button type="button" class="segment-btn" data-room-temp="warm" aria-pressed="false">
-                <span class="seg-primary">Warm</span>
+                <span class="seg-primary" data-i18n="batter.tempWarm">Warm</span>
                 <span class="seg-sub">~30°C</span>
               </button>
               <button type="button" class="segment-btn" data-room-temp="mild" aria-pressed="true">
-                <span class="seg-primary">Mild</span>
+                <span class="seg-primary" data-i18n="batter.tempMild">Mild</span>
                 <span class="seg-sub">~25°C</span>
               </button>
               <button type="button" class="segment-btn" data-room-temp="cool" aria-pressed="false">
-                <span class="seg-primary">Cool</span>
+                <span class="seg-primary" data-i18n="batter.tempCool">Cool</span>
                 <span class="seg-sub">~20°C</span>
               </button>
             </div>
@@ -300,29 +310,57 @@
 
         <div id="batterResultsPanel" class="batter-results-panel" hidden>
           <div class="batter-ingredients-wrap">
-            <span class="field-label field-label-friendly">Scaled ingredients</span>
+            <div class="results-header batter-results-header">
+              <div class="results-title-group">
+                <span class="field-label field-label-friendly" data-i18n="batter.scaledIngredients">Scaled ingredients</span>
+                <button id="batterRatioInfoBtn" class="info-btn" type="button" data-info-topic="ratio" aria-label="Batch &amp; nutrition" title="Batch &amp; nutrition" data-i18n-aria-label="setup.ratioAbout" data-i18n-title="setup.ratioAbout">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.5"/>
+                    <line x1="12" y1="11" x2="12" y2="16.2"/>
+                    <circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"/>
+                  </svg>
+                </button>
+              </div>
+              <button id="copyBatterBtn" class="icon-pill-btn" type="button" aria-label="Copy batter summary" title="Copy batter summary" data-i18n-aria-label="batter.copyAria" data-i18n-title="batter.copyAria">
+                <svg class="icon-copy" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2"/>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+                <svg class="icon-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <span id="copyBatterLabel" class="sr-only-mobile" data-i18n="setup.copy">Copy</span>
+              </button>
+            </div>
             <ul id="batterIngredientsList" class="batter-ingredients-list" aria-label="Scaled batter ingredients"></ul>
           </div>
 
           <div class="batter-water-row">
-            <span class="batter-water-label">Estimated grinding water</span>
+            <span class="batter-water-label-wrap">
+              <svg class="batter-water-drop-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2.8s6.5 7.2 6.5 11.7a6.5 6.5 0 0 1-13 0C5.5 10 12 2.8 12 2.8Z"/>
+              </svg>
+              <span class="batter-water-label" data-i18n="batter.grindingWater">Grinding water</span>
+            </span>
             <strong id="batterWaterValue" class="batter-water-value">—</strong>
           </div>
 
           <div class="timing-meta timing-stage-strip batter-stage-strip" role="group" aria-label="Batter stage durations">
             <div class="timing-stage-col">
-              <span id="batterStage0Label" class="timing-stage-label">Soak</span>
+              <span id="batterStage0Label" class="timing-stage-label" data-i18n="batter.stageSoak">Soak</span>
               <strong id="batterStage0Value" class="timing-stage-value">—</strong>
             </div>
             <div class="timing-stage-col">
-              <span id="batterStage1Label" class="timing-stage-label">Grind</span>
+              <span id="batterStage1Label" class="timing-stage-label" data-i18n="batter.stageGrind">Grind</span>
               <strong id="batterStage1Value" class="timing-stage-value">—</strong>
             </div>
             <div class="timing-stage-col">
-              <span id="batterStage2Label" class="timing-stage-label">Ferment</span>
+              <span id="batterStage2Label" class="timing-stage-label" data-i18n="batter.stageFerment">Ferment</span>
               <strong id="batterStage2Value" class="timing-stage-value">—</strong>
             </div>
           </div>
+
+          <p id="batterReadyEstimate" class="batter-ready-estimate" aria-live="polite"></p>
         </div>
       </section>
 
@@ -641,10 +679,10 @@
       <div class="picker-handle" aria-hidden="true"></div>
       <div class="picker-header">
         <div class="picker-title-group">
-          <h2 id="batterPickerTitle" class="picker-title">Choose Batter</h2>
+          <h2 id="batterPickerTitle" class="picker-title" data-i18n="batter.pickerTitle">Choose Batter</h2>
           <span id="batterPickerCount" class="meta-count" aria-live="polite">5 batters</span>
         </div>
-        <button id="closeBatterPickerBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close batter picker">
+        <button id="closeBatterPickerBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close batter picker" data-i18n-aria-label="batter.closePickerAria">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/>
             <line x1="6" y1="6" x2="18" y2="18"/>
@@ -700,16 +738,16 @@
 
         <div id="batterNotesGuide" class="batter-notes-guide" hidden>
           <div class="batter-guide-section">
-            <h3 class="batter-guide-heading">Soak &amp; Grind guide</h3>
-            <p class="note-line"><strong>Soak:</strong> <span id="batterNotesSoakText">—</span></p>
-            <p class="note-line"><strong>Grind &amp; water:</strong> <span id="batterNotesGrindText">—</span></p>
+            <h3 class="batter-guide-heading" data-i18n="batter.soakGrindHeading">Soak &amp; Grind guide</h3>
+            <p class="note-line"><strong data-i18n="batter.stageSoakColon">Soak:</strong> <span id="batterNotesSoakText">—</span></p>
+            <p class="note-line"><strong data-i18n="batter.grindWaterColon">Grind &amp; water:</strong> <span id="batterNotesGrindText">—</span></p>
           </div>
           <div class="batter-guide-section">
-            <h3 class="batter-guide-heading">Fermentation &amp; Climate tips</h3>
+            <h3 class="batter-guide-heading" data-i18n="batter.fermentTipsHeading">Fermentation &amp; Climate tips</h3>
             <p id="batterNotesFermentSummary" class="note-line"></p>
             <ul id="batterNotesTipsList" class="batter-tips-list"></ul>
           </div>
-          <p id="batterNotesSafetyLine" class="note-line note-safety" hidden><strong>Safety:</strong> <span id="batterNotesSafetyText"></span></p>
+          <p id="batterNotesSafetyLine" class="note-line note-safety" hidden><strong data-i18n="notes.safetyLabel">Safety:</strong> <span id="batterNotesSafetyText"></span></p>
         </div>
 
         <div id="tweakControlsBlock" class="tweak-controls-block">
@@ -772,7 +810,7 @@
       <div class="picker-handle" aria-hidden="true"></div>
       <div class="picker-header info-header">
         <div class="picker-title-group">
-          <h2 id="setupsModalTitle" class="picker-title info-title" data-i18n="setups.title">My Cooking Setups</h2>
+          <h2 id="setupsModalTitle" class="picker-title info-title" data-i18n="setups.title">My Saved Setups</h2>
           <span id="setupsCountLabel" class="meta-count">0 / 20</span>
         </div>
         <button id="closeSetupsModalBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close My Cooking Setups" data-i18n-aria-label="setups.closeAria">

@@ -237,8 +237,12 @@
       "batterTempWrap",
       "batterTempToggle",
       "batterResultsPanel",
+      "batterRatioInfoBtn",
+      "copyBatterBtn",
+      "copyBatterLabel",
       "batterIngredientsList",
       "batterWaterValue",
+      "batterReadyEstimate",
       "batterStage0Label",
       "batterStage0Value",
       "batterStage1Label",
@@ -820,10 +824,18 @@
 
   // Domain translation helpers (fall back cleanly to data/grains.json English values)
   function trGrainName(grain) {
-    return grain ? tOpt(`grain.${grain.id}.name`, grain.name) : "";
+    if (!grain) return "";
+    if (grain.isBatter && typeof grain.id === "string" && grain.id.startsWith("batter:")) {
+      return tOpt(`batter.${grain.id.slice("batter:".length)}.name`, grain.name);
+    }
+    return tOpt(`grain.${grain.id}.name`, grain.name);
   }
   function trGrainSubtitle(grain) {
-    return grain ? tOpt(`grain.${grain.id}.subtitle`, grain.subtitle) : "";
+    if (!grain) return "";
+    if (grain.isBatter && typeof grain.id === "string" && grain.id.startsWith("batter:")) {
+      return tOpt(`batter.${grain.id.slice("batter:".length)}.subtitle`, grain.subtitle || "");
+    }
+    return tOpt(`grain.${grain.id}.subtitle`, grain.subtitle);
   }
   function trGrainSoakNote(grain) {
     return grain ? tOpt(`grain.${grain.id}.soakNote`, grain.soakNote) : "";
@@ -879,6 +891,69 @@
     return typeof cat === "string"
       ? tOpt(`category.${cat}`, getCategoryLabel(cat))
       : tOpt(`category.${cat.id}`, cat.label);
+  }
+  function trBatterName(batter) {
+    return batter ? tOpt(`batter.${batter.id}.name`, batter.name) : "";
+  }
+  function trBatterSubtitle(batter) {
+    return batter ? tOpt(`batter.${batter.id}.subtitle`, batter.subtitle || "") : "";
+  }
+  function trBatterGrindCue(batter) {
+    return batter ? tOpt(`batter.${batter.id}.grindCue`, batter.grindCue || "") : "";
+  }
+  function trBatterSafetyNote(batter) {
+    return batter ? tOpt(`batter.${batter.id}.safetyNote`, batter.safetyNote || "") : "";
+  }
+  function trBatterRatioLabel(batter, grinder) {
+    if (!batter) return "";
+    if (batter.supportsGrinderToggle && batter.ratioLabels) {
+      const g = grinder && batter.ratioLabels[grinder] ? grinder : (batter.defaultGrinder || "wet_grinder");
+      return tOpt(`batter.${batter.id}.ratioLabel.${g}`, batter.ratioLabels[g] || "");
+    }
+    return tOpt(`batter.${batter.id}.ratioLabel`, batter.ratioLabel || "");
+  }
+  function trBatterStageHint(batter, idx) {
+    if (!batter) return "";
+    const fallback = (Array.isArray(batter.stageHints) && batter.stageHints[idx]) || "";
+    return tOpt(`batter.${batter.id}.stageHint.${idx}`, fallback);
+  }
+  function trBatterIngredientName(ing) {
+    if (!ing) return "";
+    return tOpt(`batter.ing.${ing.id}`, ing.name);
+  }
+  function trBatterIngredientNote(batter, ing) {
+    if (!batter || !ing || !ing.note) return "";
+    return tOpt(`batter.${batter.id}.ingNote.${ing.id}`, ing.note);
+  }
+  function trBatterTip(idx, fallback) {
+    return tOpt(`batter.tip.${idx}`, fallback);
+  }
+  function trBatterYieldUnit(batter, count) {
+    if (!batter || !batter.nutrition) return tOpt("batter.yieldPieces", "pieces");
+    if (count === 1) {
+      return tOpt(
+        `batter.${batter.id}.yieldUnitSingular`,
+        batter.nutrition.yieldUnitSingular || batter.nutrition.yieldUnit || "piece"
+      );
+    }
+    return tOpt(`batter.${batter.id}.yieldUnit`, batter.nutrition.yieldUnit || "pieces");
+  }
+  function trBatterStageLabel(batter, idx) {
+    if (idx === 0) return tOpt("batter.stageSoak", "Soak");
+    if (idx === 1) return tOpt("batter.stageGrind", "Grind");
+    return batter && batter.fermented
+      ? tOpt("batter.stageFerment", "Ferment")
+      : tOpt("batter.stageRest", "Rest");
+  }
+  function trBatterGrinderLabel(grinder) {
+    return grinder === "mixer"
+      ? tOpt("batter.mixer", "Mixer")
+      : tOpt("batter.wetGrinder", "Wet Grinder");
+  }
+  function trBatterRoomTempLabel(temp) {
+    if (temp === "warm") return `${tOpt("batter.tempWarm", "Warm")} ~30°C`;
+    if (temp === "cool") return `${tOpt("batter.tempCool", "Cool")} ~20°C`;
+    return `${tOpt("batter.tempMild", "Mild")} ~25°C`;
   }
 
   /* -------------------- Theme & Audio -------------------- */
@@ -1135,49 +1210,51 @@
       const doneQuote = getFormattedQuoteLine();
       const dismissLbl = tOpt("cm.dismissAlarm", "Dismiss Alarm");
       if (stageIndex === 0) {
-        const headline = "Soak complete — ready to grind";
-        const startNext = "Start Grind";
+        const headline = tOpt("batter.soakCompleteHeadline", "Soak complete — ready to grind");
+        const startNext = tOpt("batter.startGrind", "Start Grind");
         return {
           headline,
           alarmTitle: `${grainName} · ${headline}`,
-          alarmBody: "Drain and transfer to your grinder, then tap Start Grind.",
-          bannerSubtitleMuted: "Sound muted — drain and get ready to grind.",
-          bannerSubtitleRinging: "Alarm ringing — drain and tap Start Grind.",
-          hintText: `${headline}. Tap ${startNext}.`,
+          alarmBody: tOpt("batter.soakAlarmBody", "Drain and transfer to your grinder, then tap Start Grind."),
+          bannerSubtitleMuted: tOpt("batter.soakBannerMuted", "Sound muted — drain and get ready to grind."),
+          bannerSubtitleRinging: tOpt("batter.soakBannerRinging", "Alarm ringing — drain and tap Start Grind."),
+          hintText: `${headline}. ${startNext}.`,
           primaryActionLabel: startNext,
           alarmPrimaryLabel: startNext
         };
       }
       if (stageIndex === 1 && !grain.skipFinalStage) {
-        const finalLabel = grain.fermented ? "Ferment" : "Rest";
         const headline = grain.fermented
-          ? "Grind complete — ready to ferment"
-          : "Grind complete — ready to rest";
-        const startNext = `Start ${finalLabel}`;
+          ? tOpt("batter.grindCompleteFerment", "Grind complete — ready to ferment")
+          : tOpt("batter.grindCompleteRest", "Grind complete — ready to rest");
+        const startNext = grain.fermented
+          ? tOpt("batter.startFerment", "Start Ferment")
+          : tOpt("batter.startRest", "Start Rest");
         return {
           headline,
           alarmTitle: `${grainName} · ${headline}`,
           alarmBody: grain.fermented
-            ? "Cover batter with ample headroom, then tap Start Ferment."
-            : "Cover batter and tap Start Rest.",
+            ? tOpt("batter.grindAlarmFerment", "Cover batter with ample headroom, then tap Start Ferment.")
+            : tOpt("batter.grindAlarmRest", "Cover batter and tap Start Rest."),
           bannerSubtitleMuted: grain.fermented
-            ? "Sound muted — cover batter and start fermenting."
-            : "Sound muted — cover batter and start resting.",
+            ? tOpt("batter.grindMutedFerment", "Sound muted — cover batter and start fermenting.")
+            : tOpt("batter.grindMutedRest", "Sound muted — cover batter and start resting."),
           bannerSubtitleRinging: grain.fermented
-            ? "Alarm ringing — tap Start Ferment."
-            : "Alarm ringing — tap Start Rest.",
-          hintText: `${headline}. Tap ${startNext}.`,
+            ? tOpt("batter.grindRingingFerment", "Alarm ringing — tap Start Ferment.")
+            : tOpt("batter.grindRingingRest", "Alarm ringing — tap Start Rest."),
+          hintText: `${headline}. ${startNext}.`,
           primaryActionLabel: startNext,
           alarmPrimaryLabel: startNext
         };
       }
-      const readyHeadline = `Batter ready — ${grainName}`;
+      const readyPrefix = tOpt("batter.readyPrefix", "Batter ready");
+      const readyHeadline = `${readyPrefix} — ${grainName}`;
       return {
         headline: readyHeadline,
         alarmTitle: readyHeadline,
-        alarmBody: doneQuote ? `${readyHeadline}\n${doneQuote}` : `${readyHeadline}. Refrigerate once risen.`,
-        bannerSubtitleMuted: `All stages complete (sound muted). ${readyHeadline}.`,
-        bannerSubtitleRinging: `Alarm ringing — ${readyHeadline}.`,
+        alarmBody: doneQuote ? `${readyHeadline}\n${doneQuote}` : readyHeadline,
+        bannerSubtitleMuted: readyHeadline,
+        bannerSubtitleRinging: readyHeadline,
         hintText: readyHeadline,
         primaryActionLabel: dismissLbl,
         alarmPrimaryLabel: dismissLbl
@@ -2174,6 +2251,20 @@
         createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : 0,
         updatedAt: typeof item.updatedAt === "number" && Number.isFinite(item.updatedAt) ? item.updatedAt : 0
       };
+      if (item.kind === "batter") {
+        rec.kind = "batter";
+        rec.batterId = typeof item.batterId === "string" ? item.batterId : "";
+        rec.batterGrinder = item.batterGrinder === "mixer" ? "mixer" : "wet_grinder";
+        rec.batterRoomTemp =
+          item.batterRoomTemp === "warm" || item.batterRoomTemp === "cool" ? item.batterRoomTemp : "mild";
+        rec.batterInputMode = item.batterInputMode === "g" ? "g" : "cups";
+        if (typeof item.batterGrams === "number" && Number.isFinite(item.batterGrams)) {
+          rec.batterGrams = Math.max(
+            MIN_BATTER_GRAMS,
+            Math.min(MAX_BATTER_GRAMS, Math.round(item.batterGrams / BATTER_GRAMS_STEP) * BATTER_GRAMS_STEP)
+          );
+        }
+      }
       if (savedGrams !== undefined) rec.grams = savedGrams;
       if (savedPeople !== undefined) rec.people = savedPeople;
       if (savedTweak && (savedTweak.waterPct !== 0 || savedTweak.cookDelta !== 0)) {
@@ -2187,6 +2278,26 @@
   function validateSavedSetupRecord(record) {
     if (!record || !state.data) {
       return { ok: false, reason: tOpt("setups.reasonRefMissing", "Reference data not loaded."), grain: null, vessel: null, cupStandard: null, restricted: false };
+    }
+    if (record.kind === "batter") {
+      const batter = state.battersData && Array.isArray(state.battersData.batters)
+        ? state.battersData.batters.find((b) => b.id === record.batterId) || null
+        : null;
+      if (!batter) {
+        return { ok: false, reason: tOpt("setups.reasonBatterMissing", "Batter profile unavailable in current data."), grain: null, vessel: null, cupStandard: null, restricted: false };
+      }
+      const cupStandard = state.data.meta.cupStandards.find((c) => c.id === record.cupStandardId) || null;
+      if (!cupStandard) {
+        return { ok: false, reason: tOpt("setups.reasonCupMissing", "Cup standard unavailable in current data."), grain: null, vessel: null, cupStandard: null, restricted: false };
+      }
+      const isGrams = record.batterInputMode === "g";
+      const validQty = isGrams
+        ? Number.isFinite(record.batterGrams) && record.batterGrams >= MIN_BATTER_GRAMS && record.batterGrams <= MAX_BATTER_GRAMS
+        : isValidCupAmount(record.cups);
+      if (!validQty) {
+        return { ok: false, reason: tOpt("setups.reasonQtyInvalid", "Saved quantity is unsupported."), grain: null, vessel: null, cupStandard, restricted: false };
+      }
+      return { ok: true, reason: "", grain: null, vessel: null, cupStandard, batter, restricted: false };
     }
     const grain = getGrainById(record.grainId);
     if (!grain) {
@@ -2205,6 +2316,32 @@
     }
     const restricted = isUnvalidatedRajmaPreset(grain, record.vesselId);
     return { ok: true, reason: "", grain, vessel, cupStandard, restricted };
+  }
+
+  function formatBatterSetupSummary(batterId, grinder, roomTemp, inputMode, cups, batterGrams, cupStandardId) {
+    const batter = state.battersData && Array.isArray(state.battersData.batters)
+      ? state.battersData.batters.find((b) => b.id === batterId) || null
+      : null;
+    const batterText = batter
+      ? trBatterName(batter)
+      : tOpt("setups.unknownBatter", `Unknown batter (${batterId || "none"})`, { id: batterId || "none" });
+    const parts = [batterText];
+    if (batter && batter.supportsGrinderToggle) {
+      parts.push(trBatterGrinderLabel(grinder));
+    }
+    if (inputMode === "g") {
+      parts.push(`${Math.round(Number(batterGrams) || 500)} g`);
+    } else if (isValidCupAmount(cups)) {
+      const d = formatDryGrainCups(cups);
+      const unit = d.unit === "cup" ? tOpt("setup.cupSingular", "cup") : tOpt("setup.cupPlural", "cups");
+      parts.push(`${d.value} ${unit}`);
+      const cupStd = state.data ? state.data.meta.cupStandards.find((c) => c.id === cupStandardId) : null;
+      if (cupStd) parts.push(`${cupStd.ml} ml`);
+    }
+    if (batter && batter.fermented) {
+      parts.push(trBatterRoomTempLabel(roomTemp));
+    }
+    return parts.join(" · ");
   }
 
   function formatSetupMetaSummary(grainId, vesselId, cups, cupStandardId) {
@@ -2349,17 +2486,36 @@
   }
 
   async function saveCurrentSetup(rawName) {
+    const isBatter = state.appMode === "batter";
     const activeTweak = getTweakForSelection(state.grainId, state.vessel);
-    const snapshot = {
-      grainId: state.grainId,
-      vesselId: state.vessel,
-      cupStandardId: state.cupStandardId,
-      inputMode: state.inputMode,
-      cups: state.cups,
-      grams: state.grams,
-      people: state.people,
-      tweak: activeTweak.waterPct !== 0 || activeTweak.cookDelta !== 0 ? activeTweak : null
-    };
+    const snapshot = isBatter
+      ? {
+          kind: "batter",
+          grainId: state.grainId,
+          vesselId: state.vessel,
+          cupStandardId: state.cupStandardId,
+          inputMode: state.inputMode,
+          cups: state.cups,
+          grams: state.grams,
+          people: state.people,
+          batterId: state.batterId,
+          batterGrinder: state.batterGrinder,
+          batterRoomTemp: state.batterRoomTemp,
+          batterInputMode: state.batterInputMode,
+          batterGrams: state.batterGrams,
+          tweak: null
+        }
+      : {
+          kind: "cook",
+          grainId: state.grainId,
+          vesselId: state.vessel,
+          cupStandardId: state.cupStandardId,
+          inputMode: state.inputMode,
+          cups: state.cups,
+          grams: state.grams,
+          people: state.people,
+          tweak: activeTweak.waterPct !== 0 || activeTweak.cookDelta !== 0 ? activeTweak : null
+        };
     return enqueueSetupsMutation(async () => {
       if (!setupsLoaded) {
         return { ok: false, error: tOpt("setups.stillLoading", "Saved setups are still loading. Try again.") };
@@ -2394,6 +2550,14 @@
         createdAt: Date.now(),
         updatedAt: Date.now()
       };
+      if (snapshot.kind === "batter") {
+        currentRecord.kind = "batter";
+        currentRecord.batterId = snapshot.batterId;
+        currentRecord.batterGrinder = snapshot.batterGrinder;
+        currentRecord.batterRoomTemp = snapshot.batterRoomTemp;
+        currentRecord.batterInputMode = snapshot.batterInputMode;
+        currentRecord.batterGrams = snapshot.batterGrams;
+      }
       if (snapshot.tweak) {
         currentRecord.tweak = snapshot.tweak;
       }
@@ -2496,6 +2660,53 @@
       return { ok: false, reason: "invalid" };
     }
 
+    if (record.kind === "batter") {
+      state.appMode = "batter";
+      state.batterId = record.batterId;
+      state.batterGrinder = record.batterGrinder === "mixer" ? "mixer" : "wet_grinder";
+      state.batterRoomTemp =
+        record.batterRoomTemp === "warm" || record.batterRoomTemp === "cool" ? record.batterRoomTemp : "mild";
+      state.batterInputMode = record.batterInputMode === "g" ? "g" : "cups";
+      state.cupStandardId = record.cupStandardId;
+      if (isValidCupAmount(record.cups)) state.cups = record.cups;
+      if (Number.isFinite(record.batterGrams)) {
+        state.batterGrams = Math.max(
+          MIN_BATTER_GRAMS,
+          Math.min(MAX_BATTER_GRAMS, Math.round(record.batterGrams / BATTER_GRAMS_STEP) * BATTER_GRAMS_STEP)
+        );
+      }
+      state.batterCheckedIngredients = {};
+      state.batterCheckedKey = "";
+      builtDialMode = null;
+      dialInitialized = false;
+      syncTimerToSelection(false);
+      saveState();
+      persistCupStandardToDurableStorage(record.cupStandardId);
+      renderAll();
+      closeSetupsModal({ restoreFocus: false });
+      scrollCupDialTo(getActiveModeConfig().value, { smooth: false });
+      const summary = formatBatterSetupSummary(
+        state.batterId,
+        state.batterGrinder,
+        state.batterRoomTemp,
+        state.batterInputMode,
+        state.cups,
+        state.batterGrams,
+        state.cupStandardId
+      );
+      restoreTriggerFocus(el.openCookingModeBtn || el.openSetupsBtn, el.openSetupsBtn);
+      announce(
+        tOpt("setups.restoredAnnounce", `Restored ${record.name}. ${summary}`, {
+          name: record.name,
+          summary
+        })
+      );
+      return { ok: true, setup: record, restricted: false };
+    }
+
+    state.appMode = "cook";
+    builtDialMode = null;
+    dialInitialized = false;
     state.grainId = record.grainId;
     state.vessel = record.vesselId;
     state.cupStandardId = record.cupStandardId;
@@ -3126,28 +3337,25 @@
     const cleanId = batterId ? String(batterId).replace(/^batter:/, "") : state.batterId;
     const batter = getBatterById(cleanId);
     const batch = batter ? getBatterBatchForState(batter) : null;
-    const stageLabels =
-      batter && Array.isArray(batter.stageLabels) && batter.stageLabels.length === 3
-        ? batter.stageLabels.slice()
-        : batter && batter.fermented
-          ? ["Soak", "Grind", "Ferment"]
-          : ["Soak", "Grind", "Rest"];
-    const baseHints =
-      batter && Array.isArray(batter.stageHints) && batter.stageHints.length === 3
-        ? batter.stageHints.slice()
-        : ["Soak ingredients thoroughly.", "Grind to the target texture.", "Ferment or rest covered."];
+    const stageLabels = batter
+      ? [trBatterStageLabel(batter, 0), trBatterStageLabel(batter, 1), trBatterStageLabel(batter, 2)]
+      : [tOpt("batter.stageSoak", "Soak"), tOpt("batter.stageGrind", "Grind"), tOpt("batter.stageFerment", "Ferment")];
+    const baseHints = batter
+      ? [trBatterStageHint(batter, 0), trBatterStageHint(batter, 1), trBatterStageHint(batter, 2)]
+      : ["Soak ingredients thoroughly.", "Grind to the target texture.", "Ferment or rest covered."];
+    const grindCue = batter ? trBatterGrindCue(batter) : "";
     if (batter && batch && batch.waterMl > 0) {
-      baseHints[1] = `Grinding water: ~${batch.waterMl} ml. ${batter.grindCue || baseHints[1]}`;
-    } else if (batter && batter.grindCue) {
-      baseHints[1] = batter.grindCue;
+      baseHints[1] = `${tOpt("batter.grindingWater", "Grinding water")}: ~${batch.waterMl} ml. ${grindCue || baseHints[1]}`;
+    } else if (batter && grindCue) {
+      baseHints[1] = grindCue;
     }
     return {
       id: "batter_mode",
-      label: "Batter",
+      label: tOpt("app.modeBatter", "Batter"),
       fullLabel: batter && batter.fermented ? "Batter Prep & Ferment" : "Batter Prep & Rest",
       stageLabels,
       stageHints: baseHints,
-      safetyNote: (batter && batter.safetyNote) || ""
+      safetyNote: batter ? trBatterSafetyNote(batter) : ""
     };
   }
 
@@ -5068,12 +5276,23 @@
 
   function buildSetupCardElement(record, { timerBlocked, atLimit, restoreTargetId }) {
     const check = validateSavedSetupRecord(record);
-    const metaText = formatSetupMetaSummary(
-      record.grainId,
-      record.vesselId,
-      record.cups,
-      record.cupStandardId
-    );
+    const metaText =
+      record.kind === "batter"
+        ? formatBatterSetupSummary(
+            record.batterId,
+            record.batterGrinder,
+            record.batterRoomTemp,
+            record.batterInputMode,
+            record.cups,
+            record.batterGrams,
+            record.cupStandardId
+          )
+        : formatSetupMetaSummary(
+            record.grainId,
+            record.vesselId,
+            record.cups,
+            record.cupStandardId
+          );
 
     const card = document.createElement("div");
     card.className = "setup-card";
@@ -5407,13 +5626,24 @@
       isCompletedDismissed && setupsUiMode && setupsUiMode.type === "finish-session"
     );
     const atLimit = state.savedSetups.length >= MAX_SAVED_SETUPS;
-    const currentSummary = formatSetupMetaSummary(
-      state.grainId,
-      state.vessel,
-      state.cups,
-      state.cupStandardId
-    );
-    const currentGrain = state.data ? getGrainById(state.grainId) : null;
+    const isBatterMode = state.appMode === "batter";
+    const currentSummary = isBatterMode
+      ? formatBatterSetupSummary(
+          state.batterId,
+          state.batterGrinder,
+          state.batterRoomTemp,
+          state.batterInputMode,
+          state.cups,
+          state.batterGrams,
+          state.cupStandardId
+        )
+      : formatSetupMetaSummary(
+          state.grainId,
+          state.vessel,
+          state.cups,
+          state.cupStandardId
+        );
+    const currentGrain = !isBatterMode && state.data ? getGrainById(state.grainId) : null;
     const currentRestricted = Boolean(
       currentGrain && isUnvalidatedRajmaPreset(currentGrain, state.vessel)
     );
@@ -5626,20 +5856,23 @@
       main.className = "batter-picker-item-main";
       const nameEl = document.createElement("span");
       nameEl.className = "batter-picker-item-name";
-      nameEl.textContent = b.name;
+      nameEl.textContent = trBatterName(b);
       const subEl = document.createElement("span");
       subEl.className = "batter-picker-item-sub";
-      subEl.textContent = b.subtitle || "";
+      subEl.textContent = trBatterSubtitle(b);
       main.appendChild(nameEl);
       main.appendChild(subEl);
 
       const metaEl = document.createElement("span");
       metaEl.className = "batter-picker-item-meta";
-      metaEl.textContent = b.fermented
-        ? `Ferment · ${b.fermentHours && b.fermentHours[state.batterRoomTemp] ? b.fermentHours[state.batterRoomTemp] : 12}h`
-        : b.restMinutes > 0
-          ? `Rest · ${b.restMinutes}m`
-          : "Fresh";
+      if (b.fermented) {
+        const hrs = b.fermentHours && b.fermentHours[state.batterRoomTemp] ? b.fermentHours[state.batterRoomTemp] : 12;
+        metaEl.textContent = tOpt("batter.pickerTagFerment", `Fermented · ${hrs} hr`, { hours: hrs });
+      } else if (b.restMinutes > 0) {
+        metaEl.textContent = tOpt("batter.pickerTagRest", `No ferment · ${b.restMinutes} min rest`, { min: b.restMinutes });
+      } else {
+        metaEl.textContent = tOpt("batter.pickerTagInstant", "No ferment · Instant");
+      }
 
       btn.appendChild(main);
       btn.appendChild(metaEl);
@@ -5815,7 +6048,91 @@
       );
     } else if (topic === "ratio") {
       title = tOpt("info.ratio.title", "Batch & nutrition");
-      if (grain && vesselMeta && vesselData) {
+      if (state.appMode === "batter") {
+        const batter = getBatterById(state.batterId);
+        const batch = batter ? getBatterBatchForState(batter) : null;
+        if (batter && batch) {
+          const batterName = trBatterName(batter);
+          const grinderSuffix = batter.supportsGrinderToggle
+            ? ` (${trBatterGrinderLabel(batch.grinder)})`
+            : "";
+          const ratioText = trBatterRatioLabel(batter, batch.grinder);
+          el.infoModalBody.append(
+            createInfoParagraph(
+              parseBoldSegments(
+                `[[${batterName}${grinderSuffix}:]] ${ratioText}`
+              )
+            )
+          );
+          const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+          const bNut =
+            m && typeof m.calculateBatterNutrition === "function"
+              ? m.calculateBatterNutrition(batch.totalDryGrams, batter.nutrition)
+              : null;
+          if (bNut) {
+            const box = document.createElement("div");
+            box.className = "batch-nutrition-box";
+            box.id = "batchNutritionBox";
+
+            const heading = document.createElement("p");
+            heading.className = "batch-nutrition-heading";
+            heading.textContent = tOpt("info.ratio.batchHeading", "Batch estimate");
+
+            const grid = document.createElement("div");
+            grid.className = "batch-nutrition-grid";
+
+            const yieldUnit = trBatterYieldUnit(batter, bNut.yieldCount);
+            const items = [
+              {
+                id: "batterYieldValue",
+                label: tOpt("batter.estYieldLabel", "Est. Yield"),
+                value: `~${bNut.yieldCount} ${yieldUnit}`
+              },
+              {
+                id: "batchCaloriesValue",
+                label: tOpt("info.ratio.caloriesLabel", "Calories"),
+                value: `~${bNut.kcal.toLocaleString("en-US")} kcal`
+              },
+              {
+                id: "batchProteinValue",
+                label: tOpt("info.ratio.proteinLabel", "Protein"),
+                value: `~${bNut.proteinGrams} g`
+              },
+              {
+                id: "batchDryWeightValue",
+                label: tOpt("info.ratio.dryWeightLabel", "Dry weight"),
+                value: `${bNut.totalDryGrams.toLocaleString("en-US")} g`
+              }
+            ];
+
+            items.forEach((item) => {
+              const cell = document.createElement("div");
+              cell.className = "batch-nutrition-cell";
+              const valEl = document.createElement("strong");
+              valEl.className = "batch-nutrition-value";
+              valEl.id = item.id;
+              valEl.textContent = item.value;
+              const lblEl = document.createElement("span");
+              lblEl.className = "batch-nutrition-label";
+              lblEl.textContent = item.label;
+              cell.append(valEl, lblEl);
+              grid.appendChild(cell);
+            });
+
+            box.append(heading, grid);
+            el.infoModalBody.append(box);
+            el.infoModalBody.append(
+              createInfoNote(
+                tOpt(
+                  "batter.carbsFiberNote",
+                  `Approx. ${bNut.carbsGrams} g carbs · ${bNut.fiberGrams} g fiber per batch (dry mix basis).`,
+                  { carbs: bNut.carbsGrams, fiber: bNut.fiberGrams }
+                )
+              )
+            );
+          }
+        }
+      } else if (grain && vesselMeta && vesselData) {
         const ratioStr = formatNumber(vesselData.waterRatio);
         const waterWord =
           vesselData.waterRatio === 1
@@ -6090,7 +6407,7 @@
         let statusState = "paused";
         if (t.allDone) {
           if (timerGrainForCta.isBatter) {
-            parts.push(`Done · Batter ready — ${trGrainName(timerGrainForCta)}`);
+            parts.push(`${tOpt("cm.complete", "Done")} · ${tOpt("batter.readyPrefix", "Batter ready")} — ${trGrainName(timerGrainForCta)}`);
           } else {
             parts.push(
               tOpt(
@@ -6146,10 +6463,10 @@
           : t.allDone || t.awaitingNext
             ? tOpt("setup.openTimer", "Open Timer")
             : isBatterMode
-              ? "Resume Batter Timer"
+              ? tOpt("batter.resumeTimer", "Resume Batter Timer")
               : tOpt("setup.resumeCooking", "Resume Cooking")
         : isBatterMode
-          ? "Start Batter Timer"
+          ? tOpt("batter.startTimer", "Start Batter Timer")
           : blockedRajma
             ? tOpt("setup.useOpenPot", "Not validated — use Open Pot")
             : tOpt("setup.startCooking", "Start Cooking");
@@ -6866,8 +7183,8 @@
           step: BATTER_GRAMS_STEP,
           values: BATTER_GRAMS_DIAL_VALUES,
           value: state.batterGrams,
-          promptKey: "setup.howManyGrams",
-          promptFallback: "Total dry weight (g)",
+          promptKey: "batter.dryMixWeight",
+          promptFallback: "Dry mix weight",
           decKey: "setup.decreaseGrams",
           decFallback: "Decrease grams",
           incKey: "setup.increaseGrams",
@@ -6945,9 +7262,7 @@
     const cfg = getActiveModeConfig();
     const isBatter = state.appMode === "batter";
     if (el.cupsLabel) {
-      el.cupsLabel.textContent = isBatter && cfg.mode === "g"
-        ? cfg.promptFallback
-        : tOpt(cfg.promptKey, cfg.promptFallback);
+      el.cupsLabel.textContent = tOpt(cfg.promptKey, cfg.promptFallback);
     }
     if (el.cupMinusBtn) {
       const decLbl = tOpt(cfg.decKey, cfg.decFallback);
@@ -6965,7 +7280,9 @@
           btn.hidden = isBatter;
         }
         if (m === "g") {
-          btn.textContent = isBatter ? "Grams" : tOpt("setup.modeGrams", "g");
+          btn.textContent = isBatter
+            ? tOpt("batter.modeGrams", "Grams")
+            : tOpt("setup.modeGrams", "g");
         }
         btn.setAttribute("aria-pressed", String(m === cfg.mode));
       });
@@ -8040,7 +8357,7 @@
       primaryLabel = t.alarmRinging
         ? tOpt("cm.dismissAlarm", "Dismiss Alarm")
         : timerGrain.isBatter
-          ? "Finish"
+          ? tOpt("batter.finish", "Finish")
           : tOpt("cm.finishCooking", "Finish Cooking");
       primaryReadyNext = true;
       skipDisabled = true;
@@ -8080,10 +8397,17 @@
           ? tOpt("cm.stageOptSoak", "Optional Soak")
           : trVesselStage(timerVessel, t.stageIndex) || actionStageLabel;
       if (timerGrain.isBatter && t.stageIndex === 1) {
-        primaryLabel = isFresh ? "Start Grind" : "Resume Grind";
+        primaryLabel = isFresh
+          ? tOpt("batter.startGrind", "Start Grind")
+          : tOpt("batter.resumeGrind", "Resume Grind");
       } else if (timerGrain.isBatter && t.stageIndex === 2) {
-        const label = timerGrain.fermented ? "Ferment" : "Rest";
-        primaryLabel = isFresh ? `Start ${label}` : `Resume ${label}`;
+        primaryLabel = timerGrain.fermented
+          ? isFresh
+            ? tOpt("batter.startFerment", "Start Ferment")
+            : tOpt("batter.resumeFerment", "Resume Ferment")
+          : isFresh
+            ? tOpt("batter.startRest", "Start Rest")
+            : tOpt("batter.resumeRest", "Resume Rest");
       } else if (isFresh) {
         const startKey =
           t.stageIndex === 0
@@ -8359,16 +8683,20 @@
       subStatusText = tOpt("cm.whistlesSubtitle", "whistles");
     } else {
       if (t.stageIndex === 0) {
-        stageLabelText = timerGrain.soakOptional
-          ? tOpt("cm.stageOptSoak", "Optional Soak")
-          : tOpt("cm.stageSoak", "Soak");
+        stageLabelText = timerGrain.isBatter
+          ? tOpt("batter.stageSoak", "Soak")
+          : timerGrain.soakOptional
+            ? tOpt("cm.stageOptSoak", "Optional Soak")
+            : tOpt("cm.stageSoak", "Soak");
       } else if (t.stageIndex === 1) {
-        stageLabelText = trVesselStage(timerVessel, 1) || tOpt("cm.stageCooking", "Cooking");
+        stageLabelText = timerGrain.isBatter
+          ? tOpt("batter.stageGrind", "Grind")
+          : trVesselStage(timerVessel, 1) || tOpt("cm.stageCooking", "Cooking");
       } else {
         stageLabelText = timerGrain.isBatter
           ? timerGrain.fermented
-            ? "Ferment"
-            : "Rest"
+            ? tOpt("batter.stageFerment", "Ferment")
+            : tOpt("batter.stageRest", "Rest")
           : isPressureVessel(timerVesselId)
             ? tOpt("cm.stageRelease", "Rest / Release")
             : tOpt("cm.stageRest", "Steam & Rest");
@@ -8441,16 +8769,103 @@
     if (!Number.isFinite(cups)) return "0";
     if (cups < 0.1) {
       const tsp = Math.max(0.5, Math.round(cups * 48 * 2) / 2);
-      return `${tsp % 1 === 0 ? tsp.toFixed(0) : tsp.toFixed(1)} tsp`;
+      const tspUnit = tOpt("batter.unitTsp", "tsp");
+      return `${tsp % 1 === 0 ? tsp.toFixed(0) : tsp.toFixed(1)} ${tspUnit}`;
     }
-    const rounded = Math.round(cups * 100) / 100;
-    const label = rounded % 1 === 0 ? rounded.toFixed(0) : String(rounded).replace(/\.?0+$/, "");
-    return `${label} ${rounded === 1 ? "cup" : "cups"}`;
+    const rounded = Math.round(cups * 10) / 10;
+    const label = rounded % 1 === 0 ? rounded.toFixed(0) : rounded.toFixed(1);
+    const cupUnit = rounded === 1 ? tOpt("setup.cupSingular", "cup") : tOpt("setup.cupPlural", "cups");
+    return `${label} ${cupUnit}`;
+  }
+
+  function formatBatterReadyLine(batch, nowMs = Date.now()) {
+    if (!batch) return "";
+    const totalMinutes = (batch.soakMinutes || 0) + (batch.grindMinutes || 0) + (batch.finalStageMinutes || 0);
+    const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+    if (!m || typeof m.computeBatterReadyEstimate !== "function") return "";
+    const est = m.computeBatterReadyEstimate(nowMs, totalMinutes);
+    const dayLabel =
+      est.dayKey === "today"
+        ? tOpt("batter.today", "Today")
+        : est.dayKey === "tomorrow"
+          ? tOpt("batter.tomorrow", "Tomorrow")
+          : tOpt("batter.inDays", `In ${est.dayDiff} days`, { days: est.dayDiff });
+    return tOpt("batter.readyEstimate", `Start now → Ready ~${dayLabel} ${est.timeText}`, {
+      day: dayLabel,
+      time: est.timeText
+    });
+  }
+
+  function handleCopyBatter() {
+    const batter = getBatterById(state.batterId);
+    if (!batter) return;
+    const batch = getBatterBatchForState(batter);
+    if (!batch) return;
+    const isGramsMode = state.batterInputMode === "g";
+    const lines = [
+      tOpt("copy.title", `GrainCue — ${trBatterName(batter)}`, { grain: trBatterName(batter) })
+    ];
+    if (batter.supportsGrinderToggle) {
+      lines.push(`${tOpt("batter.grinder", "Grinder")}: ${trBatterGrinderLabel(batch.grinder)}`);
+    }
+    if (batter.fermented) {
+      lines.push(`${tOpt("batter.roomTemp", "Room Temp")}: ${trBatterRoomTempLabel(state.batterRoomTemp)}`);
+    }
+    lines.push(`${tOpt("batter.scaledIngredients", "Scaled ingredients")}:`);
+    for (const ing of batch.ingredients) {
+      const ingName = trBatterIngredientName(ing);
+      if (isGramsMode) {
+        lines.push(`• ${ingName}: ${ing.grams} g (≈ ${formatBatterCupValue(ing.cups)} · ${ing.ml} ml)`);
+      } else {
+        lines.push(`• ${ingName}: ${formatBatterCupValue(ing.cups)} (${ing.ml} ml · ${ing.grams} g)`);
+      }
+    }
+    const waterCupsText = formatBatterCupValue(batch.waterCups);
+    lines.push(
+      `${tOpt("batter.grindingWater", "Grinding water")}: ${
+        isGramsMode ? `${batch.waterMl} ml · ≈ ${waterCupsText}` : `${waterCupsText} · ${batch.waterMl} ml`
+      }`
+    );
+    const stage2Text = batch.fermented
+      ? `${batch.fermentHours} hr`
+      : batch.finalStageMinutes > 0
+        ? formatShortMinutes(batch.finalStageMinutes)
+        : tOpt("batter.instant", "Instant");
+    lines.push(
+      `${trBatterStageLabel(batter, 0)} ${formatShortMinutes(batch.soakMinutes)} → ${trBatterStageLabel(batter, 1)} ${formatShortMinutes(batch.grindMinutes)} → ${trBatterStageLabel(batter, 2)} ${stage2Text}`
+    );
+    const readyLine = formatBatterReadyLine(batch);
+    if (readyLine) lines.push(readyLine);
+    const personalNote = (state.notes[getActiveNoteKey()] || "").trim();
+    if (personalNote) {
+      lines.push(tOpt("copy.myTweak", `My cooking tweak: ${personalNote}`, { note: personalNote }));
+    }
+
+    triggerHaptic("light");
+    copyTextToClipboard(lines.join("\n")).then((ok) => {
+      if (el.copyBatterBtn) el.copyBatterBtn.dataset.copied = ok ? "true" : "false";
+      if (el.copyBatterLabel) {
+        el.copyBatterLabel.textContent = ok
+          ? tOpt("setup.copied", "Copied!")
+          : tOpt("copy.failed", "Failed");
+      }
+      announce(
+        ok
+          ? tOpt("copy.copiedAnnounce", "Recipe summary copied.")
+          : tOpt("copy.failedAnnounce", "Could not copy recipe summary.")
+      );
+      window.setTimeout(() => {
+        if (el.copyBatterBtn) delete el.copyBatterBtn.dataset.copied;
+        if (el.copyBatterLabel) el.copyBatterLabel.textContent = tOpt("setup.copy", "Copy");
+      }, 1800);
+    });
   }
 
   function renderNotesSheetForMode() {
     const isBatter = state.appMode === "batter";
-    const dockTitle = isBatter ? "How to prepare & notes" : tOpt("dock.notesTitle", "How to cook & notes");
+    const dockTitle = isBatter
+      ? tOpt("batter.notesTitle", "How to prepare & notes")
+      : tOpt("dock.notesTitle", "How to cook & notes");
     if (el.notesDockTitle) el.notesDockTitle.textContent = dockTitle;
     if (el.notesSheetTitle) el.notesSheetTitle.textContent = dockTitle;
     if (el.cookNotesGuide) el.cookNotesGuide.hidden = isBatter;
@@ -8464,7 +8879,7 @@
         el.personalNoteInput.value = savedNote;
       }
       el.personalNoteInput.placeholder = isBatter
-        ? "e.g., extra fenugreek in winter, or chill grinding water"
+        ? tOpt("batter.notePlaceholder", "e.g., extra fenugreek in winter, or chill grinding water")
         : tOpt("notes.placeholder", "e.g., add a pinch of salt, or soak overnight in winter");
     }
 
@@ -8475,44 +8890,51 @@
     const batch = getBatterBatchForState(batter);
 
     if (el.batterNotesSoakText) {
-      const soakHint = (batter.stageHints && batter.stageHints[0]) || "";
+      const soakHint = trBatterStageHint(batter, 0);
       const soakDur = batch ? formatShortMinutes(batch.soakMinutes) : formatShortMinutes(batter.soakMinutes || 0);
       el.batterNotesSoakText.textContent = soakHint ? `${soakDur}. ${soakHint}` : soakDur;
     }
 
     if (el.batterNotesGrindText) {
-      const waterText = batch ? `~${batch.waterMl} ml grinding water (${formatBatterCupValue(batch.waterCups)}). ` : "";
-      el.batterNotesGrindText.textContent = `${waterText}${batter.grindCue || ""}`.trim();
+      const waterLabel = tOpt("batter.grindingWater", "Grinding water");
+      const waterText = batch ? `~${batch.waterMl} ml ${waterLabel.toLowerCase()} (${formatBatterCupValue(batch.waterCups)}). ` : "";
+      el.batterNotesGrindText.textContent = `${waterText}${trBatterGrindCue(batter)}`.trim();
     }
 
     if (el.batterNotesFermentSummary) {
       if (batter.fermented && batch) {
-        const tempLabel =
-          state.batterRoomTemp === "warm"
-            ? "Warm (~30°C)"
-            : state.batterRoomTemp === "cool"
-              ? "Cool (~20°C)"
-              : "Mild (~25°C)";
-        el.batterNotesFermentSummary.textContent = `Target ferment: ~${batch.fermentHours} hr at ${tempLabel}.`;
+        const tempLabel = trBatterRoomTempLabel(state.batterRoomTemp);
+        el.batterNotesFermentSummary.textContent = tOpt(
+          "batter.targetFermentSummary",
+          `Target ferment: ~${batch.fermentHours} hr at ${tempLabel}.`,
+          { hours: batch.fermentHours, temp: tempLabel }
+        );
       } else if (batch && batch.finalStageMinutes > 0) {
-        el.batterNotesFermentSummary.textContent = `No fermentation needed — rest ${formatShortMinutes(batch.finalStageMinutes)} covered before cooking.`;
+        el.batterNotesFermentSummary.textContent = tOpt(
+          "batter.noFermentRestSummary",
+          `No fermentation needed — rest ${formatShortMinutes(batch.finalStageMinutes)} covered before cooking.`,
+          { duration: formatShortMinutes(batch.finalStageMinutes) }
+        );
       } else {
-        el.batterNotesFermentSummary.textContent = "No fermentation needed — grind and cook fresh.";
+        el.batterNotesFermentSummary.textContent = tOpt(
+          "batter.noFermentInstantSummary",
+          "No fermentation needed — grind and cook fresh."
+        );
       }
     }
 
     if (el.batterNotesTipsList) {
       el.batterNotesTipsList.innerHTML = "";
-      const tips =
+      const rawTips =
         batter.fermented &&
         state.battersData &&
         state.battersData.meta &&
         Array.isArray(state.battersData.meta.fermentationTips)
-          ? state.battersData.meta.fermentationTips
+          ? state.battersData.meta.fermentationTips.map((tip, idx) => trBatterTip(idx, tip))
           : batter.fermented
             ? []
-            : ["No fermentation needed; refrigerate any unused batter promptly."];
-      for (const tip of tips) {
+            : [tOpt("batter.noFermentTip", "No fermentation needed; refrigerate any unused batter promptly.")];
+      for (const tip of rawTips) {
         const li = document.createElement("li");
         li.textContent = tip;
         el.batterNotesTipsList.appendChild(li);
@@ -8520,7 +8942,7 @@
     }
 
     if (el.batterNotesSafetyLine && el.batterNotesSafetyText) {
-      const safety = batter.safetyNote || "";
+      const safety = trBatterSafetyNote(batter);
       el.batterNotesSafetyText.textContent = safety;
       el.batterNotesSafetyLine.hidden = !safety;
     }
@@ -8595,8 +9017,8 @@
       state.batterId = batter.id;
     }
 
-    if (el.selectedBatterName) el.selectedBatterName.textContent = batter.name;
-    if (el.selectedBatterSubtitle) el.selectedBatterSubtitle.textContent = batter.subtitle || "";
+    if (el.selectedBatterName) el.selectedBatterName.textContent = trBatterName(batter);
+    if (el.selectedBatterSubtitle) el.selectedBatterSubtitle.textContent = trBatterSubtitle(batter);
 
     if (el.batterGrinderWrap) {
       el.batterGrinderWrap.hidden = !batter.supportsGrinderToggle;
@@ -8622,24 +9044,46 @@
     if (!batch) return;
     const isGramsMode = state.batterInputMode === "g";
 
+    const nextCheckKey = `${batter.id}:${state.batterGrinder}:${state.batterInputMode}:${state.cups}:${state.batterGrams}:${state.cupStandardId}`;
+    if (state.batterCheckedKey !== nextCheckKey) {
+      state.batterCheckedKey = nextCheckKey;
+      state.batterCheckedIngredients = {};
+    }
+
     if (el.batterIngredientsList) {
       el.batterIngredientsList.innerHTML = "";
       for (const ing of batch.ingredients) {
+        const isChecked = Boolean(state.batterCheckedIngredients[ing.id]);
         const li = document.createElement("li");
         li.className = "batter-ingredient-row";
+        li.dataset.ingId = ing.id;
+        li.setAttribute("role", "checkbox");
+        li.setAttribute("aria-checked", String(isChecked));
+        li.tabIndex = 0;
+
+        const left = document.createElement("div");
+        left.className = "batter-ingredient-left";
+
+        const check = document.createElement("span");
+        check.className = "batter-ingredient-check";
+        check.setAttribute("aria-hidden", "true");
+        check.appendChild(createCheckSvg(11));
 
         const main = document.createElement("div");
         main.className = "batter-ingredient-main";
         const nameEl = document.createElement("span");
         nameEl.className = "batter-ingredient-name";
-        nameEl.textContent = ing.name;
+        nameEl.textContent = trBatterIngredientName(ing);
         main.appendChild(nameEl);
-        if (ing.note) {
+        const noteText = trBatterIngredientNote(batter, ing);
+        if (noteText) {
           const noteEl = document.createElement("span");
           noteEl.className = "batter-ingredient-note";
-          noteEl.textContent = ing.note;
+          noteEl.textContent = noteText;
           main.appendChild(noteEl);
         }
+        left.appendChild(check);
+        left.appendChild(main);
 
         const amounts = document.createElement("div");
         amounts.className = "batter-ingredient-amounts";
@@ -8657,32 +9101,49 @@
         amounts.appendChild(primaryEl);
         amounts.appendChild(secondaryEl);
 
-        li.appendChild(main);
+        const toggleCheck = () => {
+          const next = !state.batterCheckedIngredients[ing.id];
+          if (next) state.batterCheckedIngredients[ing.id] = true;
+          else delete state.batterCheckedIngredients[ing.id];
+          li.setAttribute("aria-checked", String(next));
+          triggerHaptic("light");
+        };
+        li.addEventListener("click", toggleCheck);
+        li.addEventListener("keydown", (e) => {
+          if (e.key === " " || e.key === "Enter") {
+            e.preventDefault();
+            toggleCheck();
+          }
+        });
+
+        li.appendChild(left);
         li.appendChild(amounts);
         el.batterIngredientsList.appendChild(li);
       }
     }
 
     if (el.batterWaterValue) {
-      const wc = Math.round(batch.waterCups * 100) / 100;
-      const wcLabel = wc % 1 === 0 ? wc.toFixed(0) : String(wc).replace(/\.?0+$/, "");
-      const cupUnit = wc === 1 ? "cup" : "cups";
+      const waterCupsText = formatBatterCupValue(batch.waterCups);
       el.batterWaterValue.textContent = isGramsMode
-        ? `${batch.waterMl} ml · ≈ ${wcLabel} ${cupUnit}`
-        : `${wcLabel} ${cupUnit} · ${batch.waterMl} ml`;
+        ? `${batch.waterMl} ml · ≈ ${waterCupsText}`
+        : `${waterCupsText} · ${batch.waterMl} ml`;
     }
 
-    if (el.batterStage0Label) el.batterStage0Label.textContent = batch.stageLabels[0];
+    if (el.batterStage0Label) el.batterStage0Label.textContent = trBatterStageLabel(batter, 0);
     if (el.batterStage0Value) el.batterStage0Value.textContent = formatShortMinutes(batch.soakMinutes);
-    if (el.batterStage1Label) el.batterStage1Label.textContent = batch.stageLabels[1];
+    if (el.batterStage1Label) el.batterStage1Label.textContent = trBatterStageLabel(batter, 1);
     if (el.batterStage1Value) el.batterStage1Value.textContent = formatShortMinutes(batch.grindMinutes);
-    if (el.batterStage2Label) el.batterStage2Label.textContent = batch.stageLabels[2];
+    if (el.batterStage2Label) el.batterStage2Label.textContent = trBatterStageLabel(batter, 2);
     if (el.batterStage2Value) {
       el.batterStage2Value.textContent = batch.fermented
         ? `${batch.fermentHours} hr`
         : batch.finalStageMinutes > 0
           ? formatShortMinutes(batch.finalStageMinutes)
-          : "Fresh";
+          : tOpt("batter.instant", "Instant");
+    }
+
+    if (el.batterReadyEstimate) {
+      el.batterReadyEstimate.textContent = formatBatterReadyLine(batch);
     }
   }
 
@@ -9271,6 +9732,9 @@
     });
 
     el.copyRatioBtn.addEventListener("click", handleCopyRatio);
+    if (el.copyBatterBtn) {
+      el.copyBatterBtn.addEventListener("click", handleCopyBatter);
+    }
 
     el.personalNoteInput.addEventListener("input", () => {
       const noteKey = getActiveNoteKey();
