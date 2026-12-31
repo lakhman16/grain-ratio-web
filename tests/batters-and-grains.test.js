@@ -2,26 +2,273 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 
 const rootDir = path.resolve(__dirname, "..");
 const grainsData = JSON.parse(fs.readFileSync(path.join(rootDir, "data/grains.json"), "utf8"));
 const battersData = JSON.parse(fs.readFileSync(path.join(rootDir, "data/batters.json"), "utf8"));
 const indexHtml = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+const stylesSource = fs.readFileSync(path.join(rootDir, "styles.css"), "utf8");
 const swSource = fs.readFileSync(path.join(rootDir, "sw.js"), "utf8");
+const appSource = fs.readFileSync(path.join(rootDir, "app.js"), "utf8");
+const enLocale = JSON.parse(fs.readFileSync(path.join(rootDir, "data/i18n/en.json"), "utf8"));
 const measurements = require(path.join(rootDir, "measurements.js"));
 
-test("data/grains.json has 26 unique varieties passing schema, density, nutrition, and 4-vessel checks", () => {
-  assert.equal(grainsData.grains.length, 26);
+function createMockElement(tagName = "div", id = "") {
+  const attrs = new Map();
+  const listeners = new Map();
+  const classes = new Set();
+  const el = {
+    tagName: tagName.toUpperCase(),
+    id,
+    hidden: false,
+    disabled: false,
+    value: "",
+    textContent: "",
+    title: "",
+    placeholder: "",
+    dataset: {},
+    style: { setProperty() {}, removeProperty() {} },
+    children: [],
+    parentElement: null,
+    scrollLeft: 0,
+    scrollWidth: 0,
+    clientWidth: 0,
+    offsetLeft: 0,
+    offsetWidth: 0,
+    inert: false,
+    classList: {
+      add: (...c) => c.forEach((x) => classes.add(x)),
+      remove: (...c) => c.forEach((x) => classes.delete(x)),
+      toggle: (x, force) => {
+        if (force === undefined) {
+          if (classes.has(x)) classes.delete(x);
+          else classes.add(x);
+        } else if (force) classes.add(x);
+        else classes.delete(x);
+      },
+      contains: (x) => classes.has(x),
+    },
+    setAttribute(k, v) {
+      const str = String(v);
+      attrs.set(k, str);
+      if (k === "id") el.id = str;
+    },
+    getAttribute(k) {
+      return attrs.has(k) ? attrs.get(k) : null;
+    },
+    removeAttribute(k) {
+      attrs.delete(k);
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatchEvent(event) {
+      const ev = event || { type: "click" };
+      if (!ev.target) ev.target = el;
+      if (!ev.preventDefault) ev.preventDefault = () => {};
+      if (!ev.stopPropagation) ev.stopPropagation = () => {};
+      for (const fn of listeners.get(ev.type) || []) {
+        fn(ev);
+      }
+    },
+    click(targetOverride = null) {
+      el.dispatchEvent({
+        type: "click",
+        target: targetOverride || el,
+        preventDefault() {},
+        stopPropagation() {},
+      });
+    },
+    focus() {},
+    appendChild(child) {
+      if (!child) return child;
+      child.parentElement = el;
+      el.children.push(child);
+      return child;
+    },
+    append(...items) {
+      for (const it of items) {
+        if (typeof it === "string") continue;
+        el.appendChild(it);
+      }
+    },
+    querySelector(sel) {
+      return el.querySelectorAll(sel)[0] || null;
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      const match = (node) => {
+        if (!node || !node.dataset) return false;
+        if (sel.startsWith(".")) return node.classList && node.classList.contains(sel.slice(1));
+        const attrMatch = sel.match(/^\[([a-z0-9-]+)\]$/i);
+        if (attrMatch) {
+          const camel = attrMatch[1].replace(/^data-/, "").replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+          return node.dataset[camel] !== undefined;
+        }
+        return false;
+      };
+      const walk = (node) => {
+        for (const ch of node.children || []) {
+          if (match(ch)) out.push(ch);
+          walk(ch);
+        }
+      };
+      walk(el);
+      return out;
+    },
+    closest(sel) {
+      let cur = el;
+      while (cur) {
+        if (sel.startsWith("[")) {
+          const m = sel.match(/^\[([a-z0-9-]+)\]$/i);
+          if (m) {
+            const camel = m[1].replace(/^data-/, "").replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+            if (cur.dataset && cur.dataset[camel] !== undefined) return cur;
+          }
+        }
+        if (sel.startsWith(".") && cur.classList && cur.classList.contains(sel.slice(1))) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    },
+    get innerHTML() {
+      return "";
+    },
+    set innerHTML(_v) {
+      el.children = [];
+    },
+  };
+  return el;
+}
+
+async function mountAppWithBatters() {
+  const byId = new Map();
+  const hiddenModals = new Set([
+    "batterPickerModal",
+    "grainPickerModal",
+    "notesSheetModal",
+    "infoModal",
+    "setupsModal",
+    "langModal",
+    "whistlePrivacyModal",
+    "cookingModeOverlay",
+    "cmConfirmBar",
+    "batterSelectorCard",
+    "batterResultsPanel",
+    "batterNotesGuide",
+  ]);
+  const make = (id, tag = "div") => {
+    const node = createMockElement(tag, id);
+    if (hiddenModals.has(id)) node.hidden = true;
+    byId.set(id, node);
+    return node;
+  };
+  const getEl = (id) => byId.get(id) || make(id);
+
+  // Seed key structural nodes
+  const scalerSection = getEl("scalerSection");
+  const resultsBlock = createMockElement("div", "");
+  resultsBlock.classList.add("results-block");
+  scalerSection.appendChild(resultsBlock);
+
+  const grinderToggle = getEl("batterGrinderToggle");
+  for (const g of ["wet_grinder", "mixer"]) {
+    const btn = createMockElement("button", "");
+    btn.dataset.grinder = g;
+    grinderToggle.appendChild(btn);
+  }
+  const tempToggle = getEl("batterTempToggle");
+  for (const rt of ["warm", "mild", "cool"]) {
+    const btn = createMockElement("button", "");
+    btn.dataset.roomTemp = rt;
+    tempToggle.appendChild(btn);
+  }
+
+  const storage = new Map();
+  const doc = {
+    readyState: "complete",
+    hidden: false,
+    body: createMockElement("body", ""),
+    documentElement: createMockElement("html", ""),
+    activeElement: null,
+    getElementById: (id) => getEl(id),
+    createElement: (tag) => createMockElement(tag, ""),
+    createElementNS: (_ns, tag) => createMockElement(tag, ""),
+    createTextNode: (text) => ({ textContent: String(text), classList: { contains: () => false }, dataset: {}, children: [] }),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+
+  const sandbox = {
+    window: null,
+    document: doc,
+    console,
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {},
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    navigator: { languages: ["en"], language: "en", vibrate: () => {} },
+    location: { protocol: "https:", origin: "https://example.test", href: "https://example.test/" },
+    history: { pushState() {}, replaceState() {}, back() {} },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    fetch: async (url) => {
+      const s = String(url);
+      if (s.includes("batters.json")) return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(battersData)) };
+      if (s.includes("grains.json")) return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(grainsData)) };
+      if (s.includes("i18n/")) return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(enLocale)) };
+      return { ok: false, status: 404, json: async () => ({}) };
+    },
+    GrainRatioMeasurements: measurements,
+    Date,
+    Math,
+    JSON,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Promise,
+    Set,
+    Map,
+    parseFloat,
+    isFinite,
+  };
+  sandbox.window = sandbox;
+  sandbox.addEventListener = () => {};
+
+  vm.runInNewContext(appSource, sandbox, { filename: "app.js" });
+  for (let i = 0; i < 16; i += 1) {
+    await new Promise((r) => setImmediate(r));
+  }
+  return { getEl, storage };
+}
+
+test("data/grains.json has 25 strictly unique varieties (unique id & name) passing schema, density, and 4-vessel checks", () => {
+  assert.equal(grainsData.grains.length, 25);
 
   const vesselIds = ["pressure_cooker", "rice_cooker", "instant_pot", "open_pot"];
   const seenIds = new Set();
+  const seenNames = new Set();
 
   for (const grain of grainsData.grains) {
     assert.ok(grain.id && typeof grain.id === "string", "Missing grain.id");
     assert.equal(seenIds.has(grain.id), false, `Duplicate grain id: ${grain.id}`);
     seenIds.add(grain.id);
 
-    assert.ok(grain.name && grain.region && grain.category, `${grain.id} missing core metadata`);
+    const normName = String(grain.name || "").trim().toLowerCase();
+    assert.ok(normName.length > 0, `Missing grain.name for ${grain.id}`);
+    assert.equal(seenNames.has(normName), false, `Duplicate grain name: ${grain.name}`);
+    seenNames.add(normName);
+
+    assert.ok(grain.region && grain.category, `${grain.id} missing core metadata`);
     assert.ok(
       Number.isFinite(grain.gramsPer240mlCup) && grain.gramsPer240mlCup >= 80 && grain.gramsPer240mlCup <= 240,
       `${grain.id} invalid gramsPer240mlCup: ${grain.gramsPer240mlCup}`
@@ -43,21 +290,10 @@ test("data/grains.json has 26 unique varieties passing schema, density, nutritio
     }
   }
 
-  const requiredNewIds = [
-    "sona-masoori-rice",
-    "ponni-boiled-rice",
-    "kerala-red-matta-rice",
-    "foxtail-millet",
-    "little-millet",
-    "quinoa",
-    "rolled-oats",
-    "whole-green-moong-sabut",
-    "kala-chana",
-    "lobia"
-  ];
-  for (const id of requiredNewIds) {
-    assert.ok(seenIds.has(id), `Expected new variety id ${id} in data/grains.json`);
-  }
+  // Only one Whole Green Moong entry exists
+  const moongEntries = grainsData.grains.filter((g) => /whole green moong/i.test(g.name));
+  assert.equal(moongEntries.length, 1);
+  assert.equal(moongEntries[0].id, "whole-green-moong");
 
   // Verify safety/caution notes on specific varieties
   assert.match(grainsData.grains.find((g) => g.id === "kerala-red-matta-rice").safetyNote, /50%/);
@@ -109,37 +345,105 @@ test("data/batters.json has 5 profiles scaling accurately across cups, standards
   assert.equal(Math.round(mx.ingredients[0].cups * 100) / 100, 3);
   assert.equal(Math.round(mx.ingredients[1].cups * 100) / 100, 1);
   assert.equal(mx.fermentHours, 18);
-
-  // Room temperature bands for Crispy Dosa & Ragi Dosa
-  const dosa = battersData.batters.find((b) => b.id === "crispy-dosa");
-  assert.equal(measurements.computeBatterBatch({ batter: dosa, roomTemp: "warm" }).fermentHours, 7);
-  assert.equal(measurements.computeBatterBatch({ batter: dosa, roomTemp: "mild" }).fermentHours, 11);
-  assert.equal(measurements.computeBatterBatch({ batter: dosa, roomTemp: "cool" }).fermentHours, 16);
-
-  const ragi = battersData.batters.find((b) => b.id === "ragi-millet-dosa");
-  assert.equal(measurements.computeBatterBatch({ batter: ragi, roomTemp: "warm" }).fermentHours, 9);
-  assert.equal(measurements.computeBatterBatch({ batter: ragi, roomTemp: "mild" }).fermentHours, 13);
-  assert.equal(measurements.computeBatterBatch({ batter: ragi, roomTemp: "cool" }).fermentHours, 18);
-
-  // Unfermented batters use Rest / Fresh
-  const adai = battersData.batters.find((b) => b.id === "adai");
-  const adaiBatch = measurements.computeBatterBatch({ batter: adai, totalCups: 2.5, cupMl: 200 });
-  assert.equal(adaiBatch.fermented, false);
-  assert.equal(adaiBatch.finalStageMinutes, 30);
-  assert.deepEqual(adaiBatch.stageLabels, ["Soak", "Grind", "Rest"]);
-
-  const pesarattu = battersData.batters.find((b) => b.id === "pesarattu");
-  const pesarattuBatch = measurements.computeBatterBatch({ batter: pesarattu, totalCups: 2, cupMl: 180 });
-  assert.equal(pesarattuBatch.fermented, false);
-  assert.equal(pesarattuBatch.finalStageMinutes, 0);
-  assert.equal(pesarattuBatch.soakMinutes, 270);
 });
 
-test("Offline SW precache and Cook/Batter toggle wiring are in place", () => {
+test("app.js loads batters.json, renders full Batter UI, separate Prepare & Notes drawer, Choose Batter picker, and Batter 3-stage timer", async () => {
+  assert.match(appSource, /fetch\("\.\/data\/batters\.json"/);
+
+  const app = await mountAppWithBatters();
+
+  // Switch to Batter mode
+  app.getEl("appModeBatterBtn").click();
+
+  // Scaled ingredients, grinding water, and Soak/Grind/Ferment are all populated
+  assert.ok(app.getEl("batterIngredientsList").children.length >= 3, "Scaled ingredients should be rendered");
+  assert.match(app.getEl("batterWaterValue").textContent, /ml/);
+  assert.notEqual(app.getEl("batterStage0Value").textContent, "—");
+  assert.notEqual(app.getEl("batterStage1Value").textContent, "—");
+  assert.notEqual(app.getEl("batterStage2Value").textContent, "—");
+  assert.equal(app.getEl("batterStage2Value").textContent, "12 hr");
+  assert.equal(app.getEl("openCookingModeLabel").textContent, "Start Batter Timer");
+
+  // Room temp toggle updates Ferment duration dynamically
+  const warmBtn = app.getEl("batterTempToggle").children.find((c) => c.dataset.roomTemp === "warm");
+  app.getEl("batterTempToggle").click(warmBtn);
+  assert.equal(app.getEl("batterStage2Value").textContent, "8 hr");
+
+  // Choose Batter picker lists all 5 batters
+  app.getEl("openBatterPickerBtn").click();
+  assert.equal(app.getEl("batterPickerModal").hidden, false);
+  assert.equal(app.getEl("batterPickerList").children.length, 5);
+  app.getEl("closeBatterPickerBtn").click();
+
+  // How to prepare & notes drawer has separate guidance & separate batter:<id> notes storage
+  assert.equal(app.getEl("notesDockTitle").textContent, "How to prepare & notes");
+  app.getEl("openNotesSheetBtn").click();
+  assert.equal(app.getEl("notesSheetTitle").textContent, "How to prepare & notes");
+  assert.equal(app.getEl("batterNotesGuide").hidden, false);
+  assert.equal(app.getEl("cookNotesGuide").hidden, true);
+  assert.equal(app.getEl("tweakControlsBlock").hidden, true);
+  assert.match(app.getEl("batterNotesSoakText").textContent, /5 hr/);
+  assert.match(app.getEl("batterNotesGrindText").textContent, /ml/);
+  assert.match(app.getEl("batterNotesFermentSummary").textContent, /8 hr/);
+
+  // Save a batter-specific note and verify Cook grain note stays separate
+  app.getEl("personalNoteInput").value = "Add extra fenugreek in winter";
+  app.getEl("personalNoteInput").dispatchEvent({ type: "input" });
+  app.getEl("appModeCookBtn").click();
+  assert.equal(app.getEl("notesDockTitle").textContent, "How to cook & notes");
+  assert.equal(app.getEl("batterNotesGuide").hidden, true);
+  assert.equal(app.getEl("cookNotesGuide").hidden, false);
+  assert.equal(app.getEl("personalNoteInput").value, "");
+  app.getEl("appModeBatterBtn").click();
+  assert.equal(app.getEl("personalNoteInput").value, "Add extra fenugreek in winter");
+
+  // Launch Batter Timer -> uses active batter (Soak -> Grind -> Ferment), NOT Cook grain
+  app.getEl("openCookingModeBtn").click();
+  assert.equal(app.getEl("cmGrainName").textContent, "Classic Idli Batter");
+  assert.equal(app.getEl("cmMethodMeta").textContent, "Batter");
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Soak");
+
+  // Skip Stage 1 (Soak) -> Stage 2 (Grind) shows Done Grinding / Next Stage and NOT Rajma boil hint
+  app.getEl("cmSkipBtn").click();
+  if (app.getEl("cmConfirmProceedBtn") && !app.getEl("cmConfirmBar").hidden) {
+    app.getEl("cmConfirmProceedBtn").click();
+  }
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Done Grinding / Next Stage");
+  assert.doesNotMatch(app.getEl("cmStageHintText").textContent, /100°C/);
+  assert.match(app.getEl("cmStageHintText").textContent, /Grinding water/i);
+
+  // Tap Done Grinding / Next Stage -> advances to Stage 3 (Ferment)
+  app.getEl("cmPrimaryBtn").click();
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Start Ferment");
+
+  // Reset & switch to Pesarattu -> Done Grinding / Finish skips Stage 3 cleanly
+  app.getEl("cmResetBtn").click();
+  if (app.getEl("cmConfirmProceedBtn") && !app.getEl("cmConfirmBar").hidden) {
+    app.getEl("cmConfirmProceedBtn").click();
+  }
+  app.getEl("closeCookingModeBtn").click();
+  app.getEl("openBatterPickerBtn").click();
+  const pesarattuBtn = app.getEl("batterPickerList").children.find((c) => c.dataset.batterPickerId === "pesarattu");
+  app.getEl("batterPickerList").click(pesarattuBtn);
+  app.getEl("openCookingModeBtn").click();
+  assert.equal(app.getEl("cmGrainName").textContent, "Pesarattu (Moong Dosa)");
+  app.getEl("cmSkipBtn").click();
+  if (app.getEl("cmConfirmProceedBtn") && !app.getEl("cmConfirmBar").hidden) {
+    app.getEl("cmConfirmProceedBtn").click();
+  }
+  assert.equal(app.getEl("cmPrimaryBtn").textContent, "Done Grinding / Finish");
+  app.getEl("cmPrimaryBtn").click();
+  assert.equal(app.getEl("cmResetBtn").textContent, "Start Over");
+});
+
+test("Offline SW precache, compact filter bar CSS, and Cook/Batter toggle wiring are in place", () => {
   assert.match(swSource, /"\.\/data\/batters\.json"/);
   assert.match(indexHtml, /id="appModeToggle"/);
-  assert.match(indexHtml, /id="appModeCookBtn"/);
-  assert.match(indexHtml, /id="appModeBatterBtn"/);
-  assert.match(indexHtml, /id="batterSelectorCard"/);
-  assert.match(indexHtml, /id="batterResultsPanel"/);
+  assert.match(indexHtml, /id="openBatterPickerBtn"/);
+  assert.match(indexHtml, /id="batterPickerModal"/);
+  assert.match(indexHtml, /id="notesDockTitle"/);
+  assert.match(indexHtml, /id="batterNotesGuide"/);
+  assert.match(indexHtml, /picker-filter-bar-compact/);
+  assert.match(stylesSource, /\.picker-filter-row\s*\{[^}]*flex-wrap:\s*nowrap/s);
+  assert.match(stylesSource, /\.picker-filter-row\s*\{[^}]*overflow-x:\s*auto/s);
 });

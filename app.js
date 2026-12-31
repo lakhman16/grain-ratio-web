@@ -211,6 +211,13 @@
       "appModeCookBtn",
       "appModeBatterBtn",
       "batterSelectorCard",
+      "batterHeaderRow",
+      "openBatterPickerBtn",
+      "batterPickerModal",
+      "batterPickerBackdrop",
+      "closeBatterPickerBtn",
+      "batterPickerCount",
+      "batterPickerList",
       "batterPickerStrip",
       "selectedBatterName",
       "selectedBatterSubtitle",
@@ -230,6 +237,17 @@
       "batterGrindCue",
       "batterTipsCard",
       "batterTipsList",
+      "notesDockTitle",
+      "notesSheetTitle",
+      "cookNotesGuide",
+      "batterNotesGuide",
+      "batterNotesSoakText",
+      "batterNotesGrindText",
+      "batterNotesFermentSummary",
+      "batterNotesTipsList",
+      "batterNotesSafetyLine",
+      "batterNotesSafetyText",
+      "tweakControlsBlock",
       "setupQuoteBanner",
       "srAnnouncer",
       "srAssertiveAnnouncer",
@@ -2993,6 +3011,14 @@
     });
   }
 
+  function getActiveNoteKey() {
+    if (state.appMode === "batter") {
+      const batter = getBatterById(state.batterId);
+      return batter ? `batter:${batter.id}` : `batter:${state.batterId || "classic-idli"}`;
+    }
+    return state.grainId;
+  }
+
   function buildVirtualBatterGrain(batter) {
     if (!batter) return null;
     const batch = getBatterBatchForState(batter);
@@ -3003,9 +3029,15 @@
       : batter.fermented
         ? Math.round(((batter.fermentHours && batter.fermentHours[state.batterRoomTemp]) || 12) * 60)
         : Math.max(0, Number(batter.restMinutes) || 0);
+    const waterMl = batch ? batch.waterMl : 0;
+    const waterCups = batch ? batch.waterCups : 0;
     return {
       id: `batter:${batter.id}`,
       isBatter: true,
+      fermented: Boolean(batter.fermented),
+      skipFinalStage: !batter.fermented && finalStageMinutes <= 0,
+      grindWaterMl: waterMl,
+      grindWaterCups: waterCups,
       name: batter.name,
       subtitle: batter.subtitle,
       region: "India",
@@ -3031,22 +3063,28 @@
   function buildVirtualBatterVessel(batterId) {
     const cleanId = batterId ? String(batterId).replace(/^batter:/, "") : state.batterId;
     const batter = getBatterById(cleanId);
+    const batch = batter ? getBatterBatchForState(batter) : null;
     const stageLabels =
       batter && Array.isArray(batter.stageLabels) && batter.stageLabels.length === 3
         ? batter.stageLabels.slice()
         : batter && batter.fermented
           ? ["Soak", "Grind", "Ferment"]
           : ["Soak", "Grind", "Rest"];
-    const stageHints =
+    const baseHints =
       batter && Array.isArray(batter.stageHints) && batter.stageHints.length === 3
         ? batter.stageHints.slice()
         : ["Soak ingredients thoroughly.", "Grind to the target texture.", "Ferment or rest covered."];
+    if (batter && batch && batch.waterMl > 0) {
+      baseHints[1] = `Grinding water: ~${batch.waterMl} ml. ${batter.grindCue || baseHints[1]}`;
+    } else if (batter && batter.grindCue) {
+      baseHints[1] = batter.grindCue;
+    }
     return {
       id: "batter_mode",
       label: "Batter",
       fullLabel: batter && batter.fermented ? "Batter Prep & Ferment" : "Batter Prep & Rest",
       stageLabels,
-      stageHints,
+      stageHints: baseHints,
       safetyNote: (batter && batter.safetyNote) || ""
     };
   }
@@ -4308,7 +4346,11 @@
     t.whistleConfirmed = false;
     t.completedStages[t.stageIndex] = true;
 
-    if (t.stageIndex < 2) {
+    const completedGrain = getGrainById(t.grainId || state.grainId);
+    const shouldFinishNow =
+      t.stageIndex >= 2 ||
+      (t.stageIndex === 1 && completedGrain && completedGrain.skipFinalStage);
+    if (!shouldFinishNow) {
       // Pause between stages so user can drain/seal the pot before starting next stage
       t.awaitingNext = true;
       t.allDone = false;
@@ -4370,6 +4412,18 @@
 
     if (t.awaitingNext) {
       dismissAlarm({ startNext: true });
+      return;
+    }
+
+    // Batter Mode Stage 2 (Grind) is a manual/cue stage: tapping "Done Grinding / Next Stage" advances immediately.
+    if (grain.isBatter && t.stageIndex === 1 && !t.running) {
+      t.completedStages[1] = true;
+      if (grain.skipFinalStage || (durations[2] || 0) <= 0) {
+        t.completedStages[2] = true;
+        handleStageComplete(false);
+        return;
+      }
+      jumpToStage(2);
       return;
     }
 
@@ -4612,6 +4666,7 @@
   const DIALOG_IDS = [
     "cookingModeOverlay",
     "grainPickerModal",
+    "batterPickerModal",
     "notesSheetModal",
     "infoModal",
     "setupsModal",
@@ -4648,6 +4703,7 @@
     if (document.body && document.body.classList) {
       const anyDrawerOpen =
         isModalOpen("grainPickerModal") ||
+        isModalOpen("batterPickerModal") ||
         isModalOpen("infoModal") ||
         isModalOpen("notesSheetModal") ||
         isModalOpen("setupsModal") ||
@@ -4822,6 +4878,8 @@
       closeNotesSheet({ fromPopstate: true });
     } else if (topId === "grainPickerModal") {
       closeGrainPicker({ fromPopstate: true });
+    } else if (topId === "batterPickerModal") {
+      closeBatterPicker({ fromPopstate: true });
     } else if (topId === "setupsModal") {
       closeSetupsModal({ fromPopstate: true });
     } else if (topId === "langModal") {
@@ -5489,6 +5547,75 @@
     }
   }
 
+  let lastBatterPickerTrigger = null;
+
+  function renderBatterPickerList() {
+    if (!el.batterPickerList) return;
+    const batters =
+      state.battersData && Array.isArray(state.battersData.batters)
+        ? state.battersData.batters
+        : [];
+    if (el.batterPickerCount) {
+      el.batterPickerCount.textContent = `${batters.length} ${batters.length === 1 ? "batter" : "batters"}`;
+    }
+    el.batterPickerList.innerHTML = "";
+    for (const b of batters) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "batter-picker-item";
+      btn.setAttribute("role", "listitem");
+      btn.dataset.batterPickerId = b.id;
+      btn.setAttribute("aria-pressed", String(b.id === state.batterId));
+
+      const main = document.createElement("div");
+      main.className = "batter-picker-item-main";
+      const nameEl = document.createElement("span");
+      nameEl.className = "batter-picker-item-name";
+      nameEl.textContent = b.name;
+      const subEl = document.createElement("span");
+      subEl.className = "batter-picker-item-sub";
+      subEl.textContent = b.subtitle || "";
+      main.appendChild(nameEl);
+      main.appendChild(subEl);
+
+      const metaEl = document.createElement("span");
+      metaEl.className = "batter-picker-item-meta";
+      metaEl.textContent = b.fermented
+        ? `Ferment · ${b.fermentHours && b.fermentHours[state.batterRoomTemp] ? b.fermentHours[state.batterRoomTemp] : 12}h`
+        : b.restMinutes > 0
+          ? `Rest · ${b.restMinutes}m`
+          : "Fresh";
+
+      btn.appendChild(main);
+      btn.appendChild(metaEl);
+      el.batterPickerList.appendChild(btn);
+    }
+  }
+
+  function openBatterPicker(triggerEl = null) {
+    if (!el.batterPickerModal || !el.batterPickerModal.hidden) return;
+    lastBatterPickerTrigger = triggerEl || el.openBatterPickerBtn || document.activeElement;
+    renderBatterPickerList();
+    triggerHaptic("light");
+    el.batterPickerModal.hidden = false;
+    if (el.openBatterPickerBtn) el.openBatterPickerBtn.setAttribute("aria-expanded", "true");
+    pushDialogLayer("batterPickerModal");
+    if (el.closeBatterPickerBtn && typeof el.closeBatterPickerBtn.focus === "function") {
+      el.closeBatterPickerBtn.focus();
+    }
+  }
+
+  function closeBatterPicker({ fromPopstate = false, restoreFocus = true } = {}) {
+    if (!el.batterPickerModal || el.batterPickerModal.hidden) return;
+    el.batterPickerModal.hidden = true;
+    if (el.openBatterPickerBtn) el.openBatterPickerBtn.setAttribute("aria-expanded", "false");
+    popDialogLayer("batterPickerModal", { fromPopstate });
+    if (restoreFocus) {
+      restoreTriggerFocus(lastBatterPickerTrigger, el.openBatterPickerBtn);
+      lastBatterPickerTrigger = null;
+    }
+  }
+
   function syncNotesSheetExpanded(expanded) {
     const val = String(Boolean(expanded));
     if (el.openNotesSheetBtn) el.openNotesSheetBtn.setAttribute("aria-expanded", val);
@@ -5499,6 +5626,9 @@
     if (!el.notesSheetModal || isNotesSheetOpen()) return;
     lastNotesSheetTrigger = triggerEl || document.activeElement;
     triggerHaptic("light");
+    if (state.appMode === "batter") {
+      renderNotesSheetForMode();
+    }
     el.notesSheetModal.hidden = false;
     syncNotesSheetExpanded(true);
     pushDialogLayer("notesSheetModal");
@@ -5863,8 +5993,12 @@
     const t = state.timer;
     const cmOpen = isCookingModeOpen();
     const engaged = isTimerEngaged();
-    const activeGrain = getGrainById(state.grainId);
-    const blockedRajma = !engaged && isUnvalidatedRajmaPreset(activeGrain, state.vessel);
+    const isBatterMode = state.appMode === "batter";
+    const activeBatter = isBatterMode ? getBatterById(state.batterId) : null;
+    const activeTargetGrainId = isBatterMode && activeBatter ? `batter:${activeBatter.id}` : state.grainId;
+    const activeTargetVesselId = isBatterMode && activeBatter ? "batter_mode" : state.vessel;
+    const activeGrain = getGrainById(activeTargetGrainId);
+    const blockedRajma = !engaged && !isBatterMode && isUnvalidatedRajmaPreset(activeGrain, state.vessel);
 
     const isMiniBarActive = Boolean(
       !cmOpen &&
@@ -5884,13 +6018,13 @@
         delete el.openCookingModeBtn.dataset.action;
       }
     }
-    const timerGrainForCta = engaged ? getGrainById(t.grainId || state.grainId) : null;
-    const timerVesselIdForCta = t.vessel || state.vessel;
+    const timerGrainForCta = engaged ? getGrainById(t.grainId || activeTargetGrainId) : null;
+    const timerVesselIdForCta = t.vessel || activeTargetVesselId;
     const timerMismatch = Boolean(
       engaged &&
         timerGrainForCta &&
         activeGrain &&
-        (timerGrainForCta.id !== activeGrain.id || timerVesselIdForCta !== state.vessel)
+        (timerGrainForCta.id !== activeGrain.id || timerVesselIdForCta !== activeTargetVesselId)
     );
 
     if (el.setupSessionStatus && el.setupSessionText) {
@@ -5952,10 +6086,14 @@
             })
           : t.allDone || t.awaitingNext
             ? tOpt("setup.openTimer", "Open Timer")
-            : tOpt("setup.resumeCooking", "Resume Cooking")
-        : blockedRajma
-          ? tOpt("setup.useOpenPot", "Not validated — use Open Pot")
-          : tOpt("setup.startCooking", "Start Cooking");
+            : isBatterMode
+              ? "Resume Batter Timer"
+              : tOpt("setup.resumeCooking", "Resume Cooking")
+        : isBatterMode
+          ? "Start Batter Timer"
+          : blockedRajma
+            ? tOpt("setup.useOpenPot", "Not validated — use Open Pot")
+            : tOpt("setup.startCooking", "Start Cooking");
     }
     [el.openCookingModeBtn, el.timerMiniOpenBtn]
       .filter(Boolean)
@@ -6093,11 +6231,33 @@
 
     // Category chips (update aria-pressed and text in place to preserve focus)
     const categories = state.data.meta.categories;
+    const regionScopedGrains = state.data.grains.filter(
+      (g) => state.region === "all" || g.region === state.region
+    );
+    const getCategoryCount = (catId) =>
+      catId === "all"
+        ? regionScopedGrains.length
+        : regionScopedGrains.filter((g) => g.category === catId).length;
+    const formatCategoryChip = (btn, category) => {
+      const label = trCategoryLabel(category).replace(/^All types$/i, "All").replace(/^Whole Legumes$/i, "Legumes");
+      const count = getCategoryCount(category.id);
+      btn.innerHTML = "";
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "chip-label";
+      labelSpan.textContent = label;
+      const countSpan = document.createElement("span");
+      countSpan.className = "chip-count";
+      countSpan.textContent = String(count);
+      btn.appendChild(labelSpan);
+      btn.appendChild(countSpan);
+      btn.setAttribute("aria-label", `${label} (${count})`);
+      btn.setAttribute("aria-pressed", String(state.category === category.id));
+    };
+
     if (hasMatchingChildIds(el.categoryFilters, "categoryId", categories)) {
       categories.forEach((category, idx) => {
         const btn = el.categoryFilters.children[idx];
-        btn.textContent = trCategoryLabel(category);
-        btn.setAttribute("aria-pressed", String(state.category === category.id));
+        formatCategoryChip(btn, category);
       });
     } else {
       el.categoryFilters.innerHTML = "";
@@ -6106,8 +6266,7 @@
         btn.type = "button";
         btn.className = "chip-btn";
         btn.dataset.categoryId = category.id;
-        btn.textContent = trCategoryLabel(category);
-        btn.setAttribute("aria-pressed", String(state.category === category.id));
+        formatCategoryChip(btn, category);
         btn.addEventListener("click", () => {
           triggerHaptic("light");
           state.category = category.id;
@@ -7520,7 +7679,11 @@
       const timeEl = document.createElement("span");
       timeEl.className = "stage-tab-time";
       const mins = Math.round(durations[idx] / 60000);
-      if (idx === 1) {
+      if (timerGrain.isBatter && idx === 1) {
+        timeEl.textContent = mins > 0 ? formatShortMinutes(mins) : "Cue";
+      } else if (timerGrain.isBatter && idx === 2 && timerGrain.skipFinalStage) {
+        timeEl.textContent = "Fresh";
+      } else if (idx === 1) {
         const effCook = getEffectiveCookTarget(timerGrain, timerVessel.id);
         const showWhistlesInHeader = effCook.isWhistle && t.cookMode !== "timer";
         timeEl.textContent = showWhistlesInHeader
@@ -7537,12 +7700,16 @@
 
   function renderTimer() {
     const t = state.timer;
-    const timerGrain = getGrainById(t.grainId || state.grainId);
+    const isBatterAppMode = state.appMode === "batter";
+    const activeBatter = isBatterAppMode ? getBatterById(state.batterId) : null;
+    const defaultGrainId = isBatterAppMode && activeBatter ? `batter:${activeBatter.id}` : state.grainId;
+    const defaultVesselId = isBatterAppMode && activeBatter ? "batter_mode" : state.vessel;
+    const timerGrain = getGrainById(t.grainId || defaultGrainId);
     if (!timerGrain) return;
-    const timerVesselId = t.vessel || state.vessel;
+    const timerVesselId = t.vessel || defaultVesselId;
     const timerVessel = getVesselMeta(timerVesselId);
     const durations = getStageDurationsMs(timerGrain, timerVesselId);
-    const selectedGrain = getGrainById(state.grainId);
+    const selectedGrain = getGrainById(defaultGrainId);
 
     // Cooking Mode pill toggles
     renderWakeLockButton();
@@ -7569,11 +7736,11 @@
     // Lock banner when browsing a different grain/vessel while timer is active
     const mismatch =
       selectedGrain &&
-      (timerGrain.id !== selectedGrain.id || timerVesselId !== state.vessel);
+      (timerGrain.id !== selectedGrain.id || timerVesselId !== defaultVesselId);
     const sessionState = getTimerSessionState();
     if (el.timerLockNotice) {
       if (mismatch && sessionState !== "idle") {
-        const selectedVessel = getVesselMeta(state.vessel);
+        const selectedVessel = getVesselMeta(defaultVesselId);
         const activeGrainName = trGrainName(timerGrain);
         const activeVesselName = trVesselLabel(timerVessel);
         const calcGrainName = trGrainName(selectedGrain);
@@ -7759,7 +7926,7 @@
         ? whistleCue.hintText
         : t.stageIndex === 0 && timerGrain.soakOptional
           ? `${tOpt("cm.stageOptSoak", "Optional Soak")} (${formatShortMinutes(timerGrain.soakMinutes)})`
-          : t.stageIndex === 1 && timerGrain.safetyNote
+          : t.stageIndex === 1 && timerGrain.id === "rajma-kidney-beans"
             ? tOpt(
                 `grain.${timerGrain.id}.stage2Hint`,
                 "Boil vigorously at 100°C for at least 30 min, then simmer covered until tender."
@@ -7771,7 +7938,15 @@
         t.stageIndex === 0 && timerGrain.soakOptional
           ? tOpt("cm.stageOptSoak", "Optional Soak")
           : trVesselStage(timerVessel, t.stageIndex) || actionStageLabel;
-      if (isFresh) {
+      if (timerGrain.isBatter && t.stageIndex === 1) {
+        primaryLabel = timerGrain.skipFinalStage
+          ? "Done Grinding / Finish"
+          : "Done Grinding / Next Stage";
+        primaryReadyNext = true;
+      } else if (timerGrain.isBatter && t.stageIndex === 2) {
+        const label = timerGrain.fermented ? "Ferment" : "Rest";
+        primaryLabel = isFresh ? `Start ${label}` : `Resume ${label}`;
+      } else if (isFresh) {
         const startKey =
           t.stageIndex === 0
             ? timerGrain.soakOptional
@@ -7808,7 +7983,7 @@
         ? whistleCue.hintText
         : t.stageIndex === 0 && timerGrain.soakOptional
           ? `${tOpt("cm.stageOptSoak", "Optional Soak")} (${formatShortMinutes(timerGrain.soakMinutes)})`
-          : t.stageIndex === 1 && timerGrain.safetyNote
+          : t.stageIndex === 1 && timerGrain.id === "rajma-kidney-beans"
             ? tOpt(
                 `grain.${timerGrain.id}.stage2Hint`,
                 "Boil vigorously at 100°C for at least 30 min, then simmer covered until tender."
@@ -8131,6 +8306,84 @@
     return `${label} ${rounded === 1 ? "cup" : "cups"}`;
   }
 
+  function renderNotesSheetForMode() {
+    const isBatter = state.appMode === "batter";
+    const dockTitle = isBatter ? "How to prepare & notes" : tOpt("dock.notesTitle", "How to cook & notes");
+    if (el.notesDockTitle) el.notesDockTitle.textContent = dockTitle;
+    if (el.notesSheetTitle) el.notesSheetTitle.textContent = dockTitle;
+    if (el.cookNotesGuide) el.cookNotesGuide.hidden = isBatter;
+    if (el.batterNotesGuide) el.batterNotesGuide.hidden = !isBatter;
+    if (el.tweakControlsBlock) el.tweakControlsBlock.hidden = isBatter;
+
+    if (el.personalNoteInput) {
+      const noteKey = getActiveNoteKey();
+      const savedNote = state.notes[noteKey] || "";
+      if (el.personalNoteInput.value !== savedNote) {
+        el.personalNoteInput.value = savedNote;
+      }
+      el.personalNoteInput.placeholder = isBatter
+        ? "e.g., extra fenugreek in winter, or chill grinding water"
+        : tOpt("notes.placeholder", "e.g., add a pinch of salt, or soak overnight in winter");
+    }
+
+    if (!isBatter) return;
+
+    const batter = getBatterById(state.batterId);
+    if (!batter) return;
+    const batch = getBatterBatchForState(batter);
+
+    if (el.batterNotesSoakText) {
+      const soakHint = (batter.stageHints && batter.stageHints[0]) || "";
+      const soakDur = batch ? formatShortMinutes(batch.soakMinutes) : formatShortMinutes(batter.soakMinutes || 0);
+      el.batterNotesSoakText.textContent = soakHint ? `${soakDur}. ${soakHint}` : soakDur;
+    }
+
+    if (el.batterNotesGrindText) {
+      const waterText = batch ? `~${batch.waterMl} ml grinding water (${formatBatterCupValue(batch.waterCups)}). ` : "";
+      el.batterNotesGrindText.textContent = `${waterText}${batter.grindCue || ""}`.trim();
+    }
+
+    if (el.batterNotesFermentSummary) {
+      if (batter.fermented && batch) {
+        const tempLabel =
+          state.batterRoomTemp === "warm"
+            ? "Warm (~30°C)"
+            : state.batterRoomTemp === "cool"
+              ? "Cool (~20°C)"
+              : "Mild (~25°C)";
+        el.batterNotesFermentSummary.textContent = `Target ferment: ~${batch.fermentHours} hr at ${tempLabel}.`;
+      } else if (batch && batch.finalStageMinutes > 0) {
+        el.batterNotesFermentSummary.textContent = `No fermentation needed — rest ${formatShortMinutes(batch.finalStageMinutes)} covered before cooking.`;
+      } else {
+        el.batterNotesFermentSummary.textContent = "No fermentation needed — grind and cook fresh.";
+      }
+    }
+
+    if (el.batterNotesTipsList) {
+      el.batterNotesTipsList.innerHTML = "";
+      const tips =
+        batter.fermented &&
+        state.battersData &&
+        state.battersData.meta &&
+        Array.isArray(state.battersData.meta.fermentationTips)
+          ? state.battersData.meta.fermentationTips
+          : batter.fermented
+            ? []
+            : ["No fermentation needed; refrigerate any unused batter promptly."];
+      for (const tip of tips) {
+        const li = document.createElement("li");
+        li.textContent = tip;
+        el.batterNotesTipsList.appendChild(li);
+      }
+    }
+
+    if (el.batterNotesSafetyLine && el.batterNotesSafetyText) {
+      const safety = batter.safetyNote || "";
+      el.batterNotesSafetyText.textContent = safety;
+      el.batterNotesSafetyLine.hidden = !safety;
+    }
+  }
+
   function setAppMode(nextMode) {
     const mode = nextMode === "batter" ? "batter" : "cook";
     if (state.appMode === mode) return;
@@ -8179,10 +8432,9 @@
       el.setupQuoteBanner.hidden = isBatter;
     }
 
-    if (el.openCookingModeLabel && !isTimerEngaged()) {
-      el.openCookingModeLabel.textContent = isBatter
-        ? "Start Batter Timer"
-        : tOpt("setup.startCooking", "Start Cooking");
+    renderNotesSheetForMode();
+    if (isBatter) {
+      syncCookingLaunchers();
     }
 
     if (!isBatter || !hasBatters) return;
@@ -8459,6 +8711,35 @@
     }
     if (el.appModeBatterBtn) {
       el.appModeBatterBtn.addEventListener("click", () => setAppMode("batter"));
+    }
+    if (el.openBatterPickerBtn) {
+      el.openBatterPickerBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openBatterPicker(el.openBatterPickerBtn);
+      });
+    }
+    if (el.batterHeaderRow) {
+      el.batterHeaderRow.addEventListener("click", () => openBatterPicker(el.openBatterPickerBtn));
+    }
+    if (el.closeBatterPickerBtn) {
+      el.closeBatterPickerBtn.addEventListener("click", () => closeBatterPicker());
+    }
+    if (el.batterPickerBackdrop) {
+      el.batterPickerBackdrop.addEventListener("click", () => closeBatterPicker());
+    }
+    if (el.batterPickerList) {
+      el.batterPickerList.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-batter-picker-id]");
+        if (!btn) return;
+        state.batterId = btn.dataset.batterPickerId;
+        triggerHaptic("light");
+        if (!isTimerEngaged()) {
+          syncTimerToSelection(false);
+        }
+        closeBatterPicker();
+        renderBatterMode();
+        renderTimer();
+      });
     }
     if (el.batterPickerStrip) {
       el.batterPickerStrip.addEventListener("click", (event) => {
@@ -8879,14 +9160,15 @@
     el.copyRatioBtn.addEventListener("click", handleCopyRatio);
 
     el.personalNoteInput.addEventListener("input", () => {
-      const grain = getGrainById(state.grainId);
-      if (!grain) return;
+      const noteKey = getActiveNoteKey();
+      if (!noteKey) return;
+      if (state.appMode !== "batter" && !getGrainById(state.grainId)) return;
       const value = el.personalNoteInput.value.slice(0, 300);
       const hasContent = value.trim().length > 0;
       if (hasContent) {
-        state.notes[grain.id] = value;
+        state.notes[noteKey] = value;
       } else {
-        delete state.notes[grain.id];
+        delete state.notes[noteKey];
       }
       saveState();
       persistNotesToDurableStorage(state.notes);
@@ -9180,6 +9462,15 @@
         throw new Error(`HTTP ${response.status} while loading data/grains.json`);
       }
       state.data = await response.json();
+
+      try {
+        const battersResponse = await fetch("./data/batters.json", { cache: "no-store" });
+        if (battersResponse && battersResponse.ok) {
+          state.battersData = await battersResponse.json();
+        }
+      } catch (_err) {
+        state.battersData = null;
+      }
 
       // Validate saved selections against loaded dataset
       if (!state.data.meta.vessels.some((v) => v.id === state.vessel)) {

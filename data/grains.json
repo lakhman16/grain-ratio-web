@@ -1330,57 +1330,6 @@
       }
     },
     {
-      "id": "whole-green-moong-sabut",
-      "name": "Whole Green Moong",
-      "subtitle": "Whole green mung beans (sabut moong)",
-      "region": "India",
-      "countries": [
-        "India"
-      ],
-      "category": "whole_legumes",
-      "image": "./assets/grains/whole-green-moong.svg",
-      "gramsPer240mlCup": 205,
-      "nutrition": {
-        "kcalPer100g": 347,
-        "proteinPer100g": 23.9,
-        "servingGramsDry": 55,
-        "cookedYieldMultiplier": 2.8
-      },
-      "soakMinutes": 210,
-      "soakNote": "Soak 3.5 hours (210 min). Avoid oversoaking or skins separate.",
-      "textureNote": "Intact tender beans with mild earthy flavor",
-      "vessels": {
-        "pressure_cooker": {
-          "waterRatio": 2.5,
-          "whistles": "3–4 whistles",
-          "cookMinutes": 12,
-          "naturalReleaseMinutes": 10,
-          "tip": "Avoid oversoaking or skins separate during cooking."
-        },
-        "rice_cooker": {
-          "waterRatio": 3,
-          "whistles": null,
-          "cookMinutes": 45,
-          "naturalReleaseMinutes": 10,
-          "tip": "Use only if your rice cooker supports dried legumes; keep lid closed."
-        },
-        "instant_pot": {
-          "waterRatio": 2.25,
-          "whistles": "High Pressure",
-          "cookMinutes": 12,
-          "naturalReleaseMinutes": 10,
-          "tip": "Avoid oversoaking or skins separate; 10 min natural release keeps beans whole."
-        },
-        "open_pot": {
-          "waterRatio": 3.5,
-          "whistles": null,
-          "cookMinutes": 40,
-          "naturalReleaseMinutes": 5,
-          "tip": "Simmer gently for 40 min with lid slightly cracked to protect skins."
-        }
-      }
-    },
-    {
       "id": "kala-chana",
       "name": "Kala Chana (Black Chickpeas)",
       "subtitle": "Small dark desi chickpeas",

@@ -5837,4 +5837,142 @@ body.a11y-layout .stepper-header {
   color: #ffffff;
 }
 
+.batter-header-row {
+  cursor: pointer;
+}
+
+.batter-notes-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.batter-guide-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.batter-guide-heading {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.batter-picker-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.batter-picker-item:hover {
+  background: var(--surface-hover);
+}
+
+.batter-picker-item[aria-pressed="true"] {
+  background: var(--active-soft-bg);
+  border-color: var(--active-soft-border);
+}
+
+.batter-picker-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.batter-picker-item-name {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.batter-picker-item-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.batter-picker-item-meta {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+/* Compact 2-row Choose Variety filter bar */
+.picker-filter-bar-compact {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.picker-filter-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.picker-filter-row::-webkit-scrollbar {
+  display: none;
+}
+
+.chip-scroll-nowrap {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.chip-scroll-slim .chip-btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.73rem;
+}
+
+.picker-filter-row-types .chip-btn,
+.picker-filter-row-types .fav-filter-pill {
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: 0.75rem;
+}
+
+.chip-count {
+  font-size: 0.68rem;
+  font-weight: 600;
+  opacity: 0.65;
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme="matrix"] .batter-guide-section,
+:root[data-theme="matrix"] .batter-picker-item {
+  border-style: dotted;
+}
+
+
 

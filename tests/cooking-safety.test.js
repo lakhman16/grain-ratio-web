@@ -210,9 +210,9 @@ async function mountApp({ initialState = null } = {}) {
   };
 }
 
-test("All 26 grains, 4 vessels, and 104 profiles remain present with valid schema", () => {
+test("All 25 grains, 4 vessels, and 100 profiles remain present with valid schema", () => {
   assert.equal(grainsData.meta.vessels.length, 4);
-  assert.equal(grainsData.grains.length, 26);
+  assert.equal(grainsData.grains.length, 25);
   const vesselIds = grainsData.meta.vessels.map((v) => v.id);
   assert.deepEqual(vesselIds, ["pressure_cooker", "rice_cooker", "instant_pot", "open_pot"]);
   for (const v of grainsData.meta.vessels) {
@@ -241,7 +241,7 @@ test("All 26 grains, 4 vessels, and 104 profiles remain present with valid schem
       profileCount += 1;
     }
   }
-  assert.equal(profileCount, 104);
+  assert.equal(profileCount, 100);
 });
 
 test("All 64 stored profiles and numeric values match static v1.0.0 fixture exactly", () => {
@@ -422,9 +422,9 @@ test("Rest/Release labels, unified 4-vessel guidance severities, Open Pot Stage 
   assert.doesNotMatch(mountedDone.getEl("cmStageHintText").textContent, /ready to serve/i);
 });
 
-test("Offline packaging includes data/grains.json and sw.js v28 upgrades cleanly from v27 without clearing state or reloading", async () => {
+test("Offline packaging includes data/grains.json and sw.js v31 upgrades cleanly from v27 without clearing state or reloading", async () => {
   assert.match(buildWwwSource, /"data"/);
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v30";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v31";/);
   assert.match(swSource, /"\.\/data\/grains\.json"/);
 
   const cachesStore = new Map([["grain-ratio-v27", new Map([["./index.html", "old-html"]])]]);
@@ -469,23 +469,24 @@ test("Offline packaging includes data/grains.json and sw.js v28 upgrades cleanly
 
   vm.runInContext(swSource, swCtx, { filename: "sw.js" });
 
-  // Install v28
+  // Install v31
   let installPromise;
   listeners.get("install")({ waitUntil: (p) => { installPromise = p; } });
   await installPromise;
   assert.equal(skipped, true);
-  assert.ok(cachesStore.has("grain-ratio-v30"));
-  assert.equal(cachesStore.get("grain-ratio-v30").get("./data/grains.json"), "fresh:./data/grains.json");
-  assert.equal(cachesStore.get("grain-ratio-v30").get("./app.js"), "fresh:./app.js");
-  assert.equal(cachesStore.get("grain-ratio-v30").get("./index.html"), "fresh:./index.html");
+  assert.ok(cachesStore.has("grain-ratio-v31"));
+  assert.equal(cachesStore.get("grain-ratio-v31").get("./data/grains.json"), "fresh:./data/grains.json");
+  assert.equal(cachesStore.get("grain-ratio-v31").get("./data/batters.json"), "fresh:./data/batters.json");
+  assert.equal(cachesStore.get("grain-ratio-v31").get("./app.js"), "fresh:./app.js");
+  assert.equal(cachesStore.get("grain-ratio-v31").get("./index.html"), "fresh:./index.html");
 
-  // Activate v28 -> deletes v27 without touching localStorage or reloading
+  // Activate v31 -> deletes v27 without touching localStorage or reloading
   let activatePromise;
   listeners.get("activate")({ waitUntil: (p) => { activatePromise = p; } });
   await activatePromise;
   assert.equal(claimed, true);
   assert.equal(cachesStore.has("grain-ratio-v27"), false);
-  assert.equal(cachesStore.has("grain-ratio-v30"), true);
+  assert.equal(cachesStore.has("grain-ratio-v31"), true);
 
   // Offline fetch serves updated v28 asset
   let fetchPromise;
@@ -505,7 +506,7 @@ test("Safety notice CSS keeps readable wrapping in adaptive accessibility layout
   assert.match(stylesSource, /\.start-cooking-cta:disabled\s*\{/);
 });
 
-test("All 26 grains x 4 vessels render unified guidance with correct severity and non-empty text", async () => {
+test("All 25 grains x 4 vessels render unified guidance with correct severity and non-empty text", async () => {
   const vesselLabels = {
     pressure_cooker: "Stovetop Cooker",
     rice_cooker: "Rice Cooker",
@@ -539,5 +540,5 @@ test("All 26 grains x 4 vessels render unified guidance with correct severity an
       checked += 1;
     }
   }
-  assert.equal(checked, 104);
+  assert.equal(checked, 100);
 });
