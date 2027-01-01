@@ -276,7 +276,7 @@ test("All 7 locale JSONs have valid syntax, zero duplicate keys, 100% key/placeh
     assert.match(swSource, new RegExp(`"\\./data/i18n/${code}\\.json"`));
   }
 
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v31";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v32";/);
 });
 
 test("All 7 locales cover 100% of 26 grains, filter categories, 5 batters, and Batter UI keys", () => {
@@ -622,6 +622,7 @@ test("All 7 locales include 100% parity for Texture toggle and Custom Ratios key
     "custom.savedAnnounce",
     "custom.deletedAnnounce",
     "info.ratio.customNutritionNote",
+    "tweaks.whistleUnitSingular",
   ];
 
   for (const code of LOCALES) {
@@ -642,6 +643,8 @@ test("All 7 locales include 100% parity for Texture toggle and Custom Ratios key
       assert.notEqual(dict["info.ratio.customNutritionNote"], localeDicts.en["info.ratio.customNutritionNote"], `${code}.info.ratio.customNutritionNote should be translated`);
     }
   }
+  assert.equal(localeDicts.en["tweaks.whistleUnitSingular"], "whistle");
+  assert.equal(localeDicts.en["batter.tip.2"], undefined);
   assert.equal(
     localeDicts.en["vessel.pressure_cooker.safetyNote"],
     "Follow your cooker's fill limit & vent guide; whistles are estimates."

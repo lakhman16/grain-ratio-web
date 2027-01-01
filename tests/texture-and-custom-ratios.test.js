@@ -469,6 +469,7 @@ test("Custom grain CRUD: Add Custom, Custom filter pill, Duplicate & Customize, 
   assert.equal(app.getEl("selectedGrainName").textContent, "My Wild Rice");
   assert.equal(app.getEl("soakTimeValue").textContent, "1 hr");
   assert.equal(app.getEl("releaseTimeValue").textContent, "12 min");
+  assert.equal(app.getEl("textureNoteLine").hidden, true, "Empty Texture row must be hidden on custom grains");
   assert.equal(
     app.getEl("categoryFilters").children.some((b) => b.dataset.categoryId === "custom"),
     true,
@@ -539,4 +540,27 @@ test("Custom grain CRUD: Add Custom, Custom filter pill, Duplicate & Customize, 
     false,
     "Custom filter pill should hide after deleting the last custom grain"
   );
+});
+
+test("Singular/plural whistle formatting renders '1 whistle' in Cook summary and Adjust water & cook", async () => {
+  // Seeraga Samba PC has 2 whistles; Firm (-1) => 1 whistle
+  const app = await mountApp({
+    initialState: { grainId: "seeraga-samba", vessel: "pressure_cooker", cups: 1, cupStandardId: "standard_240", texture: "standard" },
+  });
+  assert.equal(app.getEl("cookEstimateValue").textContent, "2 whistles");
+  assert.equal(app.getEl("tweakCookSummary").textContent, "2 whistles");
+
+  app.texButtons.firm.click();
+  await app.flush();
+  assert.equal(app.getEl("cookEstimateValue").textContent, "1 whistle");
+  assert.equal(app.getEl("tweakCookSummary").textContent, "1 whistle");
+
+  // Back to Standard (2 whistles), tweak -1 whistle => -1 whistle & "2 → 1 whistle"
+  app.texButtons.standard.click();
+  await app.flush();
+  app.getEl("tweakCookMinusBtn").click();
+  await app.flush();
+  assert.equal(app.getEl("cookEstimateValue").textContent, "1 whistle");
+  assert.equal(app.getEl("tweakCookValue").textContent, "-1 whistle");
+  assert.equal(app.getEl("tweakCookSummary").textContent, "2 → 1 whistle");
 });

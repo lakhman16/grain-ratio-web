@@ -328,7 +328,7 @@ test("data/grains.json has 26 strictly unique varieties (unique id & name) passi
 
 test("data/batters.json has 5 profiles scaling accurately across cups, grams, standards, grinder toggles, and room temps", () => {
   assert.equal(battersData.batters.length, 5);
-  assert.ok(Array.isArray(battersData.meta.fermentationTips) && battersData.meta.fermentationTips.length >= 3);
+  assert.ok(Array.isArray(battersData.meta.fermentationTips) && battersData.meta.fermentationTips.length >= 2);
 
   const cupStandards = [240, 200, 180];
   const cupSizes = [0.5, 2, 5, 8];

@@ -713,7 +713,6 @@
   "batter.grindRingingRest": "Alarm ringing — tap Start Rest.",
   "batter.tip.0": "Salt timing: In Warm (~30°C) kitchens, mix salt in right before steaming/cooking so the batter doesn't over-ferment; in Mild/Cool rooms, salt may be mixed in before fermenting.",
   "batter.tip.1": "Cool-room trick: Place the covered batter bowl inside an unheated oven with only the oven light switched on for gentle warmth.",
-  "batter.tip.2": "24h safety cutoff: Discard batter left at room temperature past 24 hours; refrigerate promptly once risen.",
   "batter.ing.idli-rice": "Idli Rice (Parboiled)",
   "batter.ing.raw-rice": "Raw / Parboiled Rice",
   "batter.ing.urad-dal": "Whole Urad Dal",
@@ -926,5 +925,6 @@
   "custom.errorDeleteActiveTimer": "Finish or reset the active cooking session before deleting this variety.",
   "custom.savedAnnounce": "Saved custom variety {grain}.",
   "custom.deletedAnnounce": "Deleted custom variety {grain}.",
-  "info.ratio.customNutritionNote": "Custom variety — nutrition not estimated."
+  "info.ratio.customNutritionNote": "Custom variety — nutrition not estimated.",
+  "tweaks.whistleUnitSingular": "whistle"
 }

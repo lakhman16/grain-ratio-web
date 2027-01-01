@@ -1,0 +1,5 @@
+GrainCue v1.0.9:
+
+• Texture Toggle (Cook Mode): Firm, Standard, and Soft presets with category-aware water and timing adjustments for rice, millets, dals, and legumes.
+• Custom Varieties: Add, edit, and delete offline grain ratios right in Choose Variety—works with scaling, Texture toggle, Saved Setups, and the 3-stage timer.
+• Cleaner How to cook & notes layout, improved mobile keyboard handling in modals, and full 7-language localization.

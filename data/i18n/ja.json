@@ -713,7 +713,6 @@
   "batter.grindRingingRest": "アラーム中 — 「休ませる」を押してください。",
   "batter.tip.0": "塩のタイミング：暖かい（約30°C）キッチンでは過発酵を防ぐため焼く直前に塩を加え、普通・涼しい室温では発酵前に混ぜても大丈夫です。",
   "batter.tip.1": "涼しい室温のコツ：予熱していないオーブンにライトだけ点けてフタ付きボウルを入れると穏やかに発酵します。",
-  "batter.tip.2": "24時間の安全目安：室温で24時間を超えた生地は廃棄し、発酵して膨らんだらすぐに冷蔵してください。",
   "batter.ing.idli-rice": "イドゥリ米（パーボイルド）",
   "batter.ing.raw-rice": "生米 / パーボイルド米",
   "batter.ing.urad-dal": "ウラド豆（丸）",
@@ -926,5 +925,6 @@
   "custom.errorDeleteActiveTimer": "この品種を削除する前に、実行中のタイマーを完了またはリセットしてください。",
   "custom.savedAnnounce": "カスタム品種「{grain}」を保存しました。",
   "custom.deletedAnnounce": "カスタム品種「{grain}」を削除しました。",
-  "info.ratio.customNutritionNote": "カスタム品種のため、栄養価は推定していません。"
+  "info.ratio.customNutritionNote": "カスタム品種のため、栄養価は推定していません。",
+  "tweaks.whistleUnitSingular": "回"
 }

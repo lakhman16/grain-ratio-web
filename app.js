@@ -346,6 +346,7 @@
       "soakNoteText",
       "vesselTipLabel",
       "vesselTipText",
+      "textureNoteLine",
       "textureNoteText",
       "safetyNoteLine",
       "safetyNoteText",
@@ -7090,7 +7091,7 @@
             );
             const targetW = Math.max(1, effW.whistleTarget || 1);
             const countW = Math.max(0, Math.min(targetW, Number(t.whistleCount) || 0));
-            timeLabel = `${countW} / ${targetW} ${tOpt("tweaks.whistleUnit", "whistles")}`;
+            timeLabel = `${countW} / ${targetW} ${formatWhistleUnit(targetW)}`;
             statusState = t.whistleStartedAtMs ? "running" : "paused";
           } else if (t.running) {
             timeLabel = formatClock(t.remainingMs);
@@ -8454,6 +8455,12 @@
     return `${pct}%`;
   }
 
+  function formatWhistleUnit(count) {
+    return Math.abs(Number(count)) === 1
+      ? tOpt("tweaks.whistleUnitSingular", "whistle")
+      : tOpt("tweaks.whistleUnit", "whistles");
+  }
+
   function formatSignedDelta(delta, unit) {
     if (delta > 0) return `+${delta} ${unit}`;
     return `${delta} ${unit}`;
@@ -8468,7 +8475,7 @@
     }
     if (eff.cookDelta !== 0) {
       const unit = eff.isWhistle
-        ? tOpt("tweaks.whistleUnit", "whistles")
+        ? formatWhistleUnit(eff.cookDelta)
         : tOpt("tweaks.minUnit", "min");
       parts.push(
         `${eff.isWhistle ? tOpt("tweaks.whistleLabel", "Whistles") : tOpt("tweaks.cookLabel", "Cook time")} ${formatSignedDelta(eff.cookDelta, unit)}`
@@ -8509,13 +8516,13 @@
     }
     if (el.tweakCookValue) {
       const unit = eff.isWhistle
-        ? tOpt("tweaks.whistleUnit", "whistles")
+        ? formatWhistleUnit(eff.cookDelta)
         : tOpt("tweaks.minUnit", "min");
       el.tweakCookValue.textContent = formatSignedDelta(eff.cookDelta, unit);
     }
     if (el.tweakCookSummary) {
       if (eff.isWhistle) {
-        const wUnit = tOpt("tweaks.whistleUnit", "whistles");
+        const wUnit = formatWhistleUnit(eff.whistleTarget);
         el.tweakCookSummary.textContent =
           eff.cookDelta !== 0
             ? `${eff.baseWhistles} → ${eff.whistleTarget} ${wUnit}`
@@ -8678,7 +8685,7 @@
     }
     el.cookSpecLabel.textContent = tOpt("setup.cook", "Cook");
     if (eff.isWhistle) {
-      el.cookEstimateValue.textContent = `${eff.whistleTarget} ${tOpt("tweaks.whistleUnit", "whistles")}`;
+      el.cookEstimateValue.textContent = `${eff.whistleTarget} ${formatWhistleUnit(eff.whistleTarget)}`;
     } else {
       el.cookEstimateValue.textContent = formatCookEstimate(eff.cookMinutes);
     }
@@ -8757,7 +8764,16 @@
         : tipBody;
       if (tipLineEl) tipLineEl.hidden = !el.vesselTipText.textContent;
     }
-    el.textureNoteText.textContent = trGrainTextureNote(grain);
+    const localizedTextureNote = String(trGrainTextureNote(grain) || "").trim();
+    el.textureNoteText.textContent = localizedTextureNote;
+    const textureLineEl =
+      el.textureNoteLine ||
+      (el.textureNoteText && typeof el.textureNoteText.closest === "function"
+        ? el.textureNoteText.closest(".note-line")
+        : null);
+    if (textureLineEl) {
+      textureLineEl.hidden = !localizedTextureNote;
+    }
 
     if (el.safetyNoteLine && el.safetyNoteText) {
       const safetyParts = [];
@@ -8855,7 +8871,7 @@
         const effCook = getEffectiveCookTarget(timerGrain, timerVessel.id, getActiveTextureForGrain(timerGrain, timerVessel.id));
         const showWhistlesInHeader = effCook.isWhistle && t.cookMode !== "timer";
         timeEl.textContent = showWhistlesInHeader
-          ? `${effCook.whistleTarget} ${tOpt("tweaks.whistleUnit", "whistles")}`
+          ? `${effCook.whistleTarget} ${formatWhistleUnit(effCook.whistleTarget)}`
           : formatCookEstimate(mins);
       } else {
         timeEl.textContent = formatShortMinutes(mins);
@@ -9911,7 +9927,7 @@
       : "";
     const cookStageText =
       eff.isWhistle && (eff.cookDelta !== 0 || eff.texture !== "standard")
-        ? `${trVesselStage(vesselMeta, 1)} ${eff.whistleTarget} ${tOpt("tweaks.whistleUnit", "whistles")}`
+        ? `${trVesselStage(vesselMeta, 1)} ${eff.whistleTarget} ${formatWhistleUnit(eff.whistleTarget)}`
         : localizedWhistles
           ? `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(eff.cookMinutes)}${tOpt("copy.whistleEst", ` (estimate: ${localizedWhistles})`, { whistles: localizedWhistles })}`
           : `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(eff.cookMinutes)}`;
