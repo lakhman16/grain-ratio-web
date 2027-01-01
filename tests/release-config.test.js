@@ -212,6 +212,22 @@ test("configure-android-release patches AndroidManifest (RECORD_AUDIO, strip INT
   // Idempotent on second run
   assert.equal(patchAndroidManifest(patchedManifest), patchedManifest);
 
+  const activityManifest = templateManifest.replace(
+    "<application android:label=\"@string/app_name\">",
+    `<application android:label="@string/app_name">\n        <activity android:name=".MainActivity" android:exported="true">\n        </activity>`
+  );
+  const patchedWithResize = patchAndroidManifest(activityManifest);
+  assert.match(patchedWithResize, /android:windowSoftInputMode="adjustResize"/);
+  assert.equal(patchAndroidManifest(patchedWithResize), patchedWithResize);
+
+  const adjustPanManifest = activityManifest.replace(
+    'android:name=".MainActivity"',
+    'android:name=".MainActivity" android:windowSoftInputMode="adjustPan"'
+  );
+  const patchedFromPan = patchAndroidManifest(adjustPanManifest);
+  assert.match(patchedFromPan, /android:windowSoftInputMode="adjustResize"/);
+  assert.doesNotMatch(patchedFromPan, /adjustPan/);
+
   const templateActivity = `package com.lakhman16.grainratio;
 
 import com.getcapacitor.BridgeActivity;

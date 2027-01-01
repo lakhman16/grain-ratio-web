@@ -712,6 +712,233 @@
     return `${label} ${unit}`;
   }
 
+  const TEXTURE_MODES = ["firm", "standard", "soft"];
+  const TEXTURE_OFFSETS = {
+    rice: {
+      firm: { waterDelta: -0.25, whistleDelta: -1, cookPct: -0.1 },
+      standard: { waterDelta: 0, whistleDelta: 0, cookPct: 0 },
+      soft: { waterDelta: 0.5, whistleDelta: 1, cookPct: 0.15 }
+    },
+    split_dal: {
+      firm: { waterDelta: -0.25, whistleDelta: -1, cookPct: -0.1 },
+      standard: { waterDelta: 0, whistleDelta: 0, cookPct: 0 },
+      soft: { waterDelta: 0.5, whistleDelta: 1, cookPct: 0.15 }
+    },
+    millet: {
+      firm: { waterDelta: -0.15, whistleDelta: null, cookPct: -0.1 },
+      standard: { waterDelta: 0, whistleDelta: 0, cookPct: 0 },
+      soft: { waterDelta: 0.25, whistleDelta: null, cookPct: 0.15 }
+    },
+    grain: {
+      firm: { waterDelta: -0.15, whistleDelta: null, cookPct: -0.1 },
+      standard: { waterDelta: 0, whistleDelta: 0, cookPct: 0 },
+      soft: { waterDelta: 0.25, whistleDelta: null, cookPct: 0.15 }
+    },
+    whole_legumes: {
+      firm: { waterDelta: 0, whistleDelta: -1, cookPct: -0.1 },
+      standard: { waterDelta: 0, whistleDelta: 0, cookPct: 0 },
+      soft: { waterDelta: 0.25, whistleDelta: 2, cookPct: 0.2 }
+    }
+  };
+
+  function isValidTexture(value) {
+    return value === "firm" || value === "standard" || value === "soft";
+  }
+
+  function normalizeTexture(value) {
+    return isValidTexture(value) ? value : "standard";
+  }
+
+  /**
+   * Applies category-aware Firm / Standard / Soft offsets to a vessel's base
+   * water ratio (floor 1 : 1.0 when modified) and cook timing (whistles or minutes).
+   */
+  function computeTextureAdjustedProfile({
+    category = "rice",
+    baseWaterRatio = 2,
+    baseCookMinutes = 1,
+    baseWhistles = null,
+    texture = "standard"
+  } = {}) {
+    const mode = normalizeTexture(texture);
+    const safeRatio = Number.isFinite(baseWaterRatio) && baseWaterRatio > 0 ? baseWaterRatio : 2;
+    const safeCookMin = Number.isFinite(baseCookMinutes) && baseCookMinutes >= 1 ? Math.round(baseCookMinutes) : 1;
+    const hasWhistles = Number.isFinite(baseWhistles) && baseWhistles >= 1;
+    const safeWhistles = hasWhistles ? Math.round(baseWhistles) : null;
+
+    if (mode === "standard") {
+      return {
+        texture: "standard",
+        waterDelta: 0,
+        waterRatio: safeRatio,
+        whistleTarget: safeWhistles,
+        cookMinutes: safeCookMin,
+        whistleDelta: 0,
+        cookPct: 0
+      };
+    }
+
+    const table = TEXTURE_OFFSETS[category] || TEXTURE_OFFSETS.rice;
+    const offset = table[mode] || { waterDelta: 0, whistleDelta: 0, cookPct: 0 };
+    const waterRatio = Math.max(1.0, Math.round((safeRatio + offset.waterDelta) * 100) / 100);
+    const cookMinutes = Math.max(1, Math.round(safeCookMin * (1 + offset.cookPct)));
+    let whistleTarget = safeWhistles;
+    if (hasWhistles) {
+      if (offset.whistleDelta !== null && offset.whistleDelta !== undefined) {
+        whistleTarget = Math.max(1, safeWhistles + offset.whistleDelta);
+      } else {
+        whistleTarget = Math.max(1, Math.round(safeWhistles * (1 + offset.cookPct)));
+      }
+    }
+
+    return {
+      texture: mode,
+      waterDelta: offset.waterDelta,
+      waterRatio,
+      whistleTarget,
+      cookMinutes,
+      whistleDelta: hasWhistles ? whistleTarget - safeWhistles : 0,
+      cookPct: offset.cookPct
+    };
+  }
+
+  const CUSTOM_GRAIN_CATEGORIES = ["rice", "millet", "grain", "split_dal", "whole_legumes"];
+  const CUSTOM_GRAIN_CATEGORY_DEFAULTS = {
+    rice: {
+      gramsPer240mlCup: 190,
+      nutrition: { kcalPer100g: 356, proteinPer100g: 7.1, servingGramsDry: 60, cookedYieldMultiplier: 2.8 },
+      soakMinutes: 20,
+      vessels: {
+        pressure_cooker: { waterRatio: 2, whistles: "2 whistles", cookMinutes: 7, naturalReleaseMinutes: 10, tip: "" },
+        rice_cooker: { waterRatio: 2, whistles: null, cookMinutes: 22, naturalReleaseMinutes: 10, tip: "" },
+        instant_pot: { waterRatio: 1.5, whistles: "High Pressure", cookMinutes: 6, naturalReleaseMinutes: 10, tip: "" },
+        open_pot: { waterRatio: 2.5, whistles: null, cookMinutes: 16, naturalReleaseMinutes: 8, tip: "" }
+      }
+    },
+    millet: {
+      gramsPer240mlCup: 185,
+      nutrition: { kcalPer100g: 378, proteinPer100g: 11.0, servingGramsDry: 60, cookedYieldMultiplier: 2.8 },
+      soakMinutes: 20,
+      vessels: {
+        pressure_cooker: { waterRatio: 1.75, whistles: "2 whistles", cookMinutes: 6, naturalReleaseMinutes: 10, tip: "" },
+        rice_cooker: { waterRatio: 2, whistles: null, cookMinutes: 20, naturalReleaseMinutes: 10, tip: "" },
+        instant_pot: { waterRatio: 1.5, whistles: "High Pressure", cookMinutes: 6, naturalReleaseMinutes: 10, tip: "" },
+        open_pot: { waterRatio: 2.25, whistles: null, cookMinutes: 15, naturalReleaseMinutes: 5, tip: "" }
+      }
+    },
+    grain: {
+      gramsPer240mlCup: 170,
+      nutrition: { kcalPer100g: 368, proteinPer100g: 12.0, servingGramsDry: 60, cookedYieldMultiplier: 2.8 },
+      soakMinutes: 0,
+      vessels: {
+        pressure_cooker: { waterRatio: 1.5, whistles: "1 whistle", cookMinutes: 4, naturalReleaseMinutes: 10, tip: "" },
+        rice_cooker: { waterRatio: 2, whistles: null, cookMinutes: 20, naturalReleaseMinutes: 10, tip: "" },
+        instant_pot: { waterRatio: 1.5, whistles: "High Pressure", cookMinutes: 4, naturalReleaseMinutes: 10, tip: "" },
+        open_pot: { waterRatio: 2, whistles: null, cookMinutes: 15, naturalReleaseMinutes: 5, tip: "" }
+      }
+    },
+    split_dal: {
+      gramsPer240mlCup: 200,
+      nutrition: { kcalPer100g: 343, proteinPer100g: 22.0, servingGramsDry: 50, cookedYieldMultiplier: 3.0 },
+      soakMinutes: 20,
+      vessels: {
+        pressure_cooker: { waterRatio: 2.5, whistles: "3 whistles", cookMinutes: 10, naturalReleaseMinutes: 10, tip: "" },
+        rice_cooker: { waterRatio: 3, whistles: null, cookMinutes: 35, naturalReleaseMinutes: 10, tip: "" },
+        instant_pot: { waterRatio: 2.5, whistles: "High Pressure", cookMinutes: 10, naturalReleaseMinutes: 10, tip: "" },
+        open_pot: { waterRatio: 3.5, whistles: null, cookMinutes: 30, naturalReleaseMinutes: 5, tip: "" }
+      }
+    },
+    whole_legumes: {
+      gramsPer240mlCup: 190,
+      nutrition: { kcalPer100g: 340, proteinPer100g: 21.0, servingGramsDry: 50, cookedYieldMultiplier: 2.6 },
+      soakMinutes: 480,
+      vessels: {
+        pressure_cooker: { waterRatio: 3.5, whistles: "5 whistles", cookMinutes: 18, naturalReleaseMinutes: 15, tip: "" },
+        rice_cooker: { waterRatio: 4, whistles: null, cookMinutes: 50, naturalReleaseMinutes: 10, tip: "" },
+        instant_pot: { waterRatio: 3, whistles: "High Pressure", cookMinutes: 20, naturalReleaseMinutes: 15, tip: "" },
+        open_pot: { waterRatio: 4.5, whistles: null, cookMinutes: 60, naturalReleaseMinutes: 10, tip: "" }
+      }
+    }
+  };
+
+  function isValidCustomCategory(cat) {
+    return CUSTOM_GRAIN_CATEGORIES.includes(cat);
+  }
+
+  function sanitizeCustomGrainRecord(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : "";
+    const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 40) : "";
+    if (!id || !name) return null;
+    const category = isValidCustomCategory(raw.category) ? raw.category : "rice";
+    const defaults = CUSTOM_GRAIN_CATEGORY_DEFAULTS[category];
+    const soakMinutes = Number.isFinite(Number(raw.soakMinutes))
+      ? Math.max(0, Math.min(1440, Math.round(Number(raw.soakMinutes))))
+      : 0;
+    const gramsPer240mlCup = Number.isFinite(Number(raw.gramsPer240mlCup)) && Number(raw.gramsPer240mlCup) > 0
+      ? Number(raw.gramsPer240mlCup)
+      : defaults.gramsPer240mlCup;
+    const nutrition =
+      raw.nutrition && typeof raw.nutrition === "object"
+        ? {
+            kcalPer100g: Number(raw.nutrition.kcalPer100g) > 0 ? Number(raw.nutrition.kcalPer100g) : defaults.nutrition.kcalPer100g,
+            proteinPer100g: Number(raw.nutrition.proteinPer100g) >= 0 ? Number(raw.nutrition.proteinPer100g) : defaults.nutrition.proteinPer100g,
+            servingGramsDry: Number(raw.nutrition.servingGramsDry) > 0 ? Number(raw.nutrition.servingGramsDry) : defaults.nutrition.servingGramsDry,
+            cookedYieldMultiplier: Number(raw.nutrition.cookedYieldMultiplier) > 0 ? Number(raw.nutrition.cookedYieldMultiplier) : defaults.nutrition.cookedYieldMultiplier
+          }
+        : { ...defaults.nutrition };
+
+    const rawVessels = raw.vessels && typeof raw.vessels === "object" ? raw.vessels : {};
+    const vessels = {};
+    for (const vKey of ["pressure_cooker", "rice_cooker", "instant_pot", "open_pot"]) {
+      const baseV = defaults.vessels[vKey];
+      const srcV = rawVessels[vKey] && typeof rawVessels[vKey] === "object" ? rawVessels[vKey] : {};
+      const waterRatio = Number(srcV.waterRatio);
+      const cookMinutes = Number(srcV.cookMinutes);
+      const naturalReleaseMinutes = Number(srcV.naturalReleaseMinutes);
+      vessels[vKey] = {
+        waterRatio: Number.isFinite(waterRatio) && waterRatio >= 1 && waterRatio <= 10
+          ? Math.round(waterRatio * 100) / 100
+          : baseV.waterRatio,
+        whistles:
+          srcV.whistles === null
+            ? null
+            : typeof srcV.whistles === "string" && srcV.whistles.trim()
+              ? srcV.whistles.trim()
+              : baseV.whistles,
+        cookMinutes: Number.isFinite(cookMinutes) && cookMinutes >= 1 && cookMinutes <= 180
+          ? Math.round(cookMinutes)
+          : baseV.cookMinutes,
+        naturalReleaseMinutes: Number.isFinite(naturalReleaseMinutes) && naturalReleaseMinutes >= 0 && naturalReleaseMinutes <= 60
+          ? Math.round(naturalReleaseMinutes)
+          : baseV.naturalReleaseMinutes,
+        tip: typeof srcV.tip === "string" ? srcV.tip : baseV.tip
+      };
+    }
+
+    return {
+      id,
+      isCustom: true,
+      baseGrainId: typeof raw.baseGrainId === "string" && raw.baseGrainId.trim() ? raw.baseGrainId.trim() : null,
+      name,
+      subtitle: typeof raw.subtitle === "string" ? raw.subtitle.trim() : "",
+      region: "Custom",
+      countries: ["Custom"],
+      category,
+      image: typeof raw.image === "string" ? raw.image : "",
+      gramsPer240mlCup,
+      nutrition,
+      soakMinutes,
+      soakOptional: Boolean(raw.soakOptional && soakMinutes > 0),
+      soakNote: typeof raw.soakNote === "string" ? raw.soakNote : "",
+      textureNote: typeof raw.textureNote === "string" ? raw.textureNote : "",
+      safetyNote: typeof raw.safetyNote === "string" ? raw.safetyNote : "",
+      vessels,
+      createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : 0,
+      updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : 0
+    };
+  }
+
   return {
     CLEAN_FRACTION_TOLERANCE,
     TBSP_ML,
@@ -734,6 +961,10 @@
     MAX_COOK_MIN_DELTA,
     MIN_COOK_WHISTLE_DELTA,
     MAX_COOK_WHISTLE_DELTA,
+    TEXTURE_MODES,
+    TEXTURE_OFFSETS,
+    CUSTOM_GRAIN_CATEGORIES,
+    CUSTOM_GRAIN_CATEGORY_DEFAULTS,
     matchCleanFraction,
     formatPracticalBreakdown,
     formatWaterMeasurement,
@@ -754,6 +985,11 @@
     computeBatterBatch,
     calculateBatterNutrition,
     computeBatterReadyEstimate,
-    formatBatterCupAmount
+    formatBatterCupAmount,
+    isValidTexture,
+    normalizeTexture,
+    computeTextureAdjustedProfile,
+    isValidCustomCategory,
+    sanitizeCustomGrainRecord
   };
 });

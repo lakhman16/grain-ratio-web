@@ -65,7 +65,7 @@ class FakeElement {
     this.children = [];
     this.parentNode = null;
     this.style = { setProperty() {}, removeProperty() {} };
-    this.hidden = ["cookingModeOverlay", "infoModal", "grainPickerModal", "notesSheetModal", "setupsModal", "langModal", "whistlePrivacyModal"].includes(id);
+    this.hidden = ["cookingModeOverlay", "infoModal", "grainPickerModal", "notesSheetModal", "setupsModal", "langModal", "whistlePrivacyModal", "customGrainModal"].includes(id);
     this.disabled = false;
     this._textContent = "";
     this.value = "";
@@ -276,7 +276,7 @@ test("All 7 locale JSONs have valid syntax, zero duplicate keys, 100% key/placeh
     assert.match(swSource, new RegExp(`"\\./data/i18n/${code}\\.json"`));
   }
 
-  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v31";/);
+  assert.match(swSource, /const CACHE_NAME = "grain-ratio-v32";/);
 });
 
 test("All 7 locales cover 100% of 26 grains, filter categories, 5 batters, and Batter UI keys", () => {
@@ -578,3 +578,76 @@ test("SOV CTA templates, unambiguous resume phrasing, and Noto Sans CSS safeguar
   assert.match(htmlSource, /id="langToggleBtn"/);
   assert.match(htmlSource, /id="langModal"/);
 });
+
+test("All 7 locales include 100% parity for Texture toggle and Custom Ratios keys", () => {
+  const requiredNewKeys = [
+    "texture.label",
+    "texture.firm",
+    "texture.standard",
+    "texture.soft",
+    "texture.aria",
+    "texture.copyLine",
+    "texture.ratioNote",
+    "custom.badge",
+    "custom.subtitle",
+    "custom.addBtn",
+    "custom.addAria",
+    "custom.duplicateBtn",
+    "custom.editBtn",
+    "custom.editAria",
+    "custom.modalCreateTitle",
+    "custom.modalEditTitle",
+    "custom.closeAria",
+    "custom.fieldName",
+    "custom.namePlaceholder",
+    "custom.fieldCategory",
+    "custom.fieldWaterRatio",
+    "custom.fieldSoak",
+    "custom.unitMin",
+    "custom.unitHr",
+    "custom.fieldTimingWhistles",
+    "custom.fieldTimingMinutes",
+    "custom.fieldRelease",
+    "custom.save",
+    "custom.cancel",
+    "custom.delete",
+    "custom.deleteConfirm",
+    "custom.deleteConfirmYes",
+    "custom.errorNameRequired",
+    "custom.errorRatioInvalid",
+    "custom.errorSoakInvalid",
+    "custom.errorTimingInvalid",
+    "custom.errorReleaseInvalid",
+    "custom.errorDeleteActiveTimer",
+    "custom.savedAnnounce",
+    "custom.deletedAnnounce",
+    "info.ratio.customNutritionNote",
+    "tweaks.whistleUnitSingular",
+  ];
+
+  for (const code of LOCALES) {
+    const dict = localeDicts[code];
+    for (const key of requiredNewKeys) {
+      assert.equal(typeof dict[key], "string", `${code}.${key} missing or not a string`);
+      assert.ok(dict[key].trim().length > 0, `${code}.${key} must be non-empty`);
+      assert.equal(
+        extractTokens(dict[key]),
+        extractTokens(localeDicts.en[key]),
+        `Placeholder mismatch in ${code}.${key}`
+      );
+    }
+    if (code !== "en") {
+      assert.notEqual(dict["texture.firm"], localeDicts.en["texture.firm"], `${code}.texture.firm should be translated`);
+      assert.notEqual(dict["custom.addBtn"], localeDicts.en["custom.addBtn"], `${code}.custom.addBtn should be translated`);
+      assert.notEqual(dict["custom.duplicateBtn"], localeDicts.en["custom.duplicateBtn"], `${code}.custom.duplicateBtn should be translated`);
+      assert.notEqual(dict["info.ratio.customNutritionNote"], localeDicts.en["info.ratio.customNutritionNote"], `${code}.info.ratio.customNutritionNote should be translated`);
+    }
+  }
+  assert.equal(localeDicts.en["tweaks.whistleUnitSingular"], "whistle");
+  assert.equal(localeDicts.en["batter.tip.2"], undefined);
+  assert.equal(
+    localeDicts.en["vessel.pressure_cooker.safetyNote"],
+    "Follow your cooker's fill limit & vent guide; whistles are estimates."
+  );
+});
+

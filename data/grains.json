@@ -85,7 +85,7 @@
           "Follow your model manual for when timing starts. Whistle counts are estimates, not a doneness test or universal pressure signal.",
           "Turn off heat and let pressure drop completely. A timer reaching 00:00 does not confirm depressurization."
         ],
-        "safetyNote": "Check manual for vent/weight care, minimum liquid, fill limit & approved release method. Not a cooker capacity check; whistles are estimates."
+        "safetyNote": "Follow your cooker's fill limit & vent guide; whistles are estimates."
       },
       {
         "id": "rice_cooker",
