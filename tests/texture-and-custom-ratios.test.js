@@ -342,8 +342,17 @@ test("Texture toggle HTML/CSS reuses Batter Room Temp segmented control styling"
   assert.match(htmlSource, /data-texture="soft"/);
   assert.match(stylesSource, /\.cook-texture-group/);
   assert.match(htmlSource, /id="openAddCustomGrainBtn"/);
-  assert.match(htmlSource, /id="duplicateCustomizeGrainBtn"/);
+  assert.doesNotMatch(htmlSource, /id="duplicateCustomizeGrainBtn"/);
+  assert.doesNotMatch(htmlSource, /id="editCustomGrainBtn"/);
   assert.match(htmlSource, /id="customGrainModal"/);
+  assert.match(stylesSource, /\.custom-grain-modal\s*\{\s*z-index:\s*130;/);
+  assert.match(stylesSource, /\.custom-grain-form\s*\{[\s\S]*?padding:\s*4px 20px/);
+  assert.match(stylesSource, /\.notes-sheet\s*\{[\s\S]*?max-height:\s*90dvh;/);
+  assert.match(stylesSource, /\.setups-sheet\s*\{[\s\S]*?max-height:\s*90dvh;/);
+  assert.match(stylesSource, /\.custom-grain-sheet\s*\{[\s\S]*?max-height:\s*90dvh;/);
+  assert.match(stylesSource, /var\(--keyboard-height,\s*0px\)/);
+  assert.match(appSource, /visualViewport/);
+  assert.match(appSource, /scrollIntoView\(\{\s*behavior:\s*"smooth",\s*block:\s*"center"\s*\}\)/);
 });
 
 test("Texture toggle updates scaler, (i) ratio modal, Copy output, timer, and persists in Saved Setups", async () => {
@@ -454,8 +463,6 @@ test("Custom grain CRUD: Add Custom, Custom filter pill, Duplicate & Customize, 
   assert.equal(app.getEl("selectedGrainName").textContent, "My Wild Rice");
   assert.equal(app.getEl("soakTimeValue").textContent, "1 hr");
   assert.equal(app.getEl("releaseTimeValue").textContent, "12 min");
-  assert.equal(app.getEl("duplicateCustomizeGrainBtn").hidden, true);
-  assert.equal(app.getEl("editCustomGrainBtn").hidden, false);
   assert.equal(
     app.getEl("categoryFilters").children.some((b) => b.dataset.categoryId === "custom"),
     true,
@@ -470,8 +477,15 @@ test("Custom grain CRUD: Add Custom, Custom filter pill, Duplicate & Customize, 
   assert.match(app.getCopiedText(), /GrainCue — My Wild Rice/);
   assert.match(app.getCopiedText(), /Ratio 1 : 2\.75/);
 
-  // Edit custom grain
-  app.getEl("editCustomGrainBtn").click();
+  // Edit custom grain solely via Choose Variety picker edit button (and verify notes drawer closes if open)
+  app.getEl("openNotesSheetBtn").click();
+  assert.equal(app.getEl("notesSheetModal").hidden, false);
+  app.getEl("openGrainPickerBtn").click();
+  const editBtn = app.getEl("grainList").querySelector('[data-role="grain-edit"]');
+  assert.ok(editBtn, "Expected edit icon button on custom grain row in Choose Variety picker");
+  editBtn.click();
+  assert.equal(app.getEl("notesSheetModal").hidden, true, "notesSheetModal must close before opening customGrainModal");
+  assert.equal(app.getEl("customGrainModal").hidden, false);
   assert.equal(app.getEl("deleteCustomGrainBtn").hidden, false);
   app.getEl("customGrainNameInput").value = "My Wild Rice v2";
   app.getEl("customWaterRatioInput").value = "3";
@@ -480,8 +494,11 @@ test("Custom grain CRUD: Add Custom, Custom filter pill, Duplicate & Customize, 
   assert.equal(app.getCustomGrains()[0].name, "My Wild Rice v2");
   assert.equal(app.getEl("selectedGrainName").textContent, "My Wild Rice v2");
 
-  // Delete custom grain with confirmation step
-  app.getEl("editCustomGrainBtn").click();
+  // Delete custom grain with confirmation step from Choose Variety picker edit button
+  app.getEl("openGrainPickerBtn").click();
+  const editBtn2 = app.getEl("grainList").querySelector('[data-role="grain-edit"]');
+  assert.ok(editBtn2, "Expected edit icon button for deletion");
+  editBtn2.click();
   app.getEl("deleteCustomGrainBtn").click();
   assert.equal(app.getEl("customGrainDeleteConfirm").hidden, false);
   app.getEl("customGrainDeleteConfirmBtn").click();
@@ -492,14 +509,4 @@ test("Custom grain CRUD: Add Custom, Custom filter pill, Duplicate & Customize, 
     false,
     "Custom filter pill should hide after deleting the last custom grain"
   );
-
-  // Duplicate & Customize a built-in grain
-  assert.equal(app.getEl("duplicateCustomizeGrainBtn").hidden, false);
-  app.getEl("duplicateCustomizeGrainBtn").click();
-  assert.equal(app.getEl("customGrainModal").hidden, false);
-  assert.match(app.getEl("customGrainNameInput").value, /Sona Masoori/);
-  app.getEl("customGrainForm").submit();
-  await app.flush();
-  assert.equal(app.getCustomGrains().length, 1);
-  assert.equal(app.getCustomGrains()[0].baseGrainId, "sona-masoori-ponni");
 });

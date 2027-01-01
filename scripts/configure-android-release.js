@@ -265,6 +265,23 @@ function patchAndroidManifest(xml) {
     updated = updated.replace(/<\/manifest>/, `${block}</manifest>`);
   }
 
+  // Ensure MainActivity uses adjustResize so bottom-sheet inputs stay above the Android keyboard.
+  updated = updated.replace(
+    /<activity\b[^>]*android:name\s*=\s*["'][^"']*MainActivity["'][^>]*>/,
+    (activityTag) => {
+      if (/android:windowSoftInputMode\s*=\s*["'][^"']*["']/.test(activityTag)) {
+        return activityTag.replace(
+          /android:windowSoftInputMode\s*=\s*["'][^"']*["']/,
+          'android:windowSoftInputMode="adjustResize"'
+        );
+      }
+      return activityTag.replace(
+        />$/,
+        '\n            android:windowSoftInputMode="adjustResize">'
+      );
+    }
+  );
+
   return updated;
 }
 

@@ -3339,10 +3339,12 @@ code {
 
 .notes-sheet {
   max-width: 560px;
+  max-height: 90vh;
+  max-height: 90dvh;
 }
 
 .notes-sheet-body {
-  padding: 14px 18px calc(22px + env(safe-area-inset-bottom));
+  padding: 14px 18px calc(22px + env(safe-area-inset-bottom) + var(--keyboard-height, 0px));
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -4140,6 +4142,8 @@ body.a11y-layout #themeToggle {
 
 .setups-sheet {
   max-width: 560px;
+  max-height: 90vh;
+  max-height: 90dvh;
 }
 
 .setups-modal .picker-title-group {
@@ -4154,7 +4158,7 @@ body.a11y-layout #themeToggle {
 }
 
 .setups-sheet-body {
-  padding: 12px 16px calc(24px + env(safe-area-inset-bottom));
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom) + var(--keyboard-height, 0px));
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -6188,23 +6192,27 @@ body.a11y-layout .stepper-header {
   color: var(--text);
 }
 
-.custom-grain-notes-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-top: 0.6rem;
+.custom-grain-modal {
+  z-index: 130;
+}
+
+.custom-grain-modal .picker-header {
+  padding: 8px 20px 10px;
 }
 
 .custom-grain-sheet {
-  max-height: min(88dvh, 620px);
+  max-height: 90vh;
+  max-height: 90dvh;
 }
 
 .custom-grain-form {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0.25rem 0 0.5rem;
+  padding: 4px 20px calc(22px + env(safe-area-inset-bottom) + var(--keyboard-height, 0px));
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .cg-field {

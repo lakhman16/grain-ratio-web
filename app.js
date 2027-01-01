@@ -435,9 +435,6 @@
       "cookTextureToggle",
       "cookTextureLabel",
       "openAddCustomGrainBtn",
-      "customGrainNotesActions",
-      "duplicateCustomizeGrainBtn",
-      "editCustomGrainBtn",
       "customGrainModal",
       "customGrainBackdrop",
       "customGrainModalTitle",
@@ -6249,6 +6246,9 @@
 
   function openCustomGrainModal(mode = { type: "create" }, triggerEl = null) {
     if (!el.customGrainModal || !el.customGrainForm) return;
+    if (isNotesSheetOpen()) {
+      closeNotesSheet({ restoreFocus: false });
+    }
     customGrainEditorMode = mode;
     customGrainDeleteArmed = false;
     lastCustomGrainTrigger = triggerEl || document.activeElement;
@@ -8609,12 +8609,6 @@
         btn.setAttribute("aria-pressed", String(btn.dataset.texture === activeTex));
       });
     }
-    if (el.duplicateCustomizeGrainBtn) {
-      el.duplicateCustomizeGrainBtn.hidden = Boolean(grain.isCustom);
-    }
-    if (el.editCustomGrainBtn) {
-      el.editCustomGrainBtn.hidden = !grain.isCustom;
-    }
 
     const batch = getScaledBatchForState(grain, vesselData, cupStandard);
     const waterCups = batch.waterCups;
@@ -10126,14 +10120,38 @@
         openCustomGrainModal({ type: "create" }, el.openAddCustomGrainBtn);
       });
     }
-    if (el.duplicateCustomizeGrainBtn) {
-      el.duplicateCustomizeGrainBtn.addEventListener("click", () => {
-        openCustomGrainModal({ type: "duplicate", sourceId: state.grainId }, el.duplicateCustomizeGrainBtn);
-      });
+    const updateKeyboardHeightVar = () => {
+      if (!document.documentElement || !document.documentElement.style) return;
+      const vv = typeof window !== "undefined" ? window.visualViewport : null;
+      if (!vv) {
+        document.documentElement.style.setProperty("--keyboard-height", "0px");
+        return;
+      }
+      const kbHeight = Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0)));
+      document.documentElement.style.setProperty("--keyboard-height", `${kbHeight}px`);
+    };
+    if (typeof window !== "undefined" && window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+      window.visualViewport.addEventListener("resize", updateKeyboardHeightVar);
+      window.visualViewport.addEventListener("scroll", updateKeyboardHeightVar);
     }
-    if (el.editCustomGrainBtn) {
-      el.editCustomGrainBtn.addEventListener("click", () => {
-        openCustomGrainModal({ type: "edit", id: state.grainId }, el.editCustomGrainBtn);
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      let focusScrollTimerId = null;
+      document.addEventListener("focusin", (event) => {
+        const target = event && event.target;
+        if (!target || typeof target.tagName !== "string") return;
+        const tag = target.tagName.toUpperCase();
+        if (tag !== "INPUT" && tag !== "TEXTAREA") return;
+        const inModal =
+          typeof target.closest === "function" &&
+          Boolean(target.closest(".picker-modal, #notesSheetModal, #customGrainModal, #setupsModal"));
+        if (!inModal) return;
+        if (focusScrollTimerId) window.clearTimeout(focusScrollTimerId);
+        focusScrollTimerId = window.setTimeout(() => {
+          updateKeyboardHeightVar();
+          if (typeof target.scrollIntoView === "function") {
+            target.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }, 250);
       });
     }
     if (el.closeCustomGrainBtn) {
