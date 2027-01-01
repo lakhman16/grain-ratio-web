@@ -621,6 +621,7 @@ test("All 7 locales include 100% parity for Texture toggle and Custom Ratios key
     "custom.errorDeleteActiveTimer",
     "custom.savedAnnounce",
     "custom.deletedAnnounce",
+    "info.ratio.customNutritionNote",
   ];
 
   for (const code of LOCALES) {
@@ -638,7 +639,12 @@ test("All 7 locales include 100% parity for Texture toggle and Custom Ratios key
       assert.notEqual(dict["texture.firm"], localeDicts.en["texture.firm"], `${code}.texture.firm should be translated`);
       assert.notEqual(dict["custom.addBtn"], localeDicts.en["custom.addBtn"], `${code}.custom.addBtn should be translated`);
       assert.notEqual(dict["custom.duplicateBtn"], localeDicts.en["custom.duplicateBtn"], `${code}.custom.duplicateBtn should be translated`);
+      assert.notEqual(dict["info.ratio.customNutritionNote"], localeDicts.en["info.ratio.customNutritionNote"], `${code}.info.ratio.customNutritionNote should be translated`);
     }
   }
+  assert.equal(
+    localeDicts.en["vessel.pressure_cooker.safetyNote"],
+    "Follow your cooker's fill limit & vent guide; whistles are estimates."
+  );
 });
 

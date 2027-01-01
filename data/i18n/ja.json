@@ -368,7 +368,7 @@
   "vessel.pressure_cooker.hint0": "洗って清潔な水に浸し、水気を切ってから圧力鍋に移してください。",
   "vessel.pressure_cooker.hint1": "計時開始のタイミングはお使いの機種の説明書に従ってください。おもり・音の回数は目安であり、煮え具合の確認や圧力の確実な合図ではありません。",
   "vessel.pressure_cooker.hint2": "火を止めて圧力が完全に抜けるまで待ってください。タイマーが00:00になっても減圧完了とは限りません。",
-  "vessel.pressure_cooker.safetyNote": "蒸気口・おもりの手入れ、最低水分量、最大調理量、正規の減圧方法は説明書を確認してください。容量確認ではありません。蒸気回数は目安です。",
+  "vessel.pressure_cooker.safetyNote": "圧力鍋の最大調理量・蒸気口の案内を守ってください。加圧回数は目安です。",
   "vessel.rice_cooker.label": "炊飯器",
   "vessel.rice_cooker.fullLabel": "電気炊飯器",
   "vessel.rice_cooker.stage0": "浸水",
@@ -925,5 +925,6 @@
   "custom.errorReleaseInvalid": "減圧・蒸らし時間は0以上で入力してください。",
   "custom.errorDeleteActiveTimer": "この品種を削除する前に、実行中のタイマーを完了またはリセットしてください。",
   "custom.savedAnnounce": "カスタム品種「{grain}」を保存しました。",
-  "custom.deletedAnnounce": "カスタム品種「{grain}」を削除しました。"
+  "custom.deletedAnnounce": "カスタム品種「{grain}」を削除しました。",
+  "info.ratio.customNutritionNote": "カスタム品種のため、栄養価は推定していません。"
 }

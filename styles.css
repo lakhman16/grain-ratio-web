@@ -4063,6 +4063,7 @@ body.a11y-layout .pre-cook-safety-text {
 }
 
 .note-safety {
+  margin: 12px 0;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--surface-inset);
@@ -6101,8 +6102,31 @@ body.a11y-layout .stepper-header {
 }
 
 :root[data-theme="matrix"] .batter-guide-section,
-:root[data-theme="matrix"] .batter-picker-item {
+:root[data-theme="matrix"] .batter-picker-item,
+:root[data-theme="matrix"] .info-card {
   border-style: dotted;
+}
+
+.info-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.info-card .note-line {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.batch-nutrition-note {
+  margin: 8px 0 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 
 /* ==================== Texture Toggle (Cook Mode) ==================== */

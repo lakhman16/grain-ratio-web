@@ -300,14 +300,18 @@ test("Prohibited rice-cooker, pressure-cooker, and unsoaked shortcut wording is 
     assert.doesNotMatch(g.vessels.pressure_cooker.tip, /7–8 whistles|1 extra whistle|drop to 1\.5 ratio|trim water by|halfway/i, g.id);
     assert.doesNotMatch(g.vessels.instant_pot.tip, /18 min high pressure|count liquid from curd/i, g.id);
   }
-  for (const vid of ["pressure_cooker", "instant_pot"]) {
-    const note = grainsData.meta.vessels.find((v) => v.id === vid).safetyNote;
-    assert.match(note, /minimum liquid/i);
-    assert.match(note, /fill limit/i);
-    assert.match(note, /approved release method/i);
-    assert.match(note, /not a cooker capacity check/i);
-    assert.doesNotMatch(note, /1\/2 max line|2\/3|1\/3|240 ml|3QT|6QT|8QT/i);
-  }
+  const pcNote = grainsData.meta.vessels.find((v) => v.id === "pressure_cooker").safetyNote;
+  assert.match(pcNote, /fill limit/i);
+  assert.match(pcNote, /vent guide/i);
+  assert.match(pcNote, /whistles are estimates/i);
+  assert.doesNotMatch(pcNote, /1\/2 max line|2\/3|1\/3|240 ml|3QT|6QT|8QT/i);
+
+  const ipNote = grainsData.meta.vessels.find((v) => v.id === "instant_pot").safetyNote;
+  assert.match(ipNote, /minimum liquid/i);
+  assert.match(ipNote, /fill limit/i);
+  assert.match(ipNote, /approved release method/i);
+  assert.match(ipNote, /not a cooker capacity check/i);
+  assert.doesNotMatch(ipNote, /1\/2 max line|2\/3|1\/3|240 ml|3QT|6QT|8QT/i);
 });
 
 test("Rajma presets are blocked before cooking except Open Pot, soak modal drops hot-soak shortcut, and copied instructions match", async () => {

@@ -353,6 +353,10 @@ test("Texture toggle HTML/CSS reuses Batter Room Temp segmented control styling"
   assert.match(stylesSource, /var\(--keyboard-height,\s*0px\)/);
   assert.match(appSource, /visualViewport/);
   assert.match(appSource, /scrollIntoView\(\{\s*behavior:\s*"smooth",\s*block:\s*"center"\s*\}\)/);
+  assert.match(htmlSource, /<div id="cookNotesGuide">\s*<div class="info-card">/);
+  assert.match(stylesSource, /\.info-card\s*\{[\s\S]*?gap:\s*8px;/);
+  assert.match(stylesSource, /\.info-card\s+\.note-line\s*\{[\s\S]*?line-height:\s*1\.45;/);
+  assert.match(stylesSource, /\.note-safety\s*\{[\s\S]*?margin:\s*12px 0;/);
 });
 
 test("Texture toggle updates scaler, (i) ratio modal, Copy output, timer, and persists in Saved Setups", async () => {
@@ -387,6 +391,8 @@ test("Texture toggle updates scaler, (i) ratio modal, Copy output, timer, and pe
   assert.equal(app.getEl("infoModal").hidden, false);
   assert.match(app.getEl("infoModalBody").textContent, /1 : 2\.5/);
   assert.match(app.getEl("infoModalBody").textContent, /Adjusted for Soft texture/);
+  assert.match(app.getEl("infoModalBody").textContent, /kcal/);
+  assert.doesNotMatch(app.getEl("infoModalBody").textContent, /Custom variety — nutrition not estimated/);
   app.getEl("closeInfoModalBtn").click();
 
   // Save setup preserves texture: "soft"
@@ -476,6 +482,30 @@ test("Custom grain CRUD: Add Custom, Custom filter pill, Duplicate & Customize, 
   await app.flush();
   assert.match(app.getCopiedText(), /GrainCue — My Wild Rice/);
   assert.match(app.getCopiedText(), /Ratio 1 : 2\.75/);
+
+  // Honest nutrition display for custom grains: keep Dry weight & Servings, show "—" for Calories/Protein + muted note
+  app.infoButtons.find((b) => b.dataset.infoTopic === "ratio").click();
+  await app.flush();
+  const findById = (node, targetId) => {
+    if (!node) return null;
+    if (node.id === targetId) return node;
+    for (const ch of node.children || []) {
+      const hit = findById(ch, targetId);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const infoBody = app.getEl("infoModalBody");
+  assert.equal(findById(infoBody, "batchCaloriesValue").textContent, "—");
+  assert.equal(findById(infoBody, "batchProteinValue").textContent, "—");
+  assert.match(findById(infoBody, "batchDryWeightValue").textContent, /\d+\s*g/);
+  assert.match(findById(infoBody, "batchServingsValue").textContent, /\d/);
+  assert.equal(
+    findById(infoBody, "customNutritionNote").textContent,
+    "Custom variety — nutrition not estimated."
+  );
+  assert.doesNotMatch(infoBody.textContent, /kcal/);
+  app.getEl("closeInfoModalBtn").click();
 
   // Edit custom grain solely via Choose Variety picker edit button (and verify notes drawer closes if open)
   app.getEl("openNotesSheetBtn").click();

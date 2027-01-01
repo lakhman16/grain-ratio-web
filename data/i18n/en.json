@@ -163,7 +163,7 @@
   "vessel.pressure_cooker.hint0": "Rinse and soak in fresh water, then drain before transferring to the cooker.",
   "vessel.pressure_cooker.hint1": "Follow your model manual for when timing starts. Whistle counts are estimates, not a doneness test or universal pressure signal.",
   "vessel.pressure_cooker.hint2": "Turn off heat and let pressure drop completely. A timer reaching 00:00 does not confirm depressurization.",
-  "vessel.pressure_cooker.safetyNote": "Check manual for vent/weight care, minimum liquid, fill limit & approved release method. Not a cooker capacity check; whistles are estimates.",
+  "vessel.pressure_cooker.safetyNote": "Follow your cooker's fill limit & vent guide; whistles are estimates.",
   "vessel.rice_cooker.label": "Rice Cooker",
   "vessel.rice_cooker.fullLabel": "Electric Rice Cooker",
   "vessel.rice_cooker.stage0": "Soak",
@@ -925,5 +925,6 @@
   "custom.errorReleaseInvalid": "Enter a release time of 0 or more.",
   "custom.errorDeleteActiveTimer": "Finish or reset the active cooking session before deleting this variety.",
   "custom.savedAnnounce": "Saved custom variety {grain}.",
-  "custom.deletedAnnounce": "Deleted custom variety {grain}."
+  "custom.deletedAnnounce": "Deleted custom variety {grain}.",
+  "info.ratio.customNutritionNote": "Custom variety — nutrition not estimated."
 }

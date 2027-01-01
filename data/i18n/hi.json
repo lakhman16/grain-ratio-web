@@ -163,7 +163,7 @@
   "vessel.pressure_cooker.hint0": "साफ पानी में धोकर भिगोएं, फिर कुकर में डालने से पहले पानी छान लें।",
   "vessel.pressure_cooker.hint1": "टाइमिंग कब शुरू करनी है इसके लिए मैनुअल देखें। सीटी की गिनती सिर्फ अनुमान है, पकने की पक्की जांच नहीं।",
   "vessel.pressure_cooker.hint2": "गैस बंद कर प्रेशर पूरी तरह उतरने दें। टाइमर 00:00 होने से प्रेशर खत्म होने की पुष्टि नहीं होती।",
-  "vessel.pressure_cooker.safetyNote": "वेंट/वज़न की देखभाल, न्यूनतम पानी, भरने की सीमा और स्वीकृत रिलीज़ विधि के लिए मैनुअल देखें। यह कुकर क्षमता जांच नहीं है; सीटी की गिनती अनुमान है।",
+  "vessel.pressure_cooker.safetyNote": "अपने कुकर की भरने की सीमा और वेंट गाइड का पालन करें; सीटियाँ अनुमान हैं।",
   "vessel.rice_cooker.label": "राइस कुकर",
   "vessel.rice_cooker.fullLabel": "इलेक्ट्रिक राइस कुकर",
   "vessel.rice_cooker.stage0": "भिगोना",
@@ -925,5 +925,6 @@
   "custom.errorReleaseInvalid": "रिलीज़ समय 0 या उससे अधिक दर्ज करें।",
   "custom.errorDeleteActiveTimer": "इस किस्म को हटाने से पहले चल रहे कुकिंग सेशन को पूरा या रीसेट करें।",
   "custom.savedAnnounce": "कस्टम किस्म {grain} सेव हो गई।",
-  "custom.deletedAnnounce": "कस्टम किस्म {grain} हटा दी गई।"
+  "custom.deletedAnnounce": "कस्टम किस्म {grain} हटा दी गई।",
+  "info.ratio.customNutritionNote": "कस्टम किस्म — पोषण का अनुमान नहीं लगाया गया है।"
 }

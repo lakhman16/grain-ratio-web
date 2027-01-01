@@ -6827,13 +6827,14 @@
           const grid = document.createElement("div");
           grid.className = "batch-nutrition-grid";
 
+          const isCustomGrain = Boolean(grain.isCustom);
           const roundedServings = Math.max(1, Math.round(batchNutrition.servingsRaw));
           const servingsVal =
             currentLocale === "en"
               ? batchNutrition.servingsText.replace(/\s+servings?$/i, "")
               : `~${roundedServings}`;
-          const kcalVal = `~${batchNutrition.kcal.toLocaleString("en-US")} kcal`;
-          const proteinVal = `~${Math.round(batchNutrition.proteinGrams)} g`;
+          const kcalVal = isCustomGrain ? "—" : `~${batchNutrition.kcal.toLocaleString("en-US")} kcal`;
+          const proteinVal = isCustomGrain ? "—" : `~${Math.round(batchNutrition.proteinGrams)} g`;
           const dryWeightVal = tOpt(
             "info.ratio.dryWeightValue",
             `${batchGrams.toLocaleString("en-US")} g`,
@@ -6878,6 +6879,16 @@
           });
 
           box.append(heading, grid);
+          if (isCustomGrain) {
+            const noteEl = document.createElement("p");
+            noteEl.className = "batch-nutrition-note";
+            noteEl.id = "customNutritionNote";
+            noteEl.textContent = tOpt(
+              "info.ratio.customNutritionNote",
+              "Custom variety — nutrition not estimated."
+            );
+            box.appendChild(noteEl);
+          }
           el.infoModalBody.append(box);
         }
       } else {
