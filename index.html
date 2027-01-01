@@ -163,6 +163,21 @@
         </div>
 
         <div id="vesselFilters" class="vessel-strip" role="group" aria-label="Cooking Vessel" data-i18n-aria-label="aria.vesselGroup"></div>
+
+        <div id="cookTextureWrap" class="batter-option-group cook-texture-group">
+          <span class="field-label field-label-friendly" id="cookTextureLabel" data-i18n="texture.label">Texture</span>
+          <div id="cookTextureToggle" class="segmented-control batter-segmented" role="group" aria-labelledby="cookTextureLabel" data-i18n-aria-label="texture.aria">
+            <button type="button" class="segment-btn" data-texture="firm" aria-pressed="false">
+              <span class="seg-primary" data-i18n="texture.firm">Firm</span>
+            </button>
+            <button type="button" class="segment-btn" data-texture="standard" aria-pressed="true">
+              <span class="seg-primary" data-i18n="texture.standard">Standard</span>
+            </button>
+            <button type="button" class="segment-btn" data-texture="soft" aria-pressed="false">
+              <span class="seg-primary" data-i18n="texture.soft">Soft</span>
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- Decluttered Scaled Recipe Card -->
@@ -629,12 +644,15 @@
           <h2 id="pickerTitle" class="picker-title" data-i18n="picker.title">Choose Variety</h2>
           <span id="varietyCount" class="meta-count" aria-live="polite">0 varieties</span>
         </div>
-        <button id="closeGrainPickerBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close grain picker" data-i18n-aria-label="picker.closeAria">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18"/>
-            <line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-        </button>
+        <div class="picker-header-actions">
+          <button id="openAddCustomGrainBtn" class="btn-add-custom" type="button" aria-haspopup="dialog" aria-controls="customGrainModal" aria-label="Add custom grain variety" data-i18n="custom.addBtn" data-i18n-aria-label="custom.addAria">+ Add Custom</button>
+          <button id="closeGrainPickerBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close grain picker" data-i18n-aria-label="picker.closeAria">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div class="picker-controls">
@@ -734,6 +752,10 @@
           <p class="note-line note-texture"><strong data-i18n="notes.textureLabel">Texture:</strong> <span id="textureNoteText">—</span></p>
           <p id="safetyNoteLine" class="note-line note-safety" hidden><strong data-i18n="notes.safetyLabel">Safety:</strong> <span id="safetyNoteText"></span></p>
           <p id="selectedGrainSubtitle" class="note-subtitle"></p>
+          <div id="customGrainNotesActions" class="custom-grain-notes-actions">
+            <button id="duplicateCustomizeGrainBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="custom.duplicateBtn">Duplicate &amp; Customize</button>
+            <button id="editCustomGrainBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="custom.editBtn" hidden>Edit custom</button>
+          </div>
         </div>
 
         <div id="batterNotesGuide" class="batter-notes-guide" hidden>
@@ -926,6 +948,86 @@
           <button id="whistlePrivacyCancelBtn" class="btn btn-secondary whistle-privacy-cancel-btn" type="button" data-i18n="cm.alPrivacyCancel">Keep manual</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Custom Grain Create / Edit Modal (5 fields max) -->
+  <div id="customGrainModal" class="picker-modal custom-grain-modal" role="dialog" aria-modal="true" aria-labelledby="customGrainModalTitle" hidden>
+    <div id="customGrainBackdrop" class="picker-backdrop"></div>
+    <div class="picker-sheet custom-grain-sheet">
+      <div class="picker-handle" aria-hidden="true"></div>
+      <div class="picker-header info-header">
+        <h2 id="customGrainModalTitle" class="picker-title info-title" data-i18n="custom.modalCreateTitle">Add Custom Variety</h2>
+        <button id="closeCustomGrainBtn" class="icon-btn picker-close-btn" type="button" aria-label="Close custom variety editor" data-i18n-aria-label="custom.closeAria">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <form id="customGrainForm" class="custom-grain-form" novalidate>
+        <div class="cg-field">
+          <label for="customGrainNameInput" class="cg-label" data-i18n="custom.fieldName">Name</label>
+          <input id="customGrainNameInput" class="cg-input" type="text" maxlength="40" autocomplete="off" placeholder="e.g., Aged Ponni, Wild Rice" data-i18n-placeholder="custom.namePlaceholder" required>
+        </div>
+
+        <div class="cg-row-2">
+          <div class="cg-field">
+            <label for="customGrainCategorySelect" class="cg-label" data-i18n="custom.fieldCategory">Category</label>
+            <select id="customGrainCategorySelect" class="cg-input cg-select">
+              <option value="rice" data-i18n="category.rice">Rice</option>
+              <option value="millet" data-i18n="category.millet">Millet</option>
+              <option value="grain" data-i18n="category.grain">Grain</option>
+              <option value="split_dal" data-i18n="category.split_dal">Split Dal</option>
+              <option value="whole_legumes" data-i18n="category.whole_legumes">Whole Legumes</option>
+            </select>
+          </div>
+          <div class="cg-field">
+            <label for="customWaterRatioInput" class="cg-label" data-i18n="custom.fieldWaterRatio">Water ratio (1 : X)</label>
+            <input id="customWaterRatioInput" class="cg-input" type="number" inputmode="decimal" min="1" max="10" step="0.05" value="2">
+          </div>
+        </div>
+
+        <div class="cg-field">
+          <label for="customGrainSoakInput" class="cg-label" data-i18n="custom.fieldSoak">Soak time (optional)</label>
+          <div class="cg-input-with-unit">
+            <input id="customGrainSoakInput" class="cg-input" type="number" inputmode="numeric" min="0" max="1440" step="1" value="20">
+            <select id="customGrainSoakUnitSelect" class="cg-input cg-unit-select" aria-label="Soak time unit">
+              <option value="min" data-i18n="custom.unitMin">min</option>
+              <option value="hr" data-i18n="custom.unitHr">hr</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="cg-row-2">
+          <div class="cg-field">
+            <label id="customGrainTimingLabel" for="customGrainTimingInput" class="cg-label">Whistles (Stovetop Cooker)</label>
+            <input id="customGrainTimingInput" class="cg-input" type="number" inputmode="numeric" min="1" max="180" step="1" value="3">
+          </div>
+          <div class="cg-field">
+            <label for="customGrainReleaseInput" class="cg-label" data-i18n="custom.fieldRelease">Release / rest (min)</label>
+            <input id="customGrainReleaseInput" class="cg-input" type="number" inputmode="numeric" min="0" max="60" step="1" value="10">
+          </div>
+        </div>
+
+        <p id="customGrainError" class="cg-error" role="alert" aria-live="polite" hidden></p>
+
+        <div id="customGrainDeleteConfirm" class="setups-delete-confirm cg-delete-confirm" hidden>
+          <p id="customGrainDeleteConfirmText" class="setups-delete-text"></p>
+          <div class="cg-delete-actions">
+            <button id="customGrainDeleteCancelBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="custom.cancel">Cancel</button>
+            <button id="customGrainDeleteConfirmBtn" class="btn btn-danger btn-sm" type="button" data-i18n="custom.deleteConfirmYes">Delete</button>
+          </div>
+        </div>
+
+        <div class="cg-footer">
+          <button id="deleteCustomGrainBtn" class="btn btn-danger-ghost btn-sm" type="button" data-i18n="custom.delete" hidden>Delete</button>
+          <div class="cg-footer-right">
+            <button id="cancelCustomGrainBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="custom.cancel">Cancel</button>
+            <button id="saveCustomGrainBtn" class="btn btn-primary btn-sm" type="submit" data-i18n="custom.save">Save</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 

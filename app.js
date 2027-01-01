@@ -10,6 +10,9 @@
   const RECENT_GRAINS_LIMIT = 4;
   const SAVED_SETUPS_KEY = "graincue_saved_setups_v1";
   const SAVED_SETUPS_SCHEMA_VERSION = 1;
+  const CUSTOM_GRAINS_KEY = "graincue_custom_grains_v1";
+  const CUSTOM_GRAINS_SCHEMA_VERSION = 1;
+  const MAX_CUSTOM_GRAINS = 50;
   const MAX_SAVED_SETUPS = 20;
   const MAX_SETUP_NAME_LENGTH = 40;
   const NOTE_HELPER_TEXT = "Saved on this device · note is reminder only";
@@ -105,6 +108,7 @@
     category: "all",
     searchQuery: "",
     vessel: "pressure_cooker",
+    texture: "standard", // "firm" | "standard" | "soft"
     grainId: "sona-masoori-ponni",
     inputMode: "cups", // "cups" | "g" | "people"
     cups: 1,
@@ -120,6 +124,7 @@
     favoritesOnly: false,
     notes: {},
     tweaks: {}, // keyed by `${grainId}:${vesselId}` -> { waterPct, cookDelta }
+    customGrains: [],
     savedSetups: [],
     timer: {
       grainId: null,
@@ -136,7 +141,8 @@
       whistleConfirmed: false, // True once user anchors Stovetop Cooker cook stage at first whistle
       cookMode: "whistle", // "whistle" | "timer"
       whistleCount: 0,
-      whistleStartedAtMs: null
+      whistleStartedAtMs: null,
+      texture: "standard"
     }
   };
 
@@ -185,6 +191,9 @@
   let lastConfirmTrigger = null;
   let lastSetupsTrigger = null;
   let lastSetupsInlineTrigger = null;
+  let lastCustomGrainTrigger = null;
+  let customGrainEditorMode = null; // null | { type: "create" } | { type: "duplicate", sourceId } | { type: "edit", id }
+  let customGrainDeleteArmed = false;
   let setupsLoaded = false;
   let setupsReadOnly = false;
   let setupsStorageError = "";
@@ -422,6 +431,34 @@
       "setupsLimitNote",
       "setupsList",
       "setupsEmptyState",
+      "cookTextureWrap",
+      "cookTextureToggle",
+      "cookTextureLabel",
+      "openAddCustomGrainBtn",
+      "customGrainNotesActions",
+      "duplicateCustomizeGrainBtn",
+      "editCustomGrainBtn",
+      "customGrainModal",
+      "customGrainBackdrop",
+      "customGrainModalTitle",
+      "closeCustomGrainBtn",
+      "customGrainForm",
+      "customGrainNameInput",
+      "customGrainCategorySelect",
+      "customWaterRatioInput",
+      "customGrainSoakInput",
+      "customGrainSoakUnitSelect",
+      "customGrainTimingLabel",
+      "customGrainTimingInput",
+      "customGrainReleaseInput",
+      "customGrainError",
+      "customGrainDeleteConfirm",
+      "customGrainDeleteConfirmText",
+      "customGrainDeleteCancelBtn",
+      "customGrainDeleteConfirmBtn",
+      "deleteCustomGrainBtn",
+      "cancelCustomGrainBtn",
+      "saveCustomGrainBtn",
       "cupsLabel",
       "inputModeToggle",
       "tweakedPillBtn",
@@ -575,6 +612,9 @@
           if (typeof saved.region === "string") state.region = saved.region;
           if (typeof saved.category === "string") state.category = saved.category;
           if (typeof saved.vessel === "string") state.vessel = saved.vessel;
+          if (saved.texture === "firm" || saved.texture === "standard" || saved.texture === "soft") {
+            state.texture = saved.texture;
+          }
           if (typeof saved.grainId === "string") state.grainId = saved.grainId;
           if (isValidInputMode(saved.inputMode)) state.inputMode = saved.inputMode;
           if (isValidCupAmount(saved.cups)) state.cups = Math.round(saved.cups / CUP_STEP) * CUP_STEP;
@@ -617,7 +657,11 @@
                 typeof saved.timer.whistleStartedAtMs === "number" &&
                 Number.isFinite(saved.timer.whistleStartedAtMs)
                   ? saved.timer.whistleStartedAtMs
-                  : null
+                  : null,
+              texture:
+                saved.timer.texture === "firm" || saved.timer.texture === "soft"
+                  ? saved.timer.texture
+                  : "standard"
             };
           }
         }
@@ -646,6 +690,7 @@
           region: state.region,
           category: state.category,
           vessel: state.vessel,
+          texture: state.texture,
           grainId: state.grainId,
           inputMode: state.inputMode,
           cups: state.cups,
@@ -823,8 +868,21 @@
   }
 
   // Domain translation helpers (fall back cleanly to data/grains.json English values)
+  function isValidTexture(value) {
+    return value === "firm" || value === "standard" || value === "soft";
+  }
+  function normalizeTexture(value) {
+    return isValidTexture(value) ? value : "standard";
+  }
+  function trTextureLabel(texture) {
+    const mode = normalizeTexture(texture);
+    if (mode === "firm") return tOpt("texture.firm", "Firm");
+    if (mode === "soft") return tOpt("texture.soft", "Soft");
+    return tOpt("texture.standard", "Standard");
+  }
   function trGrainName(grain) {
     if (!grain) return "";
+    if (grain.isCustom) return grain.name || "";
     if (grain.isBatter && typeof grain.id === "string" && grain.id.startsWith("batter:")) {
       return tOpt(`batter.${grain.id.slice("batter:".length)}.name`, grain.name);
     }
@@ -832,25 +890,36 @@
   }
   function trGrainSubtitle(grain) {
     if (!grain) return "";
+    if (grain.isCustom) return grain.subtitle || tOpt("custom.subtitle", "Custom variety");
     if (grain.isBatter && typeof grain.id === "string" && grain.id.startsWith("batter:")) {
       return tOpt(`batter.${grain.id.slice("batter:".length)}.subtitle`, grain.subtitle || "");
     }
     return tOpt(`grain.${grain.id}.subtitle`, grain.subtitle);
   }
   function trGrainSoakNote(grain) {
-    return grain ? tOpt(`grain.${grain.id}.soakNote`, grain.soakNote) : "";
+    if (!grain) return "";
+    if (grain.isCustom) return grain.soakNote || "";
+    return tOpt(`grain.${grain.id}.soakNote`, grain.soakNote);
   }
   function trGrainTextureNote(grain) {
-    return grain ? tOpt(`grain.${grain.id}.textureNote`, grain.textureNote) : "";
+    if (!grain) return "";
+    if (grain.isCustom) return grain.textureNote || "";
+    return tOpt(`grain.${grain.id}.textureNote`, grain.textureNote);
   }
   function trGrainSafetyNote(grain) {
-    return grain && grain.safetyNote ? tOpt(`grain.${grain.id}.safetyNote`, grain.safetyNote) : "";
+    if (!grain || !grain.safetyNote) return "";
+    if (grain.isCustom) return grain.safetyNote;
+    return tOpt(`grain.${grain.id}.safetyNote`, grain.safetyNote);
   }
   function trGrainWhistles(grain, vesselId, fallback) {
-    return grain && fallback ? tOpt(`grain.${grain.id}.whistles.${vesselId}`, fallback) : fallback;
+    if (!grain || !fallback) return fallback;
+    if (grain.isCustom) return fallback;
+    return tOpt(`grain.${grain.id}.whistles.${vesselId}`, fallback);
   }
   function trGrainTip(grain, vesselId, fallback) {
-    return grain && fallback ? tOpt(`grain.${grain.id}.tip.${vesselId}`, fallback) : fallback;
+    if (!grain || !fallback) return fallback;
+    if (grain.isCustom) return fallback;
+    return tOpt(`grain.${grain.id}.tip.${vesselId}`, fallback);
   }
   function trVesselLabel(vessel) {
     return vessel ? tOpt(`vessel.${vessel.id}.label`, vessel.label) : "";
@@ -882,12 +951,14 @@
   }
   function trRegionLabel(region) {
     if (!region) return "";
+    if (region === "Custom") return tOpt("custom.badge", "Custom");
     return typeof region === "string"
       ? tOpt(`region.${region}`, region)
       : tOpt(`region.${region.id}`, region.label);
   }
   function trCategoryLabel(cat) {
     if (!cat) return "";
+    if (cat === "custom") return tOpt("custom.badge", "Custom");
     return typeof cat === "string"
       ? tOpt(`category.${cat}`, getCategoryLabel(cat))
       : tOpt(`category.${cat.id}`, cat.label);
@@ -2278,6 +2349,9 @@
       if (savedTweak && (savedTweak.waterPct !== 0 || savedTweak.cookDelta !== 0)) {
         rec.tweak = savedTweak;
       }
+      if (item.texture === "firm" || item.texture === "soft") {
+        rec.texture = item.texture;
+      }
       clean.push(rec);
     }
     return { ok: true, setups: clean, readOnly: false, error: "" };
@@ -2352,7 +2426,7 @@
     return parts.join(" · ");
   }
 
-  function formatSetupMetaSummary(grainId, vesselId, cups, cupStandardId) {
+  function formatSetupMetaSummary(grainId, vesselId, cups, cupStandardId, texture = "standard") {
     const grain = state.data ? getGrainById(grainId) : null;
     const vessel = state.data ? state.data.meta.vessels.find((v) => v.id === vesselId) : null;
     const cupStd = state.data ? state.data.meta.cupStandards.find((c) => c.id === cupStandardId) : null;
@@ -2373,7 +2447,11 @@
     const cupText = cupStd
       ? `${cupStd.ml} ml`
       : tOpt("setups.unknownCup", `Unknown cup (${cupStandardId || "none"})`, { id: cupStandardId || "none" });
-    return `${grainText} · ${vesselText} · ${qtyText} · ${cupText}`;
+    const parts = [grainText, vesselText, qtyText, cupText];
+    if (texture === "firm" || texture === "soft") {
+      parts.push(trTextureLabel(texture));
+    }
+    return parts.join(" · ");
   }
 
   function enqueueSetupsMutation(mutatorFn) {
@@ -2522,6 +2600,7 @@
           cups: state.cups,
           grams: state.grams,
           people: state.people,
+          texture: state.texture === "firm" || state.texture === "soft" ? state.texture : null,
           tweak: activeTweak.waterPct !== 0 || activeTweak.cookDelta !== 0 ? activeTweak : null
         };
     return enqueueSetupsMutation(async () => {
@@ -2565,6 +2644,9 @@
         currentRecord.batterRoomTemp = snapshot.batterRoomTemp;
         currentRecord.batterInputMode = snapshot.batterInputMode;
         currentRecord.batterGrams = snapshot.batterGrams;
+      }
+      if (snapshot.texture) {
+        currentRecord.texture = snapshot.texture;
       }
       if (snapshot.tweak) {
         currentRecord.tweak = snapshot.tweak;
@@ -2717,6 +2799,7 @@
     dialInitialized = false;
     state.grainId = record.grainId;
     state.vessel = record.vesselId;
+    state.texture = normalizeTexture(record.texture);
     state.cupStandardId = record.cupStandardId;
     state.cups = record.cups;
     state.inputMode = isValidInputMode(record.inputMode) ? record.inputMode : "cups";
@@ -3248,15 +3331,128 @@
     announce(nowStarred ? tOpt("setup.addFavAria", `Added ${grainName} to favorites.`, { grain: grainName }) : tOpt("setup.removeFavAria", `Removed ${grainName} from favorites.`, { grain: grainName }));
   }
 
+  function getAllGrains() {
+    const builtIn = state.data && Array.isArray(state.data.grains) ? state.data.grains : [];
+    const custom = Array.isArray(state.customGrains) ? state.customGrains : [];
+    return custom.length > 0 ? [...custom, ...builtIn] : builtIn;
+  }
+
+  function parseCustomGrainsPayload(raw) {
+    if (typeof raw !== "string" || !raw.trim()) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === "object" && Array.isArray(parsed.grains)
+          ? parsed.grains
+          : [];
+      const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+      const seen = new Set();
+      const out = [];
+      for (const item of list) {
+        const clean =
+          m && typeof m.sanitizeCustomGrainRecord === "function"
+            ? m.sanitizeCustomGrainRecord(item)
+            : item && typeof item === "object" && typeof item.id === "string" && typeof item.name === "string"
+              ? { ...item, isCustom: true, region: "Custom", countries: ["Custom"] }
+              : null;
+        if (!clean || seen.has(clean.id)) continue;
+        seen.add(clean.id);
+        out.push(clean);
+        if (out.length >= MAX_CUSTOM_GRAINS) break;
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  async function loadCustomGrainsFromDurableStorage() {
+    const prefs = getPreferencesPlugin();
+    if (prefs) {
+      try {
+        const res = await prefs.get({ key: CUSTOM_GRAINS_KEY });
+        const prefRaw = res && typeof res.value === "string" ? res.value : "";
+        if (prefRaw.trim()) {
+          state.customGrains = parseCustomGrainsPayload(prefRaw);
+          try {
+            localStorage.setItem(
+              CUSTOM_GRAINS_KEY,
+              JSON.stringify({ version: CUSTOM_GRAINS_SCHEMA_VERSION, grains: state.customGrains })
+            );
+          } catch {
+            // Best-effort mirror
+          }
+          return;
+        }
+      } catch {
+        // Fall through to localStorage
+      }
+    }
+    try {
+      const localRaw = localStorage.getItem(CUSTOM_GRAINS_KEY) || "";
+      state.customGrains = parseCustomGrainsPayload(localRaw);
+      if (prefs && state.customGrains.length > 0) {
+        try {
+          await prefs.set({
+            key: CUSTOM_GRAINS_KEY,
+            value: JSON.stringify({ version: CUSTOM_GRAINS_SCHEMA_VERSION, grains: state.customGrains })
+          });
+        } catch {
+          // Best-effort migration
+        }
+      }
+    } catch {
+      state.customGrains = [];
+    }
+  }
+
+  async function persistCustomGrainsToStorage() {
+    const serialized = JSON.stringify({
+      version: CUSTOM_GRAINS_SCHEMA_VERSION,
+      grains: state.customGrains
+    });
+    try {
+      localStorage.setItem(CUSTOM_GRAINS_KEY, serialized);
+    } catch {
+      // Ignore quota / privacy mode failures
+    }
+    const prefs = getPreferencesPlugin();
+    if (prefs) {
+      try {
+        await prefs.set({ key: CUSTOM_GRAINS_KEY, value: serialized });
+      } catch {
+        // Ignore Preferences write failures
+      }
+    }
+  }
+
+  function generateCustomGrainId() {
+    const existingIds = new Set(state.customGrains.map((g) => g.id));
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const rand =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID().slice(0, 12)
+          : `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const candidate = `custom_${rand}`;
+      if (!existingIds.has(candidate)) return candidate;
+    }
+    return `custom_${Date.now()}_${state.customGrains.length + 1}`;
+  }
+
   function getFilteredGrains({ ignoreSearch = false } = {}) {
     const query = ignoreSearch ? "" : state.searchQuery.trim().toLowerCase();
-    const filtered = state.data.grains.filter((grain) => {
-      const matchRegion = state.region === "all" || grain.region === state.region;
-      const matchCategory = state.category === "all" || grain.category === state.category;
+    const filtered = getAllGrains().filter((grain) => {
+      const isCustomFilter = state.category === "custom";
+      const matchRegion =
+        isCustomFilter || state.region === "all" || grain.region === state.region;
+      const matchCategory = isCustomFilter
+        ? Boolean(grain.isCustom)
+        : state.category === "all" || grain.category === state.category;
       const matchFavorite = !state.favoritesOnly || isFavorite(grain.id);
       if (!matchRegion || !matchCategory || !matchFavorite) return false;
       if (!query) return true;
-      const haystack = `${grain.name} ${grain.subtitle} ${grain.region} ${getCategoryLabel(
+      const haystack = `${grain.name} ${grain.subtitle || ""} ${grain.region} ${getCategoryLabel(
         grain.category
       )}`.toLowerCase();
       return haystack.includes(query);
@@ -3372,7 +3568,7 @@
       const batter = getBatterById(id.slice("batter:".length));
       return batter ? buildVirtualBatterGrain(batter) : null;
     }
-    return state.data.grains.find((g) => g.id === id) || null;
+    return getAllGrains().find((g) => g.id === id) || null;
   }
 
   function getVesselMeta(id) {
@@ -3397,11 +3593,24 @@
   }
 
   function getCategoryLabel(id) {
+    if (id === "custom") return tOpt("custom.badge", "Custom");
     const found = state.data.meta.categories.find((c) => c.id === id);
     return found ? found.label : id;
   }
 
-  function getEffectiveCookTarget(grain, vesselId) {
+  function getActiveTextureForGrain(grain, vesselId) {
+    if (!grain || grain.isBatter || vesselId === "batter_mode") return "standard";
+    if (
+      isTimerEngaged() &&
+      state.timer.grainId === grain.id &&
+      state.timer.vessel === vesselId
+    ) {
+      return normalizeTexture(state.timer.texture);
+    }
+    return normalizeTexture(state.texture);
+  }
+
+  function getEffectiveCookTarget(grain, vesselId, textureOverride = null) {
     const vesselData = grain && grain.vessels && grain.vessels[vesselId];
     const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
     const rawWhistles =
@@ -3422,13 +3631,42 @@
             return s ? Number(s[1]) : null;
           })();
     const isWhistle = vesselId === "pressure_cooker" && Number.isFinite(parsedBaseWhistles) && parsedBaseWhistles >= 1;
+    const baseWaterRatio = vesselData && Number.isFinite(vesselData.waterRatio) ? vesselData.waterRatio : 2;
+    const rawBaseCookMinutes = vesselData && Number.isFinite(vesselData.cookMinutes) ? vesselData.cookMinutes : 1;
+    const activeTexture = textureOverride
+      ? normalizeTexture(textureOverride)
+      : grain && grain.isBatter
+        ? "standard"
+        : normalizeTexture(state.texture);
+
+    const textured =
+      m && typeof m.computeTextureAdjustedProfile === "function" && grain && !grain.isBatter && vesselId !== "batter_mode"
+        ? m.computeTextureAdjustedProfile({
+            category: grain.category,
+            baseWaterRatio,
+            baseCookMinutes: rawBaseCookMinutes,
+            baseWhistles: isWhistle ? parsedBaseWhistles : null,
+            texture: activeTexture
+          })
+        : {
+            texture: activeTexture,
+            waterDelta: 0,
+            waterRatio: baseWaterRatio,
+            whistleTarget: isWhistle ? parsedBaseWhistles : null,
+            cookMinutes: rawBaseCookMinutes,
+            whistleDelta: 0,
+            cookPct: 0
+          };
+
+    const textureBaseWhistles = isWhistle ? textured.whistleTarget : null;
+    const textureBaseCookMinutes = textured.cookMinutes;
+
     const tweak = grain ? getTweakForSelection(grain.id, vesselId) : { waterPct: 0, cookDelta: 0 };
     const waterPct =
       m && typeof m.clampWaterPct === "function"
         ? m.clampWaterPct(tweak.waterPct)
         : Math.max(MIN_WATER_PCT, Math.min(MAX_WATER_PCT, Math.round(tweak.waterPct / WATER_PCT_STEP) * WATER_PCT_STEP));
-    const baseCookMinutes = vesselData && Number.isFinite(vesselData.cookMinutes) ? vesselData.cookMinutes : 1;
-    const baseTarget = isWhistle ? parsedBaseWhistles : baseCookMinutes;
+    const baseTarget = isWhistle ? textureBaseWhistles : textureBaseCookMinutes;
     const cookDelta =
       m && typeof m.clampCookDelta === "function"
         ? m.clampCookDelta(tweak.cookDelta, baseTarget, { isWhistle })
@@ -3438,26 +3676,31 @@
           );
     return {
       isWhistle,
+      texture: textured.texture,
+      baseWaterRatio,
+      effectiveWaterRatio: textured.waterRatio,
       waterPct,
       cookDelta,
-      baseWhistles: isWhistle ? parsedBaseWhistles : null,
-      whistleTarget: isWhistle ? Math.max(1, parsedBaseWhistles + cookDelta) : null,
-      baseCookMinutes,
-      cookMinutes: isWhistle ? baseCookMinutes : Math.max(1, baseCookMinutes + cookDelta),
+      rawBaseWhistles: isWhistle ? parsedBaseWhistles : null,
+      rawBaseCookMinutes,
+      baseWhistles: isWhistle ? textureBaseWhistles : null,
+      whistleTarget: isWhistle ? Math.max(1, textureBaseWhistles + cookDelta) : null,
+      baseCookMinutes: textureBaseCookMinutes,
+      cookMinutes: isWhistle ? textureBaseCookMinutes : Math.max(1, textureBaseCookMinutes + cookDelta),
       isTweaked: waterPct !== 0 || cookDelta !== 0
     };
   }
 
-  function getScaledBatchForState(grain, vesselData, cupStandard) {
-    const tweak = grain && vesselData ? getTweakForSelection(grain.id, state.vessel) : { waterPct: 0 };
-    const waterPct = tweak.waterPct || 0;
+  function getScaledBatchForState(grain, vesselData, cupStandard, textureOverride = null) {
+    const eff = grain && vesselData ? getEffectiveCookTarget(grain, state.vessel, textureOverride) : null;
+    const waterPct = eff ? eff.waterPct : 0;
     const servingGramsDry =
       grain && grain.nutrition && Number(grain.nutrition.servingGramsDry) > 0
         ? Number(grain.nutrition.servingGramsDry)
         : 60;
     const gramsPer240mlCup = grain ? grain.gramsPer240mlCup : 190;
     const cupMl = cupStandard ? cupStandard.ml : 240;
-    const waterRatio = vesselData ? vesselData.waterRatio : 2;
+    const waterRatio = eff ? eff.effectiveWaterRatio : (vesselData ? vesselData.waterRatio : 2);
     const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
     if (m && typeof m.computeScaledBatch === "function") {
       return m.computeScaledBatch({
@@ -3504,9 +3747,9 @@
     };
   }
 
-  function getStageDurationsMs(grain, vesselId) {
+  function getStageDurationsMs(grain, vesselId, textureOverride = null) {
     const vesselData = grain.vessels[vesselId];
-    const effective = getEffectiveCookTarget(grain, vesselId);
+    const effective = getEffectiveCookTarget(grain, vesselId, textureOverride);
     return [
       grain.soakMinutes * 60 * 1000,
       effective.cookMinutes * 60 * 1000,
@@ -3868,7 +4111,8 @@
     }
     stopWhistleElapsedLoop();
     stopAutoListen({ skipWakeLockSync: true });
-    const durations = getStageDurationsMs(grain, targetVesselId);
+    const activeTexture = useBatter ? "standard" : normalizeTexture(state.texture);
+    const durations = getStageDurationsMs(grain, targetVesselId, activeTexture);
     state.timer = {
       grainId: grain.id,
       vessel: targetVesselId,
@@ -3884,7 +4128,8 @@
       whistleConfirmed: false,
       cookMode: "whistle",
       whistleCount: 0,
-      whistleStartedAtMs: null
+      whistleStartedAtMs: null,
+      texture: activeTexture
     };
     saveState();
     syncWakeLock();
@@ -4333,7 +4578,7 @@
     const grain = getGrainById(t.grainId || state.grainId);
     const vesselId = t.vessel || state.vessel;
     if (!isWhistleCounterActive(t, grain, vesselId)) return;
-    const effective = getEffectiveCookTarget(grain, vesselId);
+    const effective = getEffectiveCookTarget(grain, vesselId, getActiveTextureForGrain(grain, vesselId));
     const target = Math.max(1, effective.whistleTarget || 1);
 
     unlockAudio();
@@ -4409,7 +4654,7 @@
       t.whistleStartedAtMs = null;
       stopWhistleElapsedLoop();
     }
-    const target = Math.max(1, getEffectiveCookTarget(grain, vesselId).whistleTarget || 1);
+    const target = Math.max(1, getEffectiveCookTarget(grain, vesselId, getActiveTextureForGrain(grain, vesselId)).whistleTarget || 1);
     saveState();
     renderTimer();
     announce(
@@ -4944,7 +5189,8 @@
     "infoModal",
     "setupsModal",
     "langModal",
-    "whistlePrivacyModal"
+    "whistlePrivacyModal",
+    "customGrainModal"
   ];
 
   function getModalElement(id) {
@@ -4981,7 +5227,8 @@
         isModalOpen("notesSheetModal") ||
         isModalOpen("setupsModal") ||
         isModalOpen("langModal") ||
-        isModalOpen("whistlePrivacyModal");
+        isModalOpen("whistlePrivacyModal") ||
+        isModalOpen("customGrainModal");
       if (anyDrawerOpen) {
         document.body.classList.add("drawer-open");
       } else {
@@ -5159,6 +5406,8 @@
       closeLangModal({ fromPopstate: true });
     } else if (topId === "whistlePrivacyModal") {
       closeWhistlePrivacyModal({ fromPopstate: true });
+    } else if (topId === "customGrainModal") {
+      closeCustomGrainModal({ fromPopstate: true });
     } else if (topId === "cookingModeOverlay") {
       if (pendingConfirmAction) {
         clearSkipConfirmation({ restoreFocus: false });
@@ -5301,7 +5550,8 @@
             record.grainId,
             record.vesselId,
             record.cups,
-            record.cupStandardId
+            record.cupStandardId,
+            record.texture
           );
 
     const card = document.createElement("div");
@@ -5651,7 +5901,8 @@
           state.grainId,
           state.vessel,
           state.cups,
-          state.cupStandardId
+          state.cupStandardId,
+          state.texture
         );
     const currentGrain = !isBatterMode && state.data ? getGrainById(state.grainId) : null;
     const currentRestricted = Boolean(
@@ -5949,6 +6200,374 @@
     }
   }
 
+  /* -------------------- Custom Grain Modal (5 fields max) -------------------- */
+
+  function isCustomGrainModalOpen() {
+    return isModalOpen("customGrainModal");
+  }
+
+  function syncCustomGrainTimingField() {
+    if (!el.customGrainTimingLabel || !el.customGrainTimingInput) return;
+    const vesselMeta = getVesselMeta(state.vessel);
+    const vesselLabel = vesselMeta ? trVesselLabel(vesselMeta) : state.vessel;
+    const isPC = state.vessel === "pressure_cooker";
+    if (isPC) {
+      el.customGrainTimingLabel.textContent = tOpt(
+        "custom.fieldTimingWhistles",
+        `Whistles (${vesselLabel})`,
+        { vessel: vesselLabel }
+      );
+      el.customGrainTimingInput.min = "1";
+      el.customGrainTimingInput.max = "30";
+    } else {
+      el.customGrainTimingLabel.textContent = tOpt(
+        "custom.fieldTimingMinutes",
+        `Cook minutes (${vesselLabel})`,
+        { vessel: vesselLabel }
+      );
+      el.customGrainTimingInput.min = "1";
+      el.customGrainTimingInput.max = "180";
+    }
+  }
+
+  function clearCustomGrainError() {
+    if (!el.customGrainError) return;
+    el.customGrainError.textContent = "";
+    el.customGrainError.hidden = true;
+  }
+
+  function showCustomGrainError(msg) {
+    if (!el.customGrainError) return;
+    el.customGrainError.textContent = msg;
+    el.customGrainError.hidden = false;
+  }
+
+  function hideCustomGrainDeleteConfirm() {
+    customGrainDeleteArmed = false;
+    if (el.customGrainDeleteConfirm) el.customGrainDeleteConfirm.hidden = true;
+  }
+
+  function openCustomGrainModal(mode = { type: "create" }, triggerEl = null) {
+    if (!el.customGrainModal || !el.customGrainForm) return;
+    customGrainEditorMode = mode;
+    customGrainDeleteArmed = false;
+    lastCustomGrainTrigger = triggerEl || document.activeElement;
+    clearCustomGrainError();
+    hideCustomGrainDeleteConfirm();
+    syncCustomGrainTimingField();
+
+    const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+    const activeVesselId = state.vessel || "pressure_cooker";
+    const isPC = activeVesselId === "pressure_cooker";
+    const catDefaults =
+      m && m.CUSTOM_GRAIN_CATEGORY_DEFAULTS ? m.CUSTOM_GRAIN_CATEGORY_DEFAULTS : null;
+
+    let name = "";
+    let category = "rice";
+    let waterRatio = 2;
+    let soakMinutes = 20;
+    let timingVal = isPC ? 3 : 16;
+    let releaseMinutes = 10;
+    let showDelete = false;
+    let titleText = tOpt("custom.modalCreateTitle", "Add Custom Variety");
+
+    if (mode.type === "duplicate" && mode.sourceId) {
+      const src = getGrainById(mode.sourceId);
+      if (src && !src.isBatter) {
+        const vData = src.vessels && src.vessels[activeVesselId];
+        name = `${src.name} (${tOpt("custom.badge", "Custom")})`.slice(0, 40);
+        category =
+          m && typeof m.isValidCustomCategory === "function" && m.isValidCustomCategory(src.category)
+            ? src.category
+            : "rice";
+        waterRatio = vData && Number.isFinite(vData.waterRatio) ? vData.waterRatio : 2;
+        soakMinutes = Number.isFinite(src.soakMinutes) ? src.soakMinutes : 0;
+        const parsedW =
+          isPC && vData && m && typeof m.parseWhistleTarget === "function"
+            ? m.parseWhistleTarget(vData.whistles)
+            : null;
+        timingVal = isPC
+          ? (parsedW || (vData ? Math.max(1, Math.round((vData.cookMinutes || 6) / 2.5)) : 2))
+          : (vData && Number.isFinite(vData.cookMinutes) ? vData.cookMinutes : 15);
+        releaseMinutes = vData && Number.isFinite(vData.naturalReleaseMinutes) ? vData.naturalReleaseMinutes : 10;
+      }
+    } else if (mode.type === "edit" && mode.id) {
+      const existing = state.customGrains.find((g) => g.id === mode.id);
+      if (!existing) return;
+      const vData = existing.vessels && existing.vessels[activeVesselId];
+      name = existing.name;
+      category = existing.category;
+      waterRatio = vData && Number.isFinite(vData.waterRatio) ? vData.waterRatio : 2;
+      soakMinutes = Number.isFinite(existing.soakMinutes) ? existing.soakMinutes : 0;
+      const parsedW =
+        isPC && vData && m && typeof m.parseWhistleTarget === "function"
+          ? m.parseWhistleTarget(vData.whistles)
+          : null;
+      timingVal = isPC
+        ? (parsedW || (vData ? Math.max(1, Math.round((vData.cookMinutes || 6) / 2.5)) : 2))
+        : (vData && Number.isFinite(vData.cookMinutes) ? vData.cookMinutes : 15);
+      releaseMinutes = vData && Number.isFinite(vData.naturalReleaseMinutes) ? vData.naturalReleaseMinutes : 10;
+      showDelete = true;
+      titleText = tOpt("custom.modalEditTitle", "Edit Custom Variety");
+    } else {
+      const def = catDefaults && catDefaults[category];
+      if (def && def.vessels && def.vessels[activeVesselId]) {
+        const dv = def.vessels[activeVesselId];
+        waterRatio = dv.waterRatio;
+        soakMinutes = def.soakMinutes;
+        const parsedW =
+          isPC && m && typeof m.parseWhistleTarget === "function"
+            ? m.parseWhistleTarget(dv.whistles)
+            : null;
+        timingVal = isPC ? (parsedW || 2) : dv.cookMinutes;
+        releaseMinutes = dv.naturalReleaseMinutes;
+      }
+    }
+
+    if (el.customGrainModalTitle) el.customGrainModalTitle.textContent = titleText;
+    if (el.customGrainNameInput) el.customGrainNameInput.value = name;
+    if (el.customGrainCategorySelect) el.customGrainCategorySelect.value = category;
+    if (el.customWaterRatioInput) el.customWaterRatioInput.value = String(waterRatio);
+    if (el.customGrainSoakInput && el.customGrainSoakUnitSelect) {
+      if (soakMinutes >= 60 && soakMinutes % 60 === 0) {
+        el.customGrainSoakUnitSelect.value = "hr";
+        el.customGrainSoakInput.value = String(soakMinutes / 60);
+      } else {
+        el.customGrainSoakUnitSelect.value = "min";
+        el.customGrainSoakInput.value = String(soakMinutes);
+      }
+    }
+    if (el.customGrainTimingInput) el.customGrainTimingInput.value = String(timingVal);
+    if (el.customGrainReleaseInput) el.customGrainReleaseInput.value = String(releaseMinutes);
+    if (el.deleteCustomGrainBtn) el.deleteCustomGrainBtn.hidden = !showDelete;
+
+    triggerHaptic("light");
+    el.customGrainModal.hidden = false;
+    pushDialogLayer("customGrainModal");
+    if (el.customGrainNameInput && typeof el.customGrainNameInput.focus === "function") {
+      el.customGrainNameInput.focus();
+    }
+  }
+
+  function closeCustomGrainModal({ fromPopstate = false, restoreFocus = true } = {}) {
+    if (!isCustomGrainModalOpen()) return;
+    hideCustomGrainDeleteConfirm();
+    clearCustomGrainError();
+    customGrainEditorMode = null;
+    el.customGrainModal.hidden = true;
+    popDialogLayer("customGrainModal", { fromPopstate });
+    if (restoreFocus) {
+      restoreTriggerFocus(lastCustomGrainTrigger, el.openGrainPickerBtn);
+      lastCustomGrainTrigger = null;
+    }
+  }
+
+  function saveCustomGrainFromModal() {
+    if (!customGrainEditorMode) return { ok: false };
+    clearCustomGrainError();
+    hideCustomGrainDeleteConfirm();
+
+    const name = el.customGrainNameInput ? String(el.customGrainNameInput.value || "").trim().slice(0, 40) : "";
+    if (!name) {
+      const msg = tOpt("custom.errorNameRequired", "Enter a name for this variety.");
+      showCustomGrainError(msg);
+      return { ok: false, error: msg };
+    }
+    const category = el.customGrainCategorySelect ? String(el.customGrainCategorySelect.value || "rice") : "rice";
+    const ratioRaw = el.customWaterRatioInput ? Number(el.customWaterRatioInput.value) : NaN;
+    if (!Number.isFinite(ratioRaw) || ratioRaw < 1 || ratioRaw > 10) {
+      const msg = tOpt("custom.errorRatioInvalid", "Enter a water ratio between 1.0 and 10.0.");
+      showCustomGrainError(msg);
+      return { ok: false, error: msg };
+    }
+    const soakValRaw = el.customGrainSoakInput && String(el.customGrainSoakInput.value).trim() !== ""
+      ? Number(el.customGrainSoakInput.value)
+      : 0;
+    if (!Number.isFinite(soakValRaw) || soakValRaw < 0) {
+      const msg = tOpt("custom.errorSoakInvalid", "Enter a soak time of 0 or more.");
+      showCustomGrainError(msg);
+      return { ok: false, error: msg };
+    }
+    const soakUnit = el.customGrainSoakUnitSelect ? el.customGrainSoakUnitSelect.value : "min";
+    const soakMinutes = Math.min(1440, Math.round(soakUnit === "hr" ? soakValRaw * 60 : soakValRaw));
+
+    const timingRaw = el.customGrainTimingInput ? Number(el.customGrainTimingInput.value) : NaN;
+    if (!Number.isFinite(timingRaw) || timingRaw < 1) {
+      const msg = tOpt("custom.errorTimingInvalid", "Enter a cook value of at least 1.");
+      showCustomGrainError(msg);
+      return { ok: false, error: msg };
+    }
+    const releaseRaw = el.customGrainReleaseInput && String(el.customGrainReleaseInput.value).trim() !== ""
+      ? Number(el.customGrainReleaseInput.value)
+      : 0;
+    if (!Number.isFinite(releaseRaw) || releaseRaw < 0 || releaseRaw > 60) {
+      const msg = tOpt("custom.errorReleaseInvalid", "Enter a release time of 0 or more.");
+      showCustomGrainError(msg);
+      return { ok: false, error: msg };
+    }
+
+    const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+    const activeVesselId = state.vessel || "pressure_cooker";
+    const isPC = activeVesselId === "pressure_cooker";
+    const catDefaults =
+      (m && m.CUSTOM_GRAIN_CATEGORY_DEFAULTS && m.CUSTOM_GRAIN_CATEGORY_DEFAULTS[category]) ||
+      (m && m.CUSTOM_GRAIN_CATEGORY_DEFAULTS && m.CUSTOM_GRAIN_CATEGORY_DEFAULTS.rice);
+    const waterRatio = Math.round(ratioRaw * 100) / 100;
+    const timingInt = Math.round(timingRaw);
+    const releaseInt = Math.round(releaseRaw);
+
+    let baseObj = null;
+    const isEdit = customGrainEditorMode.type === "edit" && customGrainEditorMode.id;
+    if (isEdit) {
+      baseObj = state.customGrains.find((g) => g.id === customGrainEditorMode.id) || null;
+    } else if (customGrainEditorMode.type === "duplicate" && customGrainEditorMode.sourceId) {
+      baseObj = getGrainById(customGrainEditorMode.sourceId) || null;
+    }
+
+    const baseVessels = baseObj && baseObj.vessels
+      ? JSON.parse(JSON.stringify(baseObj.vessels))
+      : catDefaults
+        ? JSON.parse(JSON.stringify(catDefaults.vessels))
+        : {
+            pressure_cooker: { waterRatio: 2, whistles: "2 whistles", cookMinutes: 7, naturalReleaseMinutes: 10, tip: "" },
+            rice_cooker: { waterRatio: 2, whistles: null, cookMinutes: 22, naturalReleaseMinutes: 10, tip: "" },
+            instant_pot: { waterRatio: 1.5, whistles: "High Pressure", cookMinutes: 6, naturalReleaseMinutes: 10, tip: "" },
+            open_pot: { waterRatio: 2.5, whistles: null, cookMinutes: 16, naturalReleaseMinutes: 8, tip: "" }
+          };
+
+    const existingVessel = baseVessels[activeVesselId] || {};
+    baseVessels[activeVesselId] = {
+      ...existingVessel,
+      waterRatio,
+      whistles: isPC ? `${timingInt} ${timingInt === 1 ? "whistle" : "whistles"}` : existingVessel.whistles ?? null,
+      cookMinutes: isPC
+        ? Math.max(1, Math.min(180, Math.round(timingInt * 2.5)))
+        : Math.max(1, Math.min(180, timingInt)),
+      naturalReleaseMinutes: releaseInt,
+      tip: existingVessel.tip || ""
+    };
+
+    const now = Date.now();
+    const rawRecord = {
+      id: isEdit && baseObj ? baseObj.id : generateCustomGrainId(),
+      isCustom: true,
+      baseGrainId:
+        isEdit && baseObj
+          ? baseObj.baseGrainId || null
+          : customGrainEditorMode.type === "duplicate" && baseObj
+            ? baseObj.id
+            : null,
+      name,
+      subtitle:
+        baseObj && !isEdit
+          ? baseObj.subtitle || tOpt("custom.subtitle", "Custom variety")
+          : baseObj
+            ? baseObj.subtitle || ""
+            : tOpt("custom.subtitle", "Custom variety"),
+      region: "Custom",
+      countries: ["Custom"],
+      category,
+      image: baseObj && baseObj.image ? baseObj.image : "",
+      gramsPer240mlCup: baseObj && baseObj.gramsPer240mlCup ? baseObj.gramsPer240mlCup : (catDefaults ? catDefaults.gramsPer240mlCup : 190),
+      nutrition: baseObj && baseObj.nutrition ? { ...baseObj.nutrition } : (catDefaults ? { ...catDefaults.nutrition } : { kcalPer100g: 356, proteinPer100g: 7.1, servingGramsDry: 60, cookedYieldMultiplier: 2.8 }),
+      soakMinutes,
+      soakOptional: false,
+      soakNote: baseObj && baseObj.soakNote ? baseObj.soakNote : "",
+      textureNote: baseObj && baseObj.textureNote ? baseObj.textureNote : "",
+      safetyNote: baseObj && baseObj.safetyNote ? baseObj.safetyNote : "",
+      vessels: baseVessels,
+      createdAt: isEdit && baseObj && baseObj.createdAt ? baseObj.createdAt : now,
+      updatedAt: now
+    };
+
+    const record =
+      m && typeof m.sanitizeCustomGrainRecord === "function"
+        ? m.sanitizeCustomGrainRecord(rawRecord)
+        : rawRecord;
+
+    if (isEdit) {
+      state.customGrains = state.customGrains.map((g) => (g.id === record.id ? record : g));
+    } else {
+      state.customGrains = [record, ...state.customGrains].slice(0, MAX_CUSTOM_GRAINS);
+    }
+
+    state.grainId = record.id;
+    recordRecentGrain(record.id);
+    if (!isTimerEngaged()) {
+      syncTimerToSelection(false);
+    }
+    saveState();
+    persistCustomGrainsToStorage();
+    closeCustomGrainModal({ restoreFocus: false });
+    if (isModalOpen("grainPickerModal")) closeGrainPicker({ restoreFocus: false });
+    if (isNotesSheetOpen()) closeNotesSheet({ restoreFocus: false });
+    renderAll();
+    announce(tOpt("custom.savedAnnounce", `Saved custom variety ${record.name}.`, { grain: record.name }));
+    return { ok: true, grain: record };
+  }
+
+  function promptDeleteCustomGrain() {
+    if (!customGrainEditorMode || customGrainEditorMode.type !== "edit" || !customGrainEditorMode.id) return;
+    const target = state.customGrains.find((g) => g.id === customGrainEditorMode.id);
+    if (!target) return;
+    if (isTimerEngaged() && state.timer.grainId === target.id) {
+      showCustomGrainError(
+        tOpt(
+          "custom.errorDeleteActiveTimer",
+          "Finish or reset the active cooking session before deleting this variety."
+        )
+      );
+      return;
+    }
+    clearCustomGrainError();
+    customGrainDeleteArmed = true;
+    if (el.customGrainDeleteConfirmText) {
+      el.customGrainDeleteConfirmText.textContent = tOpt(
+        "custom.deleteConfirm",
+        `Delete "${target.name}"?`,
+        { grain: target.name }
+      );
+    }
+    if (el.customGrainDeleteConfirm) el.customGrainDeleteConfirm.hidden = false;
+  }
+
+  function confirmDeleteCustomGrain() {
+    if (!customGrainDeleteArmed || !customGrainEditorMode || customGrainEditorMode.type !== "edit") {
+      return { ok: false };
+    }
+    const id = customGrainEditorMode.id;
+    const target = state.customGrains.find((g) => g.id === id);
+    if (!target) return { ok: false };
+    if (isTimerEngaged() && state.timer.grainId === id) {
+      showCustomGrainError(
+        tOpt(
+          "custom.errorDeleteActiveTimer",
+          "Finish or reset the active cooking session before deleting this variety."
+        )
+      );
+      return { ok: false };
+    }
+    state.customGrains = state.customGrains.filter((g) => g.id !== id);
+    state.favorites = state.favorites.filter((fid) => fid !== id);
+    state.recentGrains = state.recentGrains.filter((rid) => rid !== id);
+    if (state.category === "custom" && state.customGrains.length === 0) {
+      state.category = "all";
+    }
+    if (state.grainId === id) {
+      state.grainId = state.data && state.data.grains.length > 0 ? state.data.grains[0].id : "";
+    }
+    if (!isTimerEngaged()) {
+      syncTimerToSelection(false);
+    }
+    saveState();
+    persistCustomGrainsToStorage();
+    closeCustomGrainModal({ restoreFocus: false });
+    if (isNotesSheetOpen()) closeNotesSheet({ restoreFocus: false });
+    renderAll();
+    announce(tOpt("custom.deletedAnnounce", `Deleted custom variety ${target.name}.`, { grain: target.name }));
+    return { ok: true, deleted: target };
+  }
+
   /* -------------------- Reusable Info Sheet -------------------- */
 
   function createInfoParagraph(segments) {
@@ -6143,9 +6762,11 @@
           }
         }
       } else if (grain && vesselMeta && vesselData) {
-        const ratioStr = formatNumber(vesselData.waterRatio);
+        const eff = getEffectiveCookTarget(grain, state.vessel);
+        const ratioStr = formatNumber(eff.effectiveWaterRatio);
+        const baseRatioStr = formatNumber(eff.baseWaterRatio);
         const waterWord =
-          vesselData.waterRatio === 1
+          eff.effectiveWaterRatio === 1
             ? tOpt("setup.cupSingular", "cup")
             : tOpt("setup.cupPlural", "cups");
         const grainName = trGrainName(grain);
@@ -6163,7 +6784,20 @@
                 { grain: grainName, vessel: vesselForEn, ratio: ratioStr, unit: waterWord }
               )
             )
-          ),
+          )
+        );
+        if (eff.texture !== "standard") {
+          const texBadge = document.createElement("p");
+          texBadge.className = "texture-ratio-badge";
+          texBadge.id = "infoTextureBadge";
+          texBadge.textContent = tOpt(
+            "texture.ratioNote",
+            `Adjusted for ${trTextureLabel(eff.texture)} texture (base 1 : ${baseRatioStr}).`,
+            { texture: trTextureLabel(eff.texture), baseRatio: baseRatioStr }
+          );
+          el.infoModalBody.append(texBadge);
+        }
+        el.infoModalBody.append(
           createInfoParagraph([
             tOpt(
               "info.ratio.switchHint",
@@ -6438,7 +7072,11 @@
             timeLabel = tOpt("setup.sessionReady", "Ready");
             statusState = "ready";
           } else if (whistleActive) {
-            const effW = getEffectiveCookTarget(timerGrainForCta, timerVesselIdForCta);
+            const effW = getEffectiveCookTarget(
+              timerGrainForCta,
+              timerVesselIdForCta,
+              getActiveTextureForGrain(timerGrainForCta, timerVesselIdForCta)
+            );
             const targetW = Math.max(1, effW.whistleTarget || 1);
             const countW = Math.max(0, Math.min(targetW, Number(t.whistleCount) || 0));
             timeLabel = `${countW} / ${targetW} ${tOpt("tweaks.whistleUnit", "whistles")}`;
@@ -6616,14 +7254,23 @@
     }
 
     // Category chips (update aria-pressed and text in place to preserve focus)
-    const categories = state.data.meta.categories;
-    const regionScopedGrains = state.data.grains.filter(
+    if (state.category === "custom" && state.customGrains.length === 0) {
+      state.category = "all";
+    }
+    const baseCategories = state.data.meta.categories;
+    const categories =
+      state.customGrains.length > 0
+        ? [...baseCategories, { id: "custom", label: tOpt("custom.badge", "Custom") }]
+        : baseCategories;
+    const regionScopedGrains = getAllGrains().filter(
       (g) => state.region === "all" || g.region === state.region
     );
     const getCategoryCount = (catId) =>
-      catId === "all"
-        ? regionScopedGrains.length
-        : regionScopedGrains.filter((g) => g.category === catId).length;
+      catId === "custom"
+        ? state.customGrains.length
+        : catId === "all"
+          ? regionScopedGrains.length
+          : regionScopedGrains.filter((g) => g.category === catId).length;
     const formatCategoryChip = (btn, category) => {
       const label = trCategoryLabel(category).replace(/^All types$/i, "All").replace(/^Whole Legumes$/i, "Legumes");
       const count = getCategoryCount(category.id);
@@ -6948,6 +7595,12 @@
     const name = document.createElement("span");
     name.className = "grain-option-name";
     name.textContent = trGrainName(grain);
+    if (grain.isCustom) {
+      const badge = document.createElement("span");
+      badge.className = "grain-custom-badge";
+      badge.textContent = tOpt("custom.badge", "Custom");
+      name.appendChild(badge);
+    }
 
     const soakMeta = grain.soakOptional
       ? tOpt("setup.optSoak", getSoakStageLabel(grain))
@@ -6972,6 +7625,36 @@
 
     const trailingWrap = document.createElement("div");
     trailingWrap.className = "grain-option-actions";
+
+    if (grain.isCustom) {
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "grain-option-edit-btn";
+      editBtn.dataset.role = "grain-edit";
+      editBtn.dataset.grainId = grain.id;
+      const editLabel = tOpt("custom.editAria", `Edit ${grain.name}`, { grain: grain.name });
+      editBtn.setAttribute("aria-label", editLabel);
+      editBtn.title = editLabel;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "15");
+      svg.setAttribute("height", "15");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "1.9");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      svg.setAttribute("aria-hidden", "true");
+      const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      pathEl.setAttribute("d", "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z");
+      svg.appendChild(pathEl);
+      editBtn.appendChild(svg);
+      editBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openCustomGrainModal({ type: "edit", id: grain.id }, editBtn);
+      });
+      trailingWrap.appendChild(editBtn);
+    }
 
     if (isSelected) {
       const checkWrap = document.createElement("span");
@@ -7919,6 +8602,20 @@
       : tOpt("setup.addFavAria", "Add to favorites", { grain: grainName });
     el.selectedGrainSubtitle.textContent = trGrainSubtitle(grain);
 
+    if (el.cookTextureToggle && typeof el.cookTextureToggle.querySelectorAll === "function") {
+      const btns = el.cookTextureToggle.querySelectorAll("[data-texture]");
+      const activeTex = normalizeTexture(state.texture);
+      btns.forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.texture === activeTex));
+      });
+    }
+    if (el.duplicateCustomizeGrainBtn) {
+      el.duplicateCustomizeGrainBtn.hidden = Boolean(grain.isCustom);
+    }
+    if (el.editCustomGrainBtn) {
+      el.editCustomGrainBtn.hidden = !grain.isCustom;
+    }
+
     const batch = getScaledBatchForState(grain, vesselData, cupStandard);
     const waterCups = batch.waterCups;
     const rawWaterDisplay = formatWaterMeasurement(waterCups, cupStandard.ml);
@@ -8150,7 +8847,7 @@
       } else if (timerGrain.isBatter && idx === 2 && timerGrain.skipFinalStage) {
         timeEl.textContent = tOpt("batter.instant", "Instant");
       } else if (idx === 1) {
-        const effCook = getEffectiveCookTarget(timerGrain, timerVessel.id);
+        const effCook = getEffectiveCookTarget(timerGrain, timerVessel.id, getActiveTextureForGrain(timerGrain, timerVessel.id));
         const showWhistlesInHeader = effCook.isWhistle && t.cookMode !== "timer";
         timeEl.textContent = showWhistlesInHeader
           ? `${effCook.whistleTarget} ${tOpt("tweaks.whistleUnit", "whistles")}`
@@ -8301,7 +8998,7 @@
 
     const whistleEligible = isWhistleCounterEligible(t, timerGrain, timerVesselId);
     const whistleCounterMode = isWhistleCounterActive(t, timerGrain, timerVesselId);
-    const effCook = getEffectiveCookTarget(timerGrain, timerVesselId);
+    const effCook = getEffectiveCookTarget(timerGrain, timerVesselId, getActiveTextureForGrain(timerGrain, timerVesselId));
     const whistleTarget = Math.max(1, effCook.whistleTarget || 1);
     const whistleCount = Math.max(0, Math.min(whistleTarget, Number(t.whistleCount) || 0));
 
@@ -8657,7 +9354,7 @@
 
     let ratio;
     if (whistleCounterMode) {
-      const eff = getEffectiveCookTarget(timerGrain, timerVesselId);
+      const eff = getEffectiveCookTarget(timerGrain, timerVesselId, getActiveTextureForGrain(timerGrain, timerVesselId));
       const target = Math.max(1, eff.whistleTarget || 1);
       const count = Math.max(0, Math.min(target, Number(t.whistleCount) || 0));
       ratio = count / target;
@@ -8685,7 +9382,7 @@
         ? completionCopy.headline
         : `${tOpt("cm.paused", "Paused")} · ${completionCopy.primaryActionLabel}`;
     } else if (whistleCounterMode) {
-      const eff = getEffectiveCookTarget(timerGrain, timerVesselId);
+      const eff = getEffectiveCookTarget(timerGrain, timerVesselId, getActiveTextureForGrain(timerGrain, timerVesselId));
       const target = Math.max(1, eff.whistleTarget || 1);
       const count = Math.max(0, Math.min(target, Number(t.whistleCount) || 0));
       stageLabelText = trVesselStage(timerVessel, 1) || tOpt("cm.stageCooking", "Cooking");
@@ -9208,7 +9905,7 @@
       ? trGrainWhistles(grain, state.vessel, vesselData.whistles)
       : "";
     const cookStageText =
-      eff.isWhistle && eff.cookDelta !== 0
+      eff.isWhistle && (eff.cookDelta !== 0 || eff.texture !== "standard")
         ? `${trVesselStage(vesselMeta, 1)} ${eff.whistleTarget} ${tOpt("tweaks.whistleUnit", "whistles")}`
         : localizedWhistles
           ? `${trVesselStage(vesselMeta, 1)} ${formatCookEstimate(eff.cookMinutes)}${tOpt("copy.whistleEst", ` (estimate: ${localizedWhistles})`, { whistles: localizedWhistles })}`
@@ -9271,9 +9968,9 @@
           grams: grainGrams.toLocaleString("en-US"),
           cup: cupSizeLabel
         }),
-        tOpt("copy.water", `Water: ${waterCopyText} · Ratio 1 : ${formatNumber(vesselData.waterRatio)}`, {
+        tOpt("copy.water", `Water: ${waterCopyText} · Ratio 1 : ${formatNumber(eff.effectiveWaterRatio)}`, {
           water: waterCopyText,
-          ratio: formatNumber(vesselData.waterRatio)
+          ratio: formatNumber(eff.effectiveWaterRatio)
         }),
         tOpt("copy.stages", `Stages: ${soakStageText} → ${cookStageText} → ${releaseStageText}`, {
           soak: soakStageText,
@@ -9281,6 +9978,14 @@
           release: releaseStageText
         })
       ];
+
+      if (eff.texture !== "standard") {
+        lines.push(
+          tOpt("texture.copyLine", `Texture: ${trTextureLabel(eff.texture)}`, {
+            texture: trTextureLabel(eff.texture)
+          })
+        );
+      }
 
       const tweaksSummary = buildTweaksCopySummary(grain, state.vessel);
       if (tweaksSummary) {
@@ -9386,6 +10091,108 @@
         renderBatterMode();
         renderTimer();
       });
+    }
+    if (el.cookTextureToggle) {
+      const handleTextureSelect = (tex) => {
+        if (!isValidTexture(tex) || tex === state.texture) return;
+        state.texture = tex;
+        triggerHaptic("light");
+        if (!isTimerEngaged()) {
+          syncTimerToSelection(false);
+        }
+        saveState();
+        renderAll();
+        scheduleScalerAnnouncement();
+      };
+      el.cookTextureToggle.addEventListener("click", (event) => {
+        const btn =
+          event.target && typeof event.target.closest === "function"
+            ? event.target.closest("[data-texture]")
+            : event.target;
+        if (!btn || !btn.dataset || !btn.dataset.texture) return;
+        handleTextureSelect(btn.dataset.texture);
+      });
+      if (typeof el.cookTextureToggle.querySelectorAll === "function") {
+        el.cookTextureToggle.querySelectorAll("[data-texture]").forEach((btn) => {
+          btn.addEventListener("click", (event) => {
+            if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+            handleTextureSelect(btn.dataset.texture);
+          });
+        });
+      }
+    }
+    if (el.openAddCustomGrainBtn) {
+      el.openAddCustomGrainBtn.addEventListener("click", () => {
+        openCustomGrainModal({ type: "create" }, el.openAddCustomGrainBtn);
+      });
+    }
+    if (el.duplicateCustomizeGrainBtn) {
+      el.duplicateCustomizeGrainBtn.addEventListener("click", () => {
+        openCustomGrainModal({ type: "duplicate", sourceId: state.grainId }, el.duplicateCustomizeGrainBtn);
+      });
+    }
+    if (el.editCustomGrainBtn) {
+      el.editCustomGrainBtn.addEventListener("click", () => {
+        openCustomGrainModal({ type: "edit", id: state.grainId }, el.editCustomGrainBtn);
+      });
+    }
+    if (el.closeCustomGrainBtn) {
+      el.closeCustomGrainBtn.addEventListener("click", () => closeCustomGrainModal());
+    }
+    if (el.cancelCustomGrainBtn) {
+      el.cancelCustomGrainBtn.addEventListener("click", () => closeCustomGrainModal());
+    }
+    if (el.customGrainBackdrop) {
+      el.customGrainBackdrop.addEventListener("click", () => closeCustomGrainModal());
+    }
+    if (el.customGrainForm) {
+      el.customGrainForm.addEventListener("submit", (event) => {
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        saveCustomGrainFromModal();
+      });
+    }
+    if (el.customGrainCategorySelect) {
+      el.customGrainCategorySelect.addEventListener("change", () => {
+        if (!customGrainEditorMode || customGrainEditorMode.type !== "create") return;
+        const m = typeof window !== "undefined" ? window.GrainRatioMeasurements : null;
+        const def =
+          m &&
+          m.CUSTOM_GRAIN_CATEGORY_DEFAULTS &&
+          m.CUSTOM_GRAIN_CATEGORY_DEFAULTS[el.customGrainCategorySelect.value];
+        const vDef = def && def.vessels && def.vessels[state.vessel];
+        if (vDef && el.customWaterRatioInput) {
+          el.customWaterRatioInput.value = String(vDef.waterRatio);
+        }
+        if (def && el.customGrainSoakInput && el.customGrainSoakUnitSelect) {
+          if (def.soakMinutes >= 60 && def.soakMinutes % 60 === 0) {
+            el.customGrainSoakUnitSelect.value = "hr";
+            el.customGrainSoakInput.value = String(def.soakMinutes / 60);
+          } else {
+            el.customGrainSoakUnitSelect.value = "min";
+            el.customGrainSoakInput.value = String(def.soakMinutes);
+          }
+        }
+        if (vDef && el.customGrainTimingInput) {
+          const isPC = state.vessel === "pressure_cooker";
+          const parsedW =
+            isPC && m && typeof m.parseWhistleTarget === "function"
+              ? m.parseWhistleTarget(vDef.whistles)
+              : null;
+          el.customGrainTimingInput.value = String(isPC ? (parsedW || 2) : vDef.cookMinutes);
+        }
+        if (vDef && el.customGrainReleaseInput) {
+          el.customGrainReleaseInput.value = String(vDef.naturalReleaseMinutes);
+        }
+      });
+    }
+    if (el.deleteCustomGrainBtn) {
+      el.deleteCustomGrainBtn.addEventListener("click", () => promptDeleteCustomGrain());
+    }
+    if (el.customGrainDeleteCancelBtn) {
+      el.customGrainDeleteCancelBtn.addEventListener("click", () => hideCustomGrainDeleteConfirm());
+    }
+    if (el.customGrainDeleteConfirmBtn) {
+      el.customGrainDeleteConfirmBtn.addEventListener("click", () => confirmDeleteCustomGrain());
     }
     el.themeToggle.addEventListener("click", () => {
       triggerHaptic("light");
@@ -9576,6 +10383,12 @@
           closeSetupsInlineMode({ restoreFocus: true });
         } else {
           closeSetupsModal();
+        }
+      } else if (topId === "customGrainModal") {
+        if (customGrainDeleteArmed) {
+          hideCustomGrainDeleteConfirm();
+        } else {
+          closeCustomGrainModal();
         }
       } else if (topId === "infoModal") {
         closeInfoModal();
@@ -10056,6 +10869,7 @@
     await loadCupStandardFromDurableStorage();
     await loadCupsFromDurableStorage();
     await loadRecentGrainsFromDurableStorage();
+    await loadCustomGrainsFromDurableStorage();
     await loadSavedSetupsFromStorage();
     await setLocale(detectInitialLocale(), { persist: false, reRender: false });
     applyTheme();
