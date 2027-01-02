@@ -100,6 +100,10 @@ jobs:
         if: steps.meta.outputs.should_release == 'true'
         run: npm install
 
+      - name: Run unit tests
+        if: steps.meta.outputs.should_release == 'true'
+        run: node --test tests/*.test.js
+
       - name: Build web bundle
         if: steps.meta.outputs.should_release == 'true'
         run: npm run build:www

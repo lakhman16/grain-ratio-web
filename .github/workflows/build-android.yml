@@ -34,6 +34,9 @@ jobs:
       - name: Install npm dependencies
         run: npm install
 
+      - name: Run unit tests
+        run: node --test tests/*.test.js
+
       - name: Build web bundle
         run: npm run build:www
 
