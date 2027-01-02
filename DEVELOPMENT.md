@@ -2,13 +2,13 @@
 
 ## Structure
 
-- `data/grains.json` — 16 grain, split dal, and whole legume varieties with region, cup density, soak time, nutrition, safety notes, and 64 per-vessel cooking profiles
+- `data/grains.json` — 26 built-in grain, millet, dal, and legume varieties (plus user-added custom varieties) with region, cup density, soak time, nutrition, safety notes, and 104 per-vessel cooking profiles
 - `index.html` — Mobile-first semantic HTML5 UI with inline SVG icons, bottom-docked notes/timer bar, and accessible modal dialogs
 - `styles.css` — Light/dark/AMOLED Dot design tokens, adaptive two-mode accessibility layout, and responsive Cooking Mode styling
 - `app.js` — Grain filtering, `0.5`–`8` cup dial, My Cooking Setups (`Capacitor Preferences` / `localStorage`), unified vessel guidance, 3-stage timer, and native `LiveTimer` integration
 - `measurements.js` — Shared cup/ml/gram measurement formatting and scaling helpers
 - `whistle-detector.js` — Zero-dependency 4-gate DSP whistle detector, WebView mic controller, diagnostics helper, and Android native fallback router
-- `sw.js` — Service worker for offline web caching (`grain-ratio-v30`)
+- `sw.js` — Service worker for offline web caching (`grain-ratio-v33`)
 - `plugins/live-timer/` — Local Capacitor Android plugin for foreground live timer notifications and lock-screen alarms
 - `plugins/whistle-audio/` — Local Capacitor Android plugin for offline in-memory `AudioRecord` whistle detection fallback
 - `tests/` — Automated Node.js test suite covering measurements, cooking safety, whistle flow, audio detection, accessibility, saved setups, and release configuration

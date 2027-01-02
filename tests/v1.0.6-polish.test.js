@@ -84,7 +84,7 @@ test("7-locale key/placeholder parity and v1.0.6 polish strings", () => {
 
 test("app.js wires v1.0.6 polish behaviors (boil override, hr/min tweak readout, Done cleanup, whistle header sync)", () => {
   const appSource = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
-  assert.match(appSource, /grain\.\$\{timerGrain\.id\}\.stage2Hint/);
+  assert.match(appSource, /grain\.\$\{RAJMA_ID\}\.stage2Hint/);
   assert.match(appSource, /formatCookEstimate\(eff\.cookMinutes\)/);
   assert.match(appSource, /el\.cmAddMinuteBtn\.hidden = whistleCounterMode \|\| Boolean\(t\.allDone\)/);
   assert.match(appSource, /el\.cmSkipBtn\.hidden = Boolean\(t\.allDone\)/);

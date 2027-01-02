@@ -176,7 +176,7 @@ test("IzzyOnDroid metadata, license, and release workflow files are valid", () =
   assert.match(workflow, /GrainCue-\$\{GITHUB_REF_NAME\}\.apk/);
   assert.match(workflow, /APP_VERSION_CODE/);
   assert.match(workflow, /sha256sum/);
-  assert.match(workflow, /softprops\/action-gh-release@v2/);
+  assert.match(workflow, /softprops\/action-gh-release@[0-9a-f]{40}\b/);
 });
 
 test("configure-android-release patches AndroidManifest (RECORD_AUDIO, strip INTERNET) and MainActivity idempotently", () => {

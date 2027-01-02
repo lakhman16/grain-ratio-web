@@ -1,0 +1,5 @@
+GrainCue v1.0.10:
+
+• Safety fix: Custom varieties named Rajma / Kidney Beans now receive the same critical boil-safety warning and cooker guardrails as built-in Rajma.
+• Test-gated, pinned CI builds: Added automated unit-test gates to all release workflows and pinned GitHub Actions to commit SHAs.
+• Synced documentation and refreshed store description.

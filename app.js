@@ -904,9 +904,21 @@
     if (grain.isCustom) return grain.textureNote || "";
     return tOpt(`grain.${grain.id}.textureNote`, grain.textureNote);
   }
+  function getBuiltInRajmaGrain() {
+    if (!state.data || !Array.isArray(state.data.grains)) return null;
+    return state.data.grains.find((g) => g && g.id === RAJMA_ID) || null;
+  }
   function trGrainSafetyNote(grain) {
-    if (!grain || !grain.safetyNote) return "";
-    if (grain.isCustom) return grain.safetyNote;
+    if (!grain) return "";
+    if (grain.isCustom) {
+      if (isRajmaGrain(grain)) {
+        const builtIn = getBuiltInRajmaGrain();
+        const fallback = grain.safetyNote || (builtIn && builtIn.safetyNote) || "";
+        return tOpt(`grain.${RAJMA_ID}.safetyNote`, fallback);
+      }
+      return grain.safetyNote || "";
+    }
+    if (!grain.safetyNote) return "";
     return tOpt(`grain.${grain.id}.safetyNote`, grain.safetyNote);
   }
   function trGrainWhistles(grain, vesselId, fallback) {
@@ -1256,15 +1268,59 @@
   }
 
   const RAJMA_ID = "rajma-kidney-beans";
+  // English + localized Rajma / kidney bean names from data/i18n/*.json
+  const RAJMA_NAME_PATTERNS = [
+    "rajma",
+    "rajmah",
+    "kidney bean",
+    "राजमा",
+    "किडनी बीन्स",
+    "किडनी बीन",
+    "ラジマ",
+    "赤いんげん豆",
+    "キドニービーンズ",
+    "キドニービーン",
+    "ರಾಜ್ಮಾ",
+    "ಕಿಡ್ನಿ ಬೀನ್ಸ್",
+    "ಕಿಡ್ನಿ ಬೀನ್",
+    "രാജ്മ",
+    "കിഡ്നി ബീൻസ്",
+    "കിഡ്നി ബീൻ",
+    "ராஜ்மா",
+    "கிட்னி பீன்ஸ்",
+    "கிட்னி பீன்",
+    "రాజ్మా",
+    "కిడ్నీ బీన్స్",
+    "కిడ్నీ బీన్"
+  ];
   const PRESSURE_RELEASE_DONE_MSG =
     "Release timer ended. Do not open until pressure has fully dropped, as indicated by your cooker.";
+
+  function normalizeRajmaSearchText(value) {
+    return String(value || "")
+      .normalize("NFC")
+      .toLowerCase()
+      .replace(/[\s\u00a0]+/g, " ")
+      .trim();
+  }
+
+  function isRajmaGrain(grain) {
+    if (!grain) return false;
+    if (grain.id === RAJMA_ID) return true;
+    if (!grain.isCustom) return false;
+    const normalized = normalizeRajmaSearchText(grain.name);
+    if (!normalized) return false;
+    return RAJMA_NAME_PATTERNS.some((pattern) =>
+      normalized.includes(normalizeRajmaSearchText(pattern))
+    );
+  }
 
   function isPressureVessel(vesselId) {
     return vesselId === "pressure_cooker" || vesselId === "instant_pot";
   }
 
   function isUnvalidatedRajmaPreset(grain, vesselId) {
-    return Boolean(grain && grain.id === RAJMA_ID && vesselId !== "open_pot");
+    return Boolean(isRajmaGrain(grain) && vesselId !== "open_pot");
   }
 
   function getFormattedQuoteLine(forcedIndex) {
@@ -6948,8 +7004,9 @@
               soakNote
             ])
           );
-          if (grain.id === RAJMA_ID && grain.safetyNote) {
-            el.infoModalBody.append(createInfoNote(trGrainSafetyNote(grain)));
+          if (isRajmaGrain(grain)) {
+            const rajmaSafetyNote = trGrainSafetyNote(grain);
+            if (rajmaSafetyNote) el.infoModalBody.append(createInfoNote(rajmaSafetyNote));
           } else if (grain.soakMinutes >= 120) {
             el.infoModalBody.append(
               createInfoParagraph([
@@ -9112,9 +9169,9 @@
         ? whistleCue.hintText
         : t.stageIndex === 0 && timerGrain.soakOptional
           ? `${tOpt("cm.stageOptSoak", "Optional Soak")} (${formatShortMinutes(timerGrain.soakMinutes)})`
-          : t.stageIndex === 1 && timerGrain.id === "rajma-kidney-beans"
+          : t.stageIndex === 1 && isRajmaGrain(timerGrain)
             ? tOpt(
-                `grain.${timerGrain.id}.stage2Hint`,
+                `grain.${RAJMA_ID}.stage2Hint`,
                 "Boil vigorously at 100°C for at least 30 min, then simmer covered until tender."
               )
             : trVesselHint(timerVessel, t.stageIndex);
@@ -9173,9 +9230,9 @@
         ? whistleCue.hintText
         : t.stageIndex === 0 && timerGrain.soakOptional
           ? `${tOpt("cm.stageOptSoak", "Optional Soak")} (${formatShortMinutes(timerGrain.soakMinutes)})`
-          : t.stageIndex === 1 && timerGrain.id === "rajma-kidney-beans"
+          : t.stageIndex === 1 && isRajmaGrain(timerGrain)
             ? tOpt(
-                `grain.${timerGrain.id}.stage2Hint`,
+                `grain.${RAJMA_ID}.stage2Hint`,
                 "Boil vigorously at 100°C for at least 30 min, then simmer covered until tender."
               )
             : trVesselHint(timerVessel, t.stageIndex);
