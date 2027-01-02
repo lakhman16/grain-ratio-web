@@ -564,3 +564,237 @@ test("Singular/plural whistle formatting renders '1 whistle' in Cook summary and
   assert.equal(app.getEl("tweakCookValue").textContent, "-1 whistle");
   assert.equal(app.getEl("tweakCookSummary").textContent, "2 → 1 whistle");
 });
+
+test("Custom Rajma varieties match English, whitespace-varied, and all 7 localized names while ignoring non-matches", async () => {
+  const i18nFiles = ["en", "hi", "ja", "kn", "ml", "ta", "te"];
+  const localizedNames = [];
+  for (const code of i18nFiles) {
+    const dict = JSON.parse(fs.readFileSync(path.join(rootDir, "data/i18n", `${code}.json`), "utf8"));
+    const fullName = dict["grain.rajma-kidney-beans.name"];
+    assert.ok(fullName, `Missing grain.rajma-kidney-beans.name in ${code}.json`);
+    localizedNames.push(fullName);
+    for (const part of fullName.split(/[()（）]/).map((s) => s.trim()).filter(Boolean)) {
+      localizedNames.push(part);
+    }
+  }
+
+  const matchingNames = [
+    "rajma",
+    "RAJMAH",
+    "Chitra Rajma",
+    "  Red   Kidney   Beans  ",
+    "Jammu\u00a0Kidney\u00a0Bean",
+    "キドニービーンズ",
+    ...new Set(localizedNames),
+  ];
+  const nonMatchingNames = [
+    "My Wild Rice",
+    "Green Beans",
+    "Black-Eyed Peas",
+    "Kabuli Chana",
+    "Mung Dal",
+    "Red Lentil",
+  ];
+
+  const makeCustom = (id, name) => {
+    const base = grainsData.grains.find((g) => g.id === "kala-chana");
+    return {
+      id,
+      isCustom: true,
+      name,
+      subtitle: "Custom variety",
+      region: "Custom",
+      countries: ["Custom"],
+      category: "whole_legumes",
+      gramsPer240mlCup: 190,
+      nutrition: { kcalPer100g: 364, proteinPer100g: 19.3, servingGramsDry: 60, cookedYieldMultiplier: 2.6 },
+      soakMinutes: 480,
+      soakOptional: false,
+      soakNote: "",
+      textureNote: "",
+      safetyNote: "",
+      vessels: JSON.parse(JSON.stringify(base.vessels)),
+      createdAt: 1,
+      updatedAt: 1,
+    };
+  };
+
+  for (const name of matchingNames) {
+    const app = await mountApp({
+      initialState: { grainId: "custom-match", vessel: "pressure_cooker", cups: 1, cupStandardId: "standard_240" },
+      initialCustomGrains: { version: 1, grains: [makeCustom("custom-match", name)] },
+    });
+    assert.equal(app.getEl("preCookSafetyCard").hidden, false, `Expected critical card for "${name}"`);
+    assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "critical", `Expected critical severity for "${name}"`);
+    assert.equal(app.getEl("openCookingModeBtn").dataset.action, "use-open-pot", `Expected timer block for "${name}"`);
+  }
+
+  for (const name of nonMatchingNames) {
+    const app = await mountApp({
+      initialState: { grainId: "custom-nonmatch", vessel: "pressure_cooker", cups: 1, cupStandardId: "standard_240" },
+      initialCustomGrains: { version: 1, grains: [makeCustom("custom-nonmatch", name)] },
+    });
+    assert.equal(app.getEl("preCookSafetyCard").hidden, true, `Did not expect critical card for "${name}"`);
+    assert.notEqual(app.getEl("openCookingModeBtn").dataset.action, "use-open-pot", `Did not expect timer block for "${name}"`);
+  }
+});
+
+test("Custom Rajma enforces identical warnings, timer block, Copy output, saved-setup note, info modal, and stage2Hint across all 4 vessels", async () => {
+  const base = grainsData.grains.find((g) => g.id === "kala-chana");
+  const rajmaSafetyEn = enDict["grain.rajma-kidney-beans.safetyNote"];
+  assert.ok(rajmaSafetyEn && rajmaSafetyEn.includes("100°C"));
+
+  const customRajma = {
+    id: "custom-rajma-1",
+    isCustom: true,
+    name: "  Kashmiri   RAJMA  ",
+    subtitle: "Custom variety",
+    region: "Custom",
+    countries: ["Custom"],
+    category: "whole_legumes",
+    gramsPer240mlCup: 190,
+    nutrition: { kcalPer100g: 340, proteinPer100g: 22, servingGramsDry: 60, cookedYieldMultiplier: 2.6 },
+    soakMinutes: 480,
+    soakOptional: false,
+    soakNote: "",
+    textureNote: "",
+    safetyNote: "",
+    vessels: JSON.parse(JSON.stringify(base.vessels)),
+    createdAt: 1,
+    updatedAt: 1,
+  };
+
+  const vesselLabels = {
+    pressure_cooker: "Stovetop Cooker",
+    rice_cooker: "Rice Cooker",
+    instant_pot: "Instant Pot",
+    open_pot: "Open Pot",
+  };
+
+  for (const [vesselId, label] of Object.entries(vesselLabels)) {
+    const app = await mountApp({
+      initialState: { grainId: "custom-rajma-1", vessel: vesselId, cups: 1, cupStandardId: "standard_240" },
+      initialCustomGrains: { version: 1, grains: [customRajma] },
+    });
+
+    const card = app.getEl("preCookSafetyCard");
+    const badge = app.getEl("preCookSafetyBadge");
+    const text = app.getEl("preCookSafetyText");
+    assert.equal(card.hidden, false, `${vesselId} card should be visible`);
+    assert.ok(text.textContent.includes(rajmaSafetyEn), `${vesselId} card should reuse built-in Rajma localized safety text`);
+
+    // Copy output
+    app.getEl("copyRatioBtn").click();
+    await app.flush();
+    const copied = app.getCopiedText();
+
+    // Saved setup modal note
+    app.getEl("openSetupsBtn").click();
+    await app.flush();
+    const setupSafetyNote = app.getEl("setupsCurrentSafetyNote");
+
+    if (vesselId !== "open_pot") {
+      assert.equal(card.dataset.severity, "critical", `${vesselId} severity`);
+      assert.equal(badge.textContent, "Critical", `${vesselId} badge`);
+      assert.equal(app.getEl("openCookingModeBtn").dataset.action, "use-open-pot", `${vesselId} launcher blocked`);
+      assert.match(copied, /NOT validated for dried kidney beans/);
+      assert.match(copied, /Do not use this preset timer for dried Rajma\./);
+      assert.ok(copied.includes(rajmaSafetyEn), `${vesselId} copy output should include localized Rajma safety text`);
+      assert.equal(setupSafetyNote.hidden, false, `${vesselId} saved-setup safety note must be visible`);
+      assert.equal(setupSafetyNote.textContent, enDict["setups.rajmaSaveNote"]);
+
+      // Clicking Start Cooking on cooker vessel switches to Open Pot instead of opening timer
+      app.getEl("closeSetupsModalBtn").click();
+      app.getEl("openCookingModeBtn").click();
+      await app.flush();
+      assert.equal(app.getState().vessel, "open_pot", `${vesselId} CTA should switch to open_pot`);
+      assert.equal(app.getEl("cookingModeOverlay").hidden, true, `${vesselId} CTA must not launch cooker timer`);
+    } else {
+      assert.equal(card.dataset.severity, "info", `${vesselId} severity`);
+      assert.equal(badge.textContent, "Safety", `${vesselId} badge`);
+      assert.notEqual(app.getEl("openCookingModeBtn").dataset.action, "use-open-pot", `${vesselId} launcher allowed`);
+      assert.doesNotMatch(copied, /NOT validated for dried kidney beans/);
+      assert.equal(setupSafetyNote.hidden, true, `${vesselId} saved-setup safety note should be hidden`);
+
+      // Soak info modal reuses built-in Rajma localized safety text
+      app.getEl("closeSetupsModalBtn").click();
+      app.infoButtons.find((b) => b.dataset.infoTopic === "soak").click();
+      await app.flush();
+      assert.ok(app.getEl("infoModalBody").textContent.includes(rajmaSafetyEn));
+      app.getEl("closeInfoModalBtn").click();
+
+      // Open Pot Cooking Mode Stage 2 displays Rajma's boil hint
+      app.getEl("openCookingModeBtn").click();
+      await app.flush();
+      assert.equal(app.getEl("cookingModeOverlay").hidden, false);
+      app.getEl("cmSkipBtn").click();
+      await app.flush();
+      assert.ok(
+        app.getEl("cmStageHintText").textContent.includes(enDict["grain.rajma-kidney-beans.stage2Hint"]),
+        `Expected Rajma stage2Hint on Open Pot Stage 2, got "${app.getEl("cmStageHintText").textContent}"`
+      );
+    }
+
+    assert.ok(label.length > 0);
+  }
+});
+
+test("Renaming a custom variety to or from Rajma dynamically toggles boil-safety guardrails", async () => {
+  const base = grainsData.grains.find((g) => g.id === "kala-chana");
+  const initialCustom = {
+    id: "custom-rename-1",
+    isCustom: true,
+    name: "Grandma Bean Mix",
+    subtitle: "Custom variety",
+    region: "Custom",
+    countries: ["Custom"],
+    category: "whole_legumes",
+    gramsPer240mlCup: 190,
+    nutrition: { kcalPer100g: 360, proteinPer100g: 19, servingGramsDry: 60, cookedYieldMultiplier: 2.6 },
+    soakMinutes: 480,
+    soakOptional: false,
+    soakNote: "",
+    textureNote: "",
+    safetyNote: "",
+    vessels: JSON.parse(JSON.stringify(base.vessels)),
+    createdAt: 1,
+    updatedAt: 1,
+  };
+
+  const app = await mountApp({
+    initialState: { grainId: "custom-rename-1", vessel: "pressure_cooker", cups: 1, cupStandardId: "standard_240" },
+    initialCustomGrains: { version: 1, grains: [initialCustom] },
+  });
+
+  // Initially non-Rajma -> no critical warning, cooker timer allowed
+  assert.equal(app.getEl("preCookSafetyCard").hidden, true);
+  assert.notEqual(app.getEl("openCookingModeBtn").dataset.action, "use-open-pot");
+
+  // Rename TO a Rajma name (with extra whitespace & mixed case)
+  app.getEl("openGrainPickerBtn").click();
+  app.getEl("grainList").querySelector('[data-role="grain-edit"]').click();
+  app.getEl("customGrainNameInput").value = "  Red   Kidney   Beans  ";
+  app.getEl("customGrainForm").submit();
+  await app.flush();
+
+  assert.equal(app.getEl("preCookSafetyCard").hidden, false);
+  assert.equal(app.getEl("preCookSafetyCard").dataset.severity, "critical");
+  assert.equal(app.getEl("openCookingModeBtn").dataset.action, "use-open-pot");
+  app.getEl("copyRatioBtn").click();
+  await app.flush();
+  assert.match(app.getCopiedText(), /Do not use this preset timer for dried Rajma\./);
+
+  // Rename FROM Rajma back to a non-Rajma name
+  app.getEl("openGrainPickerBtn").click();
+  app.getEl("grainList").querySelector('[data-role="grain-edit"]').click();
+  app.getEl("customGrainNameInput").value = "Grandma Bean Mix";
+  app.getEl("customGrainForm").submit();
+  await app.flush();
+
+  assert.equal(app.getEl("preCookSafetyCard").hidden, true);
+  assert.notEqual(app.getEl("openCookingModeBtn").dataset.action, "use-open-pot");
+  app.getEl("copyRatioBtn").click();
+  await app.flush();
+  assert.doesNotMatch(app.getCopiedText(), /Do not use this preset timer for dried Rajma\./);
+});
+
